@@ -1,0 +1,381 @@
+// The contents: the book's chapters, sections and topics, each with its tick and its page.
+//
+// It slides over the book from the left, like a book's contents opened under your thumb.
+// Only what is expanded is drawn: a chapter's notes when that chapter is open, a note's
+// headings when that note is, so a vault of hundreds of notes is a dozen rows until you
+// ask for more.
+//
+// Its second tab is every highlight and sticky note in the book, in reading order.
+//
+// In a wide pane it is docked: a fixed sidebar beside the book, always there, and the book
+// moves over for it. In full screen or a narrow pane it slides over the book instead and
+// goes away when it has been used.
+
+import { Menu, setIcon } from 'obsidian';
+import { moveInOrder, resetOrder, type BookNode } from '../core/book.ts';
+import { isDone } from '../core/progress.ts';
+import type { ReaderView } from './reader.ts';
+
+type Tab = 'contents' | 'notes';
+
+/** Below this width the contents slide over the book rather than sitting beside it. */
+const DOCK_FROM = 980;
+
+export class Contents {
+  isOpen = false;
+  docked = false;
+  private tab: Tab = 'contents';
+  private tabsEl: HTMLElement;
+  private el: HTMLElement;
+  private listEl: HTMLElement;
+  private headEl: HTMLElement;
+  private search: HTMLInputElement;
+  private expanded = new Set<string>();
+  /** The note or folder being dragged to a new place in the book. */
+  private dragging: BookNode | null = null;
+  private timer = 0;
+
+  constructor(private view: ReaderView, host: HTMLElement) {
+    const backdrop = host.createDiv({ cls: 'sb-contents-backdrop' });
+    backdrop.onclick = () => this.close();
+    this.el = host.createDiv({ cls: 'sb-contents', attr: { role: 'navigation', 'aria-label': 'Contents' } });
+    const top = this.el.createDiv({ cls: 'sb-contents-top' });
+    this.headEl = top.createDiv({ cls: 'sb-contents-head' });
+    const close = top.createDiv({ cls: 'sb-contents-close clickable-icon', attr: { 'aria-label': 'Close' } });
+    setIcon(close, 'x');
+    close.onclick = () => (this.docked ? this.toggle() : this.close());
+    this.tabsEl = this.el.createDiv({ cls: 'sb-contents-tabs' });
+    for (const [t, label] of [['contents', 'Contents'], ['notes', 'Notes']] as const) {
+      const b = this.tabsEl.createEl('button', { cls: 'sb-contents-tab', attr: { type: 'button' } });
+      b.dataset.tab = t;
+      b.setText(label);
+      b.onclick = () => { this.tab = t; this.rebuild(); };
+    }
+    this.search = this.el.createEl('input', { cls: 'sb-contents-search', attr: { type: 'search', placeholder: 'Find' } });
+    this.search.addEventListener('input', () => this.rebuild());
+    this.search.addEventListener('keydown', e => { if (e.key === 'Escape') { this.search.value ? (this.search.value = '', this.rebuild()) : this.close(); e.stopPropagation(); } });
+    this.listEl = this.el.createDiv({ cls: 'sb-contents-list' });
+  }
+
+  /** Open over the book, as opposed to docked beside it. */
+  get isOverlay(): boolean { return this.isOpen && !this.docked; }
+
+  // Docked whenever there is room and it has not been put away. Returns whether that changed.
+  updateDock(): boolean {
+    const wide = this.view.contentEl.clientWidth >= DOCK_FROM;
+    const want = wide && !this.view.isFullscreen() && this.view.plugin.data.settings.contentsPinned !== false;
+    if (want === this.docked) return false;
+    this.docked = want;
+    this.view.contentEl.toggleClass('sb-docked', want);
+    if (want) this.open();
+    else this.close(true);
+    return true;
+  }
+
+  toggle() {
+    const s = this.view.plugin.data.settings;
+    const canDock = this.view.contentEl.clientWidth >= DOCK_FROM && !this.view.isFullscreen();
+    if (canDock) {
+      // In a wide pane the button puts the sidebar away, or brings it back for good.
+      s.contentsPinned = !this.docked;
+      this.view.plugin.save();
+      this.view.relayout();
+      return;
+    }
+    this.isOpen ? this.close() : this.open();
+  }
+
+  /** Escape: only a sliding drawer goes away; a docked sidebar stays. */
+  dismiss(): boolean {
+    if (!this.isOverlay) return false;
+    this.close();
+    return true;
+  }
+
+  open(tab?: Tab) {
+    if (tab) this.tab = tab;
+    this.isOpen = true;
+    this.view.contentEl.addClass('sb-contents-open');
+    this.expandCurrent();
+    this.rebuild();
+    window.setTimeout(() => this.listEl.querySelector('.is-current')?.scrollIntoView({ block: 'center' }), 30);
+  }
+
+  /** Returns whether it was open. A docked sidebar only closes when it is undocked. */
+  close(force = false): boolean {
+    if (this.docked && !force) return false;
+    const was = this.isOpen;
+    this.isOpen = false;
+    this.view.contentEl.removeClass('sb-contents-open');
+    return was;
+  }
+
+  refreshSoon() {
+    if (!this.isOpen) return;
+    window.clearTimeout(this.timer);
+    this.timer = window.setTimeout(() => this.rebuild(), 250);
+  }
+
+  markCurrent() {
+    if (!this.isOpen) return;
+    const id = this.view.currentId();
+    this.listEl.querySelectorAll('.is-current').forEach(e => e.removeClass('is-current'));
+    const row = id ? this.listEl.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`) : null;
+    row?.addClass('is-current');
+    if (row && this.docked) row.scrollIntoView({ block: 'nearest' });
+  }
+
+  private expandCurrent() {
+    const id = this.view.currentId();
+    if (!id || id === 'cover') return;
+    const path = id.replace(/^folder:/, '');
+    const parts = path.split('/');
+    for (let i = 1; i <= parts.length; i++) this.expanded.add(parts.slice(0, i).join('/'));
+  }
+
+  rebuild() {
+    const book = this.view.book;
+    if (!book) return;
+    const st = this.view.statsOfNodes(book.nodes);
+    const pct = st.total ? Math.round((st.done / st.total) * 100) : 0;
+    // The drawer's own colour is the book's.
+    for (const c of Array.from(this.el.classList)) if (c.startsWith('sb-a')) this.el.removeClass(c);
+    if (this.view.entries[0]) this.el.addClass(this.view.accentOf(this.view.entries[0]));
+    this.headEl.empty();
+    this.headEl.createDiv({ cls: 'sb-contents-title', text: book.title });
+    const bar = this.headEl.createDiv({ cls: 'sb-progress-bar' });
+    bar.createDiv({ cls: 'sb-progress-fill' }).style.width = `${pct}%`;
+    this.headEl.createDiv({ cls: 'sb-contents-meta', text: `${pct}% studied · ${st.done} of ${st.total} topics` });
+
+    this.tabsEl.querySelectorAll<HTMLElement>('.sb-contents-tab').forEach(b => b.toggleClass('is-active', b.dataset.tab === this.tab));
+
+    this.listEl.empty();
+    const q = this.search.value.trim().toLowerCase();
+    if (this.tab === 'notes') this.drawNotes(book.files, q);
+    else if (q) this.drawMatches(book.files, q);
+    else this.drawNodes(book.nodes, 0);
+    this.markCurrent();
+  }
+
+  // Every highlight and note, grouped under its note, in the order the book reads.
+  private drawNotes(files: BookNode[], q: string) {
+    const all = this.view.plugin.data.annotations;
+    let any = false;
+    for (const f of files) {
+      const list = (all[f.path] || []).filter(a => !q || a.quote.toLowerCase().includes(q) || a.note.toLowerCase().includes(q));
+      if (list.length === 0) continue;
+      any = true;
+      const head = this.listEl.createDiv({ cls: 'sb-notes-head' });
+      if (f.num) head.createSpan({ cls: 'sb-toc-num', text: f.num });
+      head.createSpan({ text: f.title });
+      for (const a of list) {
+        const item = this.listEl.createDiv({ cls: `sb-notes-item sb-c-${a.color}` });
+        item.createDiv({ cls: 'sb-notes-quote', text: a.quote.replace(/\s+/g, ' ').trim() });
+        if (a.note.trim()) item.createDiv({ cls: 'sb-notes-text', text: a.note.trim() });
+        const meta = item.createDiv({ cls: 'sb-notes-meta' });
+        meta.createSpan({ text: new Date(a.updated).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) });
+        if (this.view.annotationFound(f.path, a.id) === false) meta.createSpan({ cls: 'sb-notes-lost', text: 'Text changed, highlight not found' });
+        item.onclick = () => { void this.view.goToAnnotation(f.path, a.id); if (this.isOverlay && this.view.geo && this.view.geo.colW < 420) this.close(); };
+      }
+    }
+    if (!any) {
+      const empty = this.listEl.createDiv({ cls: 'sb-contents-empty' });
+      empty.createDiv({ cls: 'sb-notes-empty-title', text: q ? 'No note matches.' : 'No highlights yet' });
+      if (!q) empty.createDiv({ text: 'Select any text in the book to highlight it or pin a sticky note to it.' });
+      return;
+    }
+    const copy = this.listEl.createEl('button', { cls: 'sb-notes-copy', attr: { type: 'button' } });
+    copy.setText('Copy all as Markdown');
+    copy.onclick = () => this.view.copyAnnotations();
+  }
+
+  private drawNodes(nodes: BookNode[], depth: number) {
+    for (const n of nodes) {
+      const id = n.kind === 'file' ? n.path : 'folder:' + n.path;
+      const open = this.expanded.has(n.path);
+      const headings = n.kind === 'file' ? this.view.headingsOf(n.path) : [];
+      const expandable = n.kind === 'folder' ? n.children.length > 0 : headings.length > 0;
+      const row = this.row(depth, id, n.num, n.title, n.kind === 'folder' ? 'folder' : 'file');
+      row.addClass(this.view.accentOf(n));
+      if (n.depth === 1 && n.kind === 'folder') row.addClass('is-chapter');
+
+      const twist = row.querySelector<HTMLElement>('.sb-toc-twist')!;
+      if (expandable) {
+        setIcon(twist, 'chevron-right');
+        twist.toggleClass('is-open', open);
+        twist.onclick = e => { e.stopPropagation(); open ? this.expanded.delete(n.path) : this.expanded.add(n.path); this.rebuild(); };
+      }
+      const st = this.view.statsOf(n);
+      this.setCheck(row, st.done, st.total, () => void this.view.toggleNode(n));
+      const page = this.view.pageNumberOf(id);
+      row.querySelector('.sb-toc-page')!.setText(page ? String(page) : '');
+      row.onclick = () => { void this.view.goToId(id); if (this.isOverlay && this.view.geo && this.view.geo.colW < 420) this.close(); };
+      row.oncontextmenu = e => this.menu(e, n);
+      this.draggable(row, n);
+
+      if (!open) continue;
+      if (n.kind === 'folder') this.drawNodes(n.children, depth + 1);
+      else {
+        const top = Math.min(...headings.map(h => h.level));
+        headings.forEach((h, i) => {
+          const hr = this.row(depth + 1 + (h.level - top), `${n.path}#${i}`, '', h.text, 'heading');
+          hr.addClass(this.view.accentOf(n));
+          const done = isDone(this.view.plugin.data.progress, n.path, h.key);
+          this.setCheck(hr, done ? 1 : 0, 1, () => this.view.toggleHeading(n.path, i));
+          const p = this.view.pageNumberOf(n.path, i);
+          hr.querySelector('.sb-toc-page')!.setText(p ? String(p) : '');
+          hr.onclick = () => void this.view.goToHeading(n.path, i);
+          hr.oncontextmenu = e => this.topicMenu(e, n.path, i);
+        });
+      }
+    }
+  }
+
+  private drawMatches(files: BookNode[], q: string) {
+    let shown = 0;
+    for (const n of files) {
+      if (shown > 300) break;
+      const hit = `${n.num} ${n.title}`.toLowerCase().includes(q);
+      const headings = this.view.headingsOf(n.path);
+      const hits = headings.map((h, i) => [h, i] as const).filter(([h]) => h.text.toLowerCase().includes(q));
+      if (!hit && hits.length === 0) continue;
+      const row = this.row(0, n.path, n.num, n.title, 'file');
+      row.addClass(this.view.accentOf(n));
+      const st = this.view.statsOf(n);
+      this.setCheck(row, st.done, st.total, () => void this.view.toggleNode(n));
+      row.onclick = () => void this.view.goToId(n.path);
+      row.oncontextmenu = e => this.menu(e, n);
+      shown++;
+      for (const [h, i] of hits) {
+        const hr = this.row(1, `${n.path}#${i}`, '', h.text, 'heading');
+        hr.addClass(this.view.accentOf(n));
+        this.setCheck(hr, isDone(this.view.plugin.data.progress, n.path, h.key) ? 1 : 0, 1, () => this.view.toggleHeading(n.path, i));
+        hr.onclick = () => void this.view.goToHeading(n.path, i);
+        hr.oncontextmenu = e => this.topicMenu(e, n.path, i);
+        shown++;
+      }
+    }
+    if (shown === 0) this.listEl.createDiv({ cls: 'sb-contents-empty', text: 'Nothing in this book matches.' });
+  }
+
+  private row(depth: number, id: string, num: string, title: string, kind: string): HTMLElement {
+    const row = this.listEl.createDiv({ cls: `sb-toc-row is-${kind}` });
+    row.dataset.id = id;
+    row.style.setProperty('--depth', String(depth));
+    row.createSpan({ cls: 'sb-toc-twist' });
+    row.createEl('button', { cls: 'sb-toc-check', attr: { type: 'button', 'aria-label': 'Done' } });
+    if (num) row.createSpan({ cls: 'sb-toc-num', text: num });
+    row.createSpan({ cls: 'sb-toc-title', text: title });
+    row.createSpan({ cls: 'sb-toc-page' });
+    return row;
+  }
+
+  private setCheck(row: HTMLElement, done: number, total: number, toggle: () => void) {
+    const btn = row.querySelector<HTMLElement>('.sb-toc-check')!;
+    btn.toggleClass('is-done', total > 0 && done >= total);
+    btn.toggleClass('is-partial', done > 0 && done < total);
+    btn.setAttr('aria-pressed', String(total > 0 && done >= total));
+    btn.onclick = e => { e.stopPropagation(); toggle(); };
+  }
+
+  private copyLocation(path: string, heading?: number) { this.view.plugin.copyLocation(path, heading); }
+
+  private topicMenu(e: MouseEvent, path: string, i: number) {
+    e.preventDefault();
+    const menu = new Menu();
+    menu.addItem(it => it.setTitle('Copy location').setIcon('copy').onClick(() => this.copyLocation(path, i)));
+    menu.addItem(it => it.setTitle('Go to').setIcon('book-open').onClick(() => void this.view.goToHeading(path, i)));
+    menu.showAtMouseEvent(e);
+  }
+
+  // Order and membership, chosen from the contents: written to the plugin's data, never to
+  // the notes.
+  private menu(e: MouseEvent, n: BookNode) {
+    e.preventDefault();
+    const view = this.view;
+    const plugin = view.plugin;
+    const conf = plugin.book(view.root);
+    const siblings = this.siblingsOf(n).map(s => s.path);
+    const menu = new Menu();
+    menu.addItem(i => i.setTitle('Copy location').setIcon('copy').onClick(() => this.copyLocation(n.path)));
+    menu.addSeparator();
+    if (n.kind === 'file') {
+      menu.addItem(i => i.setTitle('Open note').setIcon('file-text').onClick(() => view.openNote(false, n.path)));
+      menu.addItem(i => i.setTitle('Edit beside the book').setIcon('pencil').onClick(() => view.openNote(true, n.path)));
+      menu.addSeparator();
+    }
+    const st = view.statsOf(n);
+    menu.addItem(i => i.setTitle(st.done < st.total ? 'Mark all done' : 'Mark all not done').setIcon('check-check').onClick(() => void view.toggleNode(n)));
+    menu.addSeparator();
+    menu.addItem(i => i.setTitle('Move up').setIcon('arrow-up').onClick(() => {
+      conf.order = moveInOrder(conf.order, siblings, n.path, -1); plugin.save(); view.structureChanged();
+    }));
+    menu.addItem(i => i.setTitle('Move down').setIcon('arrow-down').onClick(() => {
+      conf.order = moveInOrder(conf.order, siblings, n.path, 1); plugin.save(); view.structureChanged();
+    }));
+    if (siblings.some(p => conf.order.includes(p))) {
+      menu.addItem(i => i.setTitle('Back to name order here').setIcon('arrow-down-a-z').onClick(() => {
+        conf.order = resetOrder(conf.order, siblings); plugin.save(); view.structureChanged();
+      }));
+    }
+    menu.addSeparator();
+    menu.addItem(i => i.setTitle('Leave out of this book').setIcon('eye-off').onClick(() => {
+      conf.exclude.push(n.path); plugin.save(); view.structureChanged();
+    }));
+    menu.showAtMouseEvent(e);
+  }
+
+  // A note or folder dragged above or below another in the same folder takes that place in
+  // the book; its pages move with it. The order is the plugin's, the files stay where they are.
+  private draggable(row: HTMLElement, n: BookNode) {
+    row.draggable = true;
+    const clear = () => { row.removeClass('drop-above'); row.removeClass('drop-below'); };
+    row.addEventListener('dragstart', e => {
+      this.dragging = n;
+      e.dataTransfer?.setData('text/sb-node', n.path);
+      if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+      row.addClass('is-dragging');
+    });
+    row.addEventListener('dragend', () => { this.dragging = null; row.removeClass('is-dragging'); });
+    row.addEventListener('dragover', e => {
+      const from = this.dragging;
+      if (!from || from === n || !this.siblingsOf(n).includes(from)) return;
+      e.preventDefault();
+      const r = row.getBoundingClientRect();
+      const below = e.clientY > r.top + r.height / 2;
+      row.toggleClass('drop-below', below);
+      row.toggleClass('drop-above', !below);
+    });
+    row.addEventListener('dragleave', clear);
+    row.addEventListener('drop', e => {
+      const from = this.dragging;
+      const below = row.hasClass('drop-below');
+      clear();
+      if (!from || from === n) return;
+      const siblings = this.siblingsOf(n).map(s => s.path);
+      if (!siblings.includes(from.path)) return;
+      e.preventDefault();
+      const others = siblings.filter(p => p !== from.path);
+      const to = others.indexOf(n.path) + (below ? 1 : 0);
+      const conf = this.view.plugin.book(this.view.root);
+      conf.order = moveInOrder(conf.order, siblings, from.path, to - siblings.indexOf(from.path));
+      this.view.plugin.save();
+      this.view.structureChanged();
+    });
+  }
+
+  private siblingsOf(n: BookNode): BookNode[] {
+    const book = this.view.book!;
+    const find = (nodes: BookNode[]): BookNode[] | null => {
+      if (nodes.includes(n)) return nodes;
+      for (const c of nodes) {
+        if (c.kind !== 'folder') continue;
+        const r = find(c.children);
+        if (r) return r;
+      }
+      return null;
+    };
+    return find(book.nodes) || [];
+  }
+}
+

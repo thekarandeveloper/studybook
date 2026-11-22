@@ -1,0 +1,2000 @@
+/* StudyBook
+ *
+ * Set like a printed course book: white pages lying open on a soft desk, a slim band
+ * of the chapter's colour running across the top of the spread, section headings in that
+ * colour, the folio low and centred, and code set the way Xcode sets it. Dark themes get
+ * the same book on dark paper.
+ *
+ * Colours come from the chapter (one accent each), or from the reader's highlights.
+ */
+
+/* ── the page palette ────────────────────────────────────────────────────── */
+
+.sb-root, .sb-viewer {
+  --sb-desk: #000;
+  --sb-paper: #fff;
+  --sb-ink: #1d1d1f;
+  --sb-ink-2: #6e6e73;
+  --sb-ink-3: #a1a1a6;
+  --sb-rule: #d2d2d7;
+  --sb-code-bg: #f5f5f7;
+  /* Headings that open something are blue; the tick is a red pen. */
+  --sb-blue: #1a5fc8;
+  --sb-tick: #d42a1f;
+  --sb-face: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', Roboto, Arial, sans-serif;
+  --sb-face-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', 'Segoe UI', Roboto, Arial, sans-serif;
+  --sb-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+  --sb-a-light: #5a6270;
+  --sb-a-dark: #a3acba;
+}
+.theme-dark .sb-root, .theme-dark .sb-viewer {
+  --sb-desk: #000;
+  --sb-paper: #232325;
+  --sb-ink: #e5e5ea;
+  --sb-ink-2: #a1a1a6;
+  --sb-ink-3: #6e6e73;
+  --sb-rule: #3a3a3c;
+  --sb-code-bg: #2c2c2e;
+  --sb-blue: #5ea2ff;
+  --sb-tick: #ff5a4e;
+}
+.sb-root.sb-font-serif {
+  --sb-face: ui-serif, 'New York', 'Iowan Old Style', Charter, 'Palatino Linotype', Georgia, serif;
+  --sb-face-display: ui-serif, 'New York', 'Iowan Old Style', Charter, 'Palatino Linotype', Georgia, serif;
+}
+/* Handwriting: Kalam (SIL Open Font License), embedded in the built stylesheet. */
+.sb-root.sb-font-hand {
+  --sb-face: 'StudyBook Kalam', 'Kalam', 'Bradley Hand', cursive;
+  --sb-face-display: 'StudyBook Kalam', 'Kalam', 'Bradley Hand', cursive;
+}
+
+/* ── chapter accents ─────────────────────────────────────────────────────── */
+
+.sb-a0 { --sb-a-light: #1e3a8a; --sb-a-dark: #8fa6f0; }
+.sb-a1 { --sb-a-light: #1f6fb2; --sb-a-dark: #5eaaf2; }
+.sb-a2 { --sb-a-light: #23845a; --sb-a-dark: #4fc78e; }
+.sb-a3 { --sb-a-light: #c2601a; --sb-a-dark: #f39a52; }
+.sb-a4 { --sb-a-light: #7448b0; --sb-a-dark: #b291ec; }
+.sb-a5 { --sb-a-light: #12808a; --sb-a-dark: #4cc4ca; }
+.sb-a6 { --sb-a-light: #b03163; --sb-a-dark: #ee7aa6; }
+.sb-a7 { --sb-a-light: #3f5ba9; --sb-a-dark: #8fa6f0; }
+.sb-a-none { --sb-a-light: #5a6270; --sb-a-dark: #a3acba; }
+
+/* Inside the book the colour is the deep end of the cover's gradient: headings, links,
+   ticks and the band across each page. On dark paper the text takes the lighter tone. */
+.sb-root [class*='sb-a'], .sb-viewer [class*='sb-a'] {
+  --sb-a-deep: color-mix(in srgb, var(--sb-a-light) 80%, #000);
+  --sb-accent: var(--sb-a-deep);
+  --sb-band-bg: var(--sb-a-deep);
+}
+.theme-dark .sb-root [class*='sb-a'], .theme-dark .sb-viewer [class*='sb-a'] { --sb-accent: var(--sb-a-dark); --sb-band-bg: var(--sb-a-deep); }
+
+/* ── highlight colours ───────────────────────────────────────────────────── */
+
+.sb-root { --hl-yellow: #ffef9a; --hl-green: #a8e6a1; --hl-blue: #a8d4ff; --hl-pink: #ffb3cf; --hl-purple: #d4bcff; }
+.theme-dark .sb-root { --hl-yellow: #8a7300; --hl-green: #2f6b35; --hl-blue: #22558a; --hl-pink: #8a2f55; --hl-purple: #5b3d94; }
+.sb-c-yellow { --hl: var(--hl-yellow); --hl-dot: #e0a800; --hl-card: #fff7cc; }
+.sb-c-green { --hl: var(--hl-green); --hl-dot: #2fa84f; --hl-card: #e4f7e1; }
+.sb-c-blue { --hl: var(--hl-blue); --hl-dot: #2f7fe0; --hl-card: #e2f0ff; }
+.sb-c-pink { --hl: var(--hl-pink); --hl-dot: #e0457f; --hl-card: #ffe6ef; }
+.sb-c-purple { --hl: var(--hl-purple); --hl-dot: #8a5cf0; --hl-card: #efe7ff; }
+.theme-dark .sb-c-yellow { --hl-card: #3d3410; }
+.theme-dark .sb-c-green { --hl-card: #1c3320; }
+.theme-dark .sb-c-blue { --hl-card: #172a40; }
+.theme-dark .sb-c-pink { --hl-card: #3d1a29; }
+.theme-dark .sb-c-purple { --hl-card: #2a2040; }
+
+/* ── the desk ────────────────────────────────────────────────────────────── */
+
+.workspace-leaf-content[data-type='studybook-reader'] .view-content.sb-root {
+  padding: 0;
+  overflow: hidden;
+  position: relative;
+  user-select: text;
+}
+
+.sb-desk {
+  position: absolute;
+  inset: 0;
+  background: var(--sb-desk);
+  overflow: hidden;
+  touch-action: pan-y;
+}
+
+.sb-stash {
+  position: absolute;
+  left: -300vw;
+  top: 0;
+  width: var(--sb-page-w, 600px);
+  height: var(--sb-col-h, 800px);
+  visibility: hidden;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.sb-spread { position: absolute; }
+
+/* The open book: one sheet under whichever pages are there, its shadow on the desk. */
+.sb-sheet {
+  position: absolute;
+  top: 0;
+  height: var(--sb-page-h);
+  border-radius: 4px;
+  background: var(--sb-paper);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.07), 0 6px 16px rgba(0, 0, 0, 0.07), 0 22px 60px rgba(0, 0, 0, 0.13);
+}
+.theme-dark .sb-sheet { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 18px 50px rgba(0, 0, 0, 0.55); }
+
+.sb-page {
+  position: absolute;
+  top: 0;
+  width: var(--sb-page-w);
+  height: var(--sb-page-h);
+  background: var(--sb-paper);
+  overflow: hidden;
+}
+.sb-page.is-left { border-radius: 4px 0 0 4px; }
+.sb-page.is-right { border-radius: 0 4px 4px 0; }
+.sb-page.is-single { border-radius: 4px; }
+/* The gutter: each page darkens a touch towards the fold, as paper does. */
+.sb-page.is-left::after,
+.sb-page.is-right::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 28px;
+  pointer-events: none;
+}
+.sb-page.is-left::after { right: 0; box-shadow: inset -14px 0 18px -16px rgba(0, 0, 0, 0.22); }
+.sb-page.is-right::after { left: 0; box-shadow: inset 14px 0 18px -16px rgba(0, 0, 0, 0.22); }
+.theme-dark .sb-page.is-left::after { box-shadow: inset -14px 0 18px -16px rgba(0, 0, 0, 0.6); }
+.theme-dark .sb-page.is-right::after { box-shadow: inset 14px 0 18px -16px rgba(0, 0, 0, 0.6); }
+.sb-page .sb-band { border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+
+.sb-band {
+  height: var(--sb-band);
+  line-height: var(--sb-band);
+  background: var(--sb-band-bg);
+  color: #fff;
+  font-family: var(--sb-face);
+  font-size: calc(var(--sb-font) * 0.68);
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  text-align: center;
+  padding: 0 var(--sb-margin);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sb-foot {
+  position: absolute;
+  left: var(--sb-margin);
+  right: var(--sb-margin);
+  bottom: 0;
+  height: var(--sb-foot);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  font-family: var(--sb-face);
+  font-size: calc(var(--sb-font) * 0.68);
+  color: var(--sb-ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sb-foot-title { overflow: hidden; text-overflow: ellipsis; }
+.sb-foot-sep { color: var(--sb-ink-3); }
+
+.sb-viewport { position: absolute; overflow: hidden; }
+
+.sb-loading {
+  position: absolute;
+  left: var(--sb-margin);
+  top: 0;
+  width: calc(var(--sb-col-w) * 0.6);
+  height: 0.9em;
+  border-radius: 3px;
+  background: var(--sb-code-bg);
+}
+
+/* ── the text column ─────────────────────────────────────────────────────── */
+
+.sb-flow {
+  position: absolute;
+  top: 0;
+  left: var(--sb-margin);
+  width: var(--sb-col-w);
+  height: var(--sb-col-h);
+  column-width: var(--sb-col-w);
+  column-gap: calc(var(--sb-margin) * 2);
+  column-fill: auto;
+  font-family: var(--sb-face);
+  font-size: var(--sb-font);
+  line-height: 1.32;
+  letter-spacing: -0.012em;
+  color: var(--sb-ink);
+  overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-kerning: normal;
+}
+
+.sb-root .sb-flow.markdown-rendered { padding: 0; }
+.sb-flow .sb-body > *:first-child,
+.sb-flow > *:first-child { margin-top: 0; }
+
+.sb-flow p,
+.sb-flow li { orphans: 2; widows: 2; }
+.sb-flow p { margin: 0 0 0.62em; }
+.sb-justify .sb-flow p,
+.sb-justify .sb-flow li { text-align: justify; hyphens: auto; }
+
+.sb-flow strong, .sb-flow b { font-weight: 650; }
+.sb-flow em { font-style: italic; }
+
+.sb-flow h1, .sb-flow h2, .sb-flow h3, .sb-flow h4, .sb-flow h5, .sb-flow h6 {
+  position: relative;
+  break-after: avoid;
+  break-inside: avoid;
+  font-family: var(--sb-face-display);
+  line-height: 1.2;
+  margin: 1.15em 0 0.32em;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+  color: var(--sb-ink);
+}
+/* The headings that open something in the book's colour; every heading inside them in black. */
+.sb-flow h1 { font-size: 1.55em; color: var(--sb-accent); }
+.sb-flow h2 { font-size: 1.32em; color: var(--sb-accent); }
+.sb-flow h3 { font-size: 1.2em; color: var(--sb-ink); }
+.sb-flow h4 { font-size: 1.1em; color: var(--sb-ink); }
+.sb-flow h5 { font-size: 1.02em; color: var(--sb-ink); }
+.sb-flow h6 { font-size: 0.96em; color: var(--sb-ink); }
+.sb-flow h4 + p, .sb-flow h5 + p, .sb-flow h6 + p { margin-top: 0; }
+.sb-flow .sb-lead {
+  font-size: 1.7em !important;
+  line-height: 1.12;
+  color: var(--sb-accent) !important;
+  margin: 0 0 0.5em;
+  letter-spacing: -0.028em;
+}
+.sb-flow .heading-collapse-indicator { display: none; }
+/* Every note's title is set off from what follows by a hairline, like a printed chapter.
+   A rule the note draws itself right under its title would make two, so that one goes. */
+.sb-flow .sb-lead, .sb-title {
+  padding-bottom: 0.45em;
+  border-bottom: 1px solid var(--sb-rule);
+}
+/* Room after the line, the same on the page whatever size the title is set in. */
+.sb-flow .sb-lead { margin-bottom: 0.82em; }
+.sb-title { margin-bottom: 1.4em; }
+/* The three top levels of heading are set off from their text by the same hairline, drawn
+   by the book, so a note needs no "---" of its own; one it has right under such a heading
+   is not drawn twice. H4 and smaller run straight into their text. */
+.sb-flow :is(h1, h2, h3) {
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--sb-rule);
+  margin-bottom: 0.6em;
+}
+.sb-flow :is(h1, h2, h3) + hr,
+.sb-flow :has(> :is(h1, h2, h3)) + * > hr:only-child,
+.sb-flow .sb-lead + hr, .sb-flow :has(> .sb-lead) + * > hr:only-child,
+.sb-title + .sb-body > hr:first-child, .sb-title + .sb-body > :first-child > hr:only-child { display: none; }
+
+/* The title StudyBook gives a note that has none of its own. */
+.sb-title { margin-top: 0; break-after: avoid; }
+.sb-title-num {
+  font-family: var(--sb-face);
+  font-size: 0.68em;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--sb-accent);
+  margin-bottom: 0.3em;
+  font-variant-numeric: tabular-nums;
+}
+.sb-title-text {
+  font-family: var(--sb-face-display);
+  font-size: 1.7em;
+  font-weight: 700;
+  line-height: 1.12;
+  color: var(--sb-accent);
+  letter-spacing: -0.028em;
+}
+
+.sb-flow ul, .sb-flow ol { padding-inline-start: 1.3em; margin: 0 0 0.62em; }
+.sb-flow ol { padding-inline-start: 1.55em; }
+.sb-flow li { margin: 0.12em 0; padding-inline-start: 0.15em; }
+.sb-flow li::marker { color: var(--sb-ink); }
+.sb-flow li > ul, .sb-flow li > ol { margin: 0.12em 0 0.2em; }
+.sb-flow li > p { margin: 0; }
+/* Obsidian pushes every list item in by another 3ch (and a nested one by its list indent)
+   on top of the list's own indent; in the book the list's padding is the only indent. */
+.sb-flow.sb-flow :is(ul, ol) > li,
+.sb-flow.sb-flow :is(ul, ol) :is(ul, ol) > li { margin-inline-start: 0; }
+
+.sb-flow hr {
+  border: none;
+  border-top: 1px solid var(--sb-rule);
+  margin: 0.9em 0;
+}
+
+.sb-flow blockquote {
+  margin: 0 0 0.8em;
+  padding: 0.05em 0 0.05em 0.9em;
+  border-left: 3px solid var(--sb-accent);
+  color: var(--sb-ink-2);
+  break-inside: avoid;
+}
+.sb-flow .callout { break-inside: avoid; margin: 0 0 0.8em; }
+
+/* Code, set the way Xcode sets it. */
+.sb-flow code { font-family: var(--sb-mono); font-size: 0.92em; letter-spacing: 0; }
+.sb-flow :not(pre) > code {
+  padding: 0;
+  background: none;
+  color: var(--sb-ink-2);
+}
+.sb-flow pre {
+  position: relative;
+  margin: 0.2em 0 0.9em 0.35em;
+  padding: 0.45em 0.6em 0.5em;
+  border-radius: 0;
+  border: none;
+  background: var(--sb-code-bg);
+  font-size: 0.92em;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: left;
+  color: var(--sb-ink);
+}
+.sb-flow pre > code { font-size: 1em; white-space: pre-wrap; color: inherit; background: none; }
+.sb-flow pre .copy-code-button { font-size: 0.65em; opacity: 0; transition: opacity 120ms ease; }
+.sb-flow pre:hover .copy-code-button { opacity: 1; }
+.sb-flow .token.keyword, .sb-flow .token.boolean, .sb-flow .token.important { color: #9b2393; font-weight: 700; }
+.sb-flow .token.directive, .sb-flow .token.atrule { color: #9b2393; font-weight: 700; }
+.sb-flow .token.function { color: #6c36a9; }
+.sb-flow .token.class-name, .sb-flow .token.builtin, .sb-flow .token.constant { color: #3900a0; }
+.sb-flow .token.string, .sb-flow .token.char, .sb-flow .token.regex { color: #c41a16; }
+.sb-flow .token.number { color: #1c00cf; }
+.sb-flow .token.comment, .sb-flow .token.prolog { color: #5d6c79; font-style: normal; }
+.sb-flow .token.attribute, .sb-flow .token.attr-name { color: #815f03; }
+.sb-flow .token.property, .sb-flow .token.variable { color: #326d74; }
+.sb-flow .token.operator, .sb-flow .token.punctuation { color: inherit; }
+.theme-dark .sb-flow .token.keyword, .theme-dark .sb-flow .token.boolean, .theme-dark .sb-flow .token.directive, .theme-dark .sb-flow .token.atrule { color: #fc5fa3; }
+.theme-dark .sb-flow .token.function { color: #a167e6; }
+.theme-dark .sb-flow .token.class-name, .theme-dark .sb-flow .token.builtin, .theme-dark .sb-flow .token.constant { color: #d0a8ff; }
+.theme-dark .sb-flow .token.string, .theme-dark .sb-flow .token.char { color: #fc6a5d; }
+.theme-dark .sb-flow .token.number { color: #d0bf69; }
+.theme-dark .sb-flow .token.comment { color: #6c7986; }
+.theme-dark .sb-flow .token.attribute, .theme-dark .sb-flow .token.attr-name { color: #bf8555; }
+.theme-dark .sb-flow .token.property, .theme-dark .sb-flow .token.variable { color: #67b7a4; }
+
+.sb-flow table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 0.86em;
+  line-height: 1.38;
+  margin: 0.2em 0 0.9em;
+  text-align: left;
+}
+.sb-flow th, .sb-flow td { padding: 0.35em 0.65em; border: 1px solid var(--sb-rule); vertical-align: top; }
+.sb-flow th { background: var(--sb-code-bg); font-weight: 650; }
+
+/* Pictures centred, with the hairline border the course books draw round screenshots. */
+.sb-flow img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(var(--sb-col-h) - 2.5em);
+  height: auto;
+  margin: 0.5em auto 1em;
+  border: 1px solid var(--sb-rule);
+  border-radius: 0;
+  break-inside: avoid;
+  cursor: zoom-in;
+}
+.sb-flow .internal-embed.image-embed { display: block; text-align: center; break-inside: avoid; }
+
+/* Diagrams: centred, as large as the column allows, never taller than a page, and open
+ * full size on a click. */
+.sb-flow .mermaid,
+.sb-flow .sb-ph {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  margin: 0.5em 0 1.1em;
+  padding: 0.6em 0;
+  break-inside: avoid;
+  cursor: zoom-in;
+}
+.sb-flow .mermaid svg {
+  max-width: 100% !important;
+  max-height: calc(var(--sb-col-h) - 3.5em);
+  height: auto;
+}
+.sb-flow .mermaid::after {
+  content: 'Open';
+  position: absolute;
+  top: 0.2em;
+  right: 0;
+  padding: 0.15em 0.5em;
+  border-radius: 4px;
+  font-family: var(--sb-face);
+  font-size: 0.62em;
+  font-weight: 600;
+  color: var(--sb-ink-2);
+  background: var(--sb-code-bg);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.sb-flow .mermaid:hover::after { opacity: 1; }
+.sb-flow .math-block { break-inside: avoid; overflow-x: auto; }
+
+.sb-flow a.internal-link,
+.sb-flow a.external-link { color: var(--sb-accent); text-decoration: none; }
+.sb-flow a.internal-link:hover,
+.sb-flow a.external-link:hover { text-decoration: underline; }
+.sb-flow a.is-unresolved { opacity: 0.6; }
+.sb-flow a.external-link { background-image: none; padding-right: 0; }
+
+.sb-end { height: 0; break-before: avoid; }
+
+/* ── ticks ─────────────────────────────────────────────────────────────────
+ *
+ * Not done: a faint circle in the margin. Done: a red pen tick drawn over it, each one
+ * leaning its own way, drawn in one stroke the moment it is made.
+ */
+
+.sb-root {
+  --sb-tick-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M5.5 21.8 C8.2 22.9 10.6 25.9 13.4 30.2 C14.1 31.3 15.2 31.2 15.8 30.1 C19.6 21.9 25.4 13.1 35.4 5.4' fill='none' stroke='black' stroke-width='4.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+.sb-root button.sb-check {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-block;
+  width: calc(var(--sb-font) * 0.82);
+  height: calc(var(--sb-font) * 0.82);
+  border-radius: 50%;
+  border: 1.5px solid var(--sb-rule);
+  cursor: pointer;
+  vertical-align: -0.05em;
+  margin-right: 0.45em;
+  transition: border-color 160ms ease;
+  position: relative;
+}
+.sb-hang .sb-flow .sb-heading > button.sb-check {
+  position: absolute;
+  left: calc(var(--sb-font) * -1.5);
+  top: 0.22em;
+  margin: 0;
+}
+.sb-root button.sb-check:hover { border-color: var(--sb-tick); }
+.sb-root button.sb-check:focus-visible { outline: 2px solid var(--sb-tick); outline-offset: 2px; }
+.sb-check .sb-tick {
+  position: absolute;
+  left: -38%;
+  top: -78%;
+  width: 205%;
+  height: 205%;
+  overflow: visible;
+  pointer-events: none;
+  opacity: 0;
+  transform: rotate(var(--sb-tilt, -4deg)) scale(calc(var(--sb-tick-scale, 1) * 1.2));
+  transform-origin: 30% 70%;
+}
+.sb-check .sb-tick path {
+  fill: none;
+  stroke: var(--sb-tick);
+  stroke-width: 4.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sb-heading.is-done > button.sb-check { border-color: transparent; }
+.sb-heading.is-done > button.sb-check .sb-tick { opacity: 1; }
+.sb-heading.is-done > button.sb-check.sb-tick-new .sb-tick path {
+  stroke-dasharray: 1;
+  animation: sb-draw 360ms cubic-bezier(0.35, 0.6, 0.3, 1) both;
+}
+@keyframes sb-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+/* Checklist items: the heading's ring and red tick, a size smaller, hung where the
+   checkbox was. A done item reads as written, not struck through. */
+.sb-flow ul > li.sb-task { list-style: none; position: relative; }
+.sb-flow ul > li.sb-task[data-task] { text-decoration: none; color: inherit; }
+.sb-flow li.sb-task > .list-bullet { display: none; }
+.sb-root .sb-flow button.sb-task-check {
+  position: absolute;
+  left: calc(var(--sb-font) * -1.05);
+  top: 0.34em;
+  width: calc(var(--sb-font) * 0.64);
+  height: calc(var(--sb-font) * 0.64);
+  margin: 0;
+}
+.sb-flow li.sb-task.is-done > button.sb-task-check,
+.sb-flow li.sb-task.is-done > p > button.sb-task-check { border-color: transparent; }
+.sb-flow li.sb-task.is-done > button.sb-task-check .sb-tick,
+.sb-flow li.sb-task.is-done > p > button.sb-task-check .sb-tick { opacity: 1; }
+/* Any list line: the same ring, out to the left of its bullet or number, shown only while
+   the pointer is on that line (not on a line inside it), and its tick kept once made. */
+.sb-flow ul { --sb-lpad: 1.3em; }
+.sb-flow ol { --sb-lpad: 1.55em; }
+.sb-flow li.sb-item { position: relative; }
+.sb-root .sb-flow button.sb-item-check {
+  position: absolute;
+  left: calc(-1 * var(--sb-lpad) - var(--sb-font) * 0.64 - 0.3em);
+  top: 0.34em;
+  width: calc(var(--sb-font) * 0.64);
+  height: calc(var(--sb-font) * 0.64);
+  margin: 0;
+  opacity: 0;
+  transition: opacity 120ms ease, border-color 160ms ease;
+  cursor: pointer;
+  z-index: 2;
+}
+/* A little more to aim at than the ring itself, and the hand over all of it. */
+.sb-root .sb-flow :is(button.sb-item-check, button.sb-task-check) { cursor: pointer; z-index: 2; }
+.sb-root .sb-flow :is(button.sb-item-check, button.sb-task-check)::after {
+  content: ''; position: absolute; inset: -5px; border-radius: 50%; cursor: pointer;
+}
+/* A bullet line: the ring takes the bullet's own place, and the bullet makes way for it
+   while the pointer is on the line and once the line is ticked. */
+.sb-root .sb-flow ul > li.sb-item > button.sb-item-check { left: calc(-0.7em - var(--sb-font) * 0.32); }
+.sb-flow ul > li.sb-item:hover:not(:has(li:hover)) > .list-bullet,
+.sb-flow ul > li.sb-item.is-done > .list-bullet { visibility: hidden; }
+.sb-flow ul > li.sb-item:hover:not(:has(li:hover))::marker,
+.sb-flow ul > li.sb-item.is-done::marker { color: transparent; }
+.sb-flow li.sb-item:hover:not(:has(li:hover)) > button.sb-item-check,
+.sb-flow li.sb-item > button.sb-item-check:focus-visible,
+.sb-flow li.sb-item.is-done > button.sb-item-check { opacity: 1; }
+.sb-flow li.sb-item.is-done > button.sb-item-check { border-color: transparent; }
+.sb-flow li.sb-item.is-done > button.sb-item-check .sb-tick { opacity: 1; }
+.sb-flow li.sb-item.is-done > button.sb-item-check.sb-tick-new .sb-tick path,
+.sb-flow li.sb-task.is-done button.sb-task-check.sb-tick-new .sb-tick path {
+  stroke-dasharray: 1;
+  animation: sb-draw 360ms cubic-bezier(0.35, 0.6, 0.3, 1) both;
+}
+
+/* The same tick, small, wherever something is shown as done. */
+.sb-toc-check.is-done::after,
+.sb-row-state.is-done::after,
+.sb-map-card.is-done .sb-map-card-state::after {
+  content: '';
+  position: absolute;
+  left: -30%;
+  top: -55%;
+  width: 165%;
+  height: 165%;
+  background: var(--sb-tick);
+  -webkit-mask: var(--sb-tick-mask) center / contain no-repeat;
+  mask: var(--sb-tick-mask) center / contain no-repeat;
+  transform: rotate(-6deg);
+}
+
+/* ── highlights and sticky notes ─────────────────────────────────────────── */
+
+/* Highlighter ink: a little ragged at the ends, slightly lower than the text's middle,
+ * and laid on like a pen sweep the moment it is made. */
+.sb-flow mark.sb-hl {
+  color: inherit;
+  background-color: transparent;
+  background-image: linear-gradient(var(--hl), var(--hl));
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  background-position: 0 0;
+  /* As tall as the selection was: the whole line of type, a breath above and below. */
+  padding: 0.06em 0.03em;
+  margin: 0 -0.03em;
+  border-radius: 0.3em 0.15em 0.35em 0.2em / 0.25em 0.4em 0.2em 0.35em;
+  cursor: pointer;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: box-shadow 200ms ease;
+}
+.theme-light .sb-flow mark.sb-hl { mix-blend-mode: multiply; }
+.sb-flow mark.sb-hl.sb-hl-in { animation: sb-sweep 380ms cubic-bezier(0.3, 0.7, 0.4, 1) both; }
+@keyframes sb-sweep { from { background-size: 0% 100%; } to { background-size: 100% 100%; } }
+/* Handwriting's letters sit in a box far taller than its line (1.6em in a 1.42em line), so
+   ink over the whole box runs into the lines above and below. There it is a band from just
+   over the capitals to the bottom of the descenders, which stays inside its own line. */
+.sb-font-hand .sb-flow mark.sb-hl {
+  padding-top: 0;
+  padding-bottom: 0;
+  background-image: linear-gradient(transparent 0.15em, var(--hl) 0.15em, var(--hl) 1.38em, transparent 1.38em);
+}
+
+/* While the highlighter is on, the pointer is a marker. */
+.sb-hl-mode .sb-flow .sb-body {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M4 20l3.2-.8L19.5 6.9a1.6 1.6 0 0 0 0-2.3l-.1-.1a1.6 1.6 0 0 0-2.3 0L4.8 16.8z' fill='%23ffd43b' stroke='%231d1d1f' stroke-width='1.3' stroke-linejoin='round'/%3E%3Cpath d='M3 21.5h5' stroke='%231d1d1f' stroke-width='1.3' stroke-linecap='round'/%3E%3C/svg%3E") 3 21, text;
+}
+.sb-hl-mode .sb-flow ::selection { background: var(--hl-yellow); }
+
+/* ── openers, maps and the cover ─────────────────────────────────────────── */
+
+.sb-opener, .sb-cover { font-family: var(--sb-face); font-size: var(--sb-font); line-height: 1.4; letter-spacing: -0.012em; color: var(--sb-ink); -webkit-font-smoothing: antialiased; }
+.sb-opener-head, .sb-cover-head { padding-top: 0.5em; break-inside: avoid; }
+.sb-eyebrow {
+  font-size: 0.68em;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--sb-accent);
+}
+.sb-opener-num {
+  font-family: var(--sb-face-display);
+  font-size: 5em;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--sb-accent);
+  margin: 0.12em 0 0.04em;
+  letter-spacing: -0.045em;
+}
+.sb-opener-title { color: var(--sb-accent); font-family: var(--sb-face-display); font-size: 2.1em; font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; margin-bottom: 0.35em; }
+.sb-opener-meta { color: var(--sb-ink-2); font-size: 0.84em; }
+
+.sb-cover-title { font-family: var(--sb-face-display); font-size: 3em; font-weight: 800; line-height: 1.04; letter-spacing: -0.04em; margin: 0.22em 0 0.4em; }
+.sb-cover-rule { width: 3em; height: 4px; background: var(--sb-ink); margin-bottom: 0.9em; }
+.sb-cover .sb-eyebrow { color: var(--sb-ink-2); }
+
+.sb-progress { margin: 1.2em 0 1.5em; break-inside: avoid; }
+.sb-progress-bar { height: 4px; border-radius: 2px; background: var(--sb-rule); overflow: hidden; }
+.sb-progress-fill { height: 100%; background: var(--sb-accent, var(--interactive-accent)); border-radius: 2px; }
+.sb-cover .sb-progress-fill { background: var(--sb-ink); }
+.sb-progress-text { margin-top: 0.45em; font-size: 0.76em; color: var(--sb-ink-2); font-variant-numeric: tabular-nums; }
+
+.sb-resume {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15em;
+  padding: 0.7em 0.9em;
+  margin: 0 0 1.5em;
+  background: var(--sb-code-bg);
+  cursor: pointer;
+  break-inside: avoid;
+}
+.sb-resume:hover { background: var(--sb-rule); }
+.sb-resume-label { font-size: 0.68em; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--sb-ink-2); }
+.sb-resume-title { font-weight: 650; }
+
+.sb-rows-label {
+  font-size: 0.68em;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--sb-ink-2);
+  margin-bottom: 0.35em;
+  break-after: avoid;
+}
+.sb-flow .sb-rows { list-style: none; margin: 0; padding: 0; }
+.sb-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6em;
+  padding: 0.36em 0;
+  border-bottom: 1px solid var(--sb-rule);
+  cursor: pointer;
+  break-inside: avoid;
+  font-size: 0.92em;
+}
+.sb-row:hover .sb-row-title { color: var(--sb-accent); }
+.sb-cover .sb-row:hover .sb-row-title { color: var(--sb-ink-2); }
+.sb-row.is-folder { font-weight: 650; }
+.sb-row-num { min-width: 2.6em; color: var(--sb-ink-2); font-variant-numeric: tabular-nums; font-weight: 500; }
+.sb-row-title { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-row-leader { flex: 1 1 auto; }
+.sb-row-state {
+  position: relative;
+  flex: none;
+  min-width: 1em;
+  font-size: 0.78em;
+  color: var(--sb-ink-2);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.sb-row-state.is-done {
+  width: 1.05em;
+  height: 1.05em;
+  min-width: 0;
+  align-self: center;
+}
+
+/* A chapter map. */
+.sb-map-head { margin-bottom: 0.8em; }
+.sb-map-slice { position: relative; overflow: hidden; break-inside: avoid; cursor: zoom-in; }
+.sb-map-slice.is-new-page { break-before: column; }
+.sb-map-window { position: absolute; left: 0; right: 0; }
+.sb-map { position: relative; font-family: var(--sb-face); color: var(--sb-ink); overflow-wrap: normal; word-break: normal; hyphens: auto; -webkit-hyphens: auto; }
+.sb-map-edges { position: absolute; left: 0; top: 0; color: var(--sb-ink-3); overflow: visible; }
+.sb-map-edge { stroke: currentColor; stroke-width: 1.4; }
+.is-full .sb-map-edge { stroke-width: 2.5; }
+.sb-map-group {
+  position: absolute;
+  border: 1.5px dashed color-mix(in srgb, var(--card, var(--sb-ink-3)) 70%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--card, var(--sb-ink-3)) 5%, transparent);
+}
+.sb-map-group-label { position: absolute; top: -1.6em; left: 0; font-size: 12px; font-weight: 650; color: var(--sb-ink-2); }
+.sb-map-card {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 7px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--sb-paper);
+  border: 1.2px solid color-mix(in srgb, var(--card, var(--sb-ink-3)) 75%, transparent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.sb-map-card.is-file { cursor: pointer; }
+.sb-map-card.is-file:hover { border-color: var(--sb-accent); }
+.sb-map-card.is-text { background: color-mix(in srgb, var(--card, var(--sb-accent)) 9%, var(--sb-paper)); border-color: color-mix(in srgb, var(--card, var(--sb-accent)) 55%, transparent); }
+.sb-map-card.is-done { background: color-mix(in srgb, var(--sb-accent) 13%, var(--sb-paper)); border-color: var(--sb-accent); }
+.sb-map-card.is-partial { border-color: color-mix(in srgb, var(--sb-accent) 60%, transparent); }
+.sb-map-card-head { display: flex; align-items: center; gap: 4px; min-height: 12px; }
+.sb-map-card-num { font-size: 9.5px; font-weight: 700; color: var(--sb-accent); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.sb-map-card-state {
+  position: relative;
+  margin-left: auto;
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.2px solid var(--sb-rule);
+}
+.sb-map-card.is-text .sb-map-card-state { display: none; }
+.sb-map-card.is-done .sb-map-card-state { border-color: transparent; }
+.sb-map-card.is-partial .sb-map-card-state { border-color: var(--sb-accent); }
+.sb-map-card-title { font-size: 11.5px; font-weight: 650; line-height: 1.22; letter-spacing: -0.01em; overflow: hidden; }
+.sb-map-card.is-text .sb-map-card-title { color: var(--sb-accent); }
+.sb-map-card-sub { font-size: 10px; color: var(--sb-ink-2); line-height: 1.25; }
+.sb-map-card.is-tiny { padding: 3px 4px; border-radius: 4px; }
+.sb-map-card.is-tiny .sb-map-card-title { font-size: 8.5px; line-height: 1.15; }
+.sb-map-card.is-tiny .sb-map-card-num { font-size: 7.5px; }
+.sb-map-card.is-tiny .sb-map-card-state { width: 8px; height: 8px; }
+.sb-map-card.is-tiny .sb-map-card-sub { display: none; }
+.sb-map-card-bar { margin-top: auto; height: 3px; border-radius: 2px; background: var(--sb-rule); overflow: hidden; }
+.sb-map-card-bar > div { height: 100%; background: var(--sb-accent); }
+
+.is-full .sb-map-card { padding: 16px 18px; gap: 6px; border-radius: 12px; border-width: 2px; }
+.is-full .sb-map-card-head { min-height: 20px; }
+.is-full .sb-map-card-num { font-size: 15px; }
+.is-full .sb-map-card-state { width: 20px; height: 20px; border-width: 2px; }
+.is-full .sb-map-card-title { font-size: 24px; line-height: 1.2; }
+.is-full .sb-map-card-meta { font-size: 14px; color: var(--sb-ink-2); margin-bottom: 4px; }
+.is-full .sb-map-topics { list-style: none; margin: 0; padding: 0; font-size: 15px; line-height: 1.5; overflow: hidden; }
+.is-full .sb-map-topics li { color: var(--sb-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.is-full .sb-map-topics li::before { content: '○  '; color: var(--sb-ink-3); }
+.is-full .sb-map-topics li.is-done { color: var(--sb-ink-2); }
+.is-full .sb-map-topics li.is-done::before { content: '✓  '; color: var(--sb-tick); font-weight: 700; }
+.is-full .sb-map-card-md { font-size: 16px; line-height: 1.4; overflow: hidden; }
+.is-full .sb-map-card-md h1 { font-size: 28px; margin: 0 0 6px; color: var(--sb-accent); }
+.is-full .sb-map-card-md h2 { font-size: 20px; margin: 0 0 6px; color: var(--sb-ink-2); }
+.is-full .sb-map-card-md p { margin: 0 0 6px; }
+.is-full .sb-map-card-md hr { margin: 8px 0; border: none; border-top: 1px solid var(--sb-rule); }
+
+/* ── full screen viewer ──────────────────────────────────────────────────── */
+
+.modal.sb-viewer {
+  width: 96vw;
+  height: 94vh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.modal.sb-viewer .modal-close-button,
+.modal.sb-viewer .modal-header,
+.modal.sb-viewer .modal-title { display: none !important; }
+.modal.sb-viewer .modal-content { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; margin: 0; padding: 0; }
+.sb-viewer-stage { position: relative; flex: 1; overflow: hidden; cursor: grab; touch-action: none; background: var(--background-secondary); }
+.sb-viewer-stage:active { cursor: grabbing; }
+.sb-viewer-inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.sb-viewer-diagram, .sb-viewer-img { background: var(--background-primary); border-radius: 8px; }
+.sb-viewer-diagram .mermaid { margin: 0; padding: 0; overflow: visible; }
+.sb-viewer-map { --sb-paper: var(--background-primary); }
+.sb-viewer .sb-map { font-family: var(--sb-face); }
+
+.sb-viewer-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100% - 32px);
+  padding: 5px 6px 5px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--background-primary) 70%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  border: 0.5px solid color-mix(in srgb, var(--text-normal) 13%, transparent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 10px 32px rgba(0, 0, 0, 0.16);
+  transform: translateX(-50%);
+  font-family: var(--sb-face);
+  color: var(--text-normal);
+  user-select: none;
+}
+.theme-dark .sb-viewer-bar { background: rgba(44, 44, 46, 0.78); }
+.sb-viewer-title { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 650; padding-right: 4px; }
+.sb-viewer-sep { width: 1px; height: 20px; margin: 0 6px; background: color-mix(in srgb, var(--text-normal) 12%, transparent); }
+button.sb-viewer-btn, button.sb-viewer-zoom {
+  all: unset;
+  box-sizing: border-box;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+button.sb-viewer-btn { width: 32px; }
+button.sb-viewer-zoom { min-width: 52px; padding: 0 6px; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+button.sb-viewer-btn:hover, button.sb-viewer-zoom:hover { background: color-mix(in srgb, var(--text-normal) 8%, transparent); color: var(--text-normal); }
+.sb-viewer-btn svg { width: 17px; height: 17px; }
+
+/* ── chrome: page count, turning, scrubbing ──────────────────────────────── */
+
+/* The toolbar: frosted glass floating under the book. */
+.sb-root { container-type: inline-size; container-name: sb; }
+.sb-bar {
+  position: absolute;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 6px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--background-primary) 68%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  border: 0.5px solid color-mix(in srgb, var(--text-normal) 13%, transparent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 10px 32px rgba(0, 0, 0, 0.14);
+  transform: translateX(-50%);
+  font-family: var(--sb-face);
+  color: var(--text-normal);
+  user-select: none;
+  transition: box-shadow 160ms ease;
+}
+.theme-dark .sb-bar { background: color-mix(in srgb, #2c2c2e 70%, transparent); box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.06), 0 12px 36px rgba(0, 0, 0, 0.5); }
+.sb-bar-group { display: flex; align-items: center; gap: 2px; }
+.sb-root button.sb-bar-btn {
+  all: unset;
+  box-sizing: border-box;
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.sb-root button.sb-bar-btn:hover { background: color-mix(in srgb, var(--text-normal) 8%, transparent); color: var(--text-normal); }
+.sb-root button.sb-bar-btn:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
+.sb-root button.sb-bar-btn.is-active { background: color-mix(in srgb, var(--interactive-accent) 16%, transparent); color: var(--interactive-accent); }
+.sb-root button.sb-bar-btn.is-disabled { opacity: 0.3; pointer-events: none; }
+.sb-bar-btn svg { width: 18px; height: 18px; }
+.sb-bar-sep { width: 1px; height: 22px; margin: 0 4px; background: color-mix(in srgb, var(--text-normal) 12%, transparent); }
+.sb-bar-where { min-width: 116px; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 0 6px; }
+.sb-bar-page { font-size: 12.5px; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sb-bar-track { width: 100%; height: 2.5px; border-radius: 2px; background: color-mix(in srgb, var(--text-normal) 12%, transparent); overflow: hidden; }
+.sb-bar-fill { height: 100%; border-radius: 2px; background: var(--text-normal); opacity: 0.7; transition: width 200ms ease; }
+.sb-bar-colors { display: flex; align-items: center; gap: 7px; max-width: 0; overflow: hidden; opacity: 0; transition: max-width 220ms ease, opacity 160ms ease, padding 220ms ease; }
+.sb-bar.is-marking .sb-bar-colors { max-width: 140px; opacity: 1; padding: 0 6px 0 4px; }
+.sb-root button.sb-bar-color {
+  all: unset;
+  box-sizing: border-box;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--hl-dot);
+  cursor: pointer;
+  transition: transform 100ms ease;
+}
+.sb-root button.sb-bar-color:hover { transform: scale(1.12); }
+.sb-root button.sb-bar-color.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 3.5px var(--hl-dot); }
+@container sb (max-width: 620px) {
+  .sb-bar-wide-only { display: none !important; }
+  .sb-bar-where { min-width: 84px; }
+  .sb-root button.sb-bar-btn { width: 32px; height: 32px; }
+}
+
+.sb-scrub {
+  position: absolute;
+  right: 2px;
+  top: 22%;
+  height: 56%;
+  width: 18px;
+  z-index: 4;
+  cursor: pointer;
+  touch-action: none;
+}
+.sb-scrub-track {
+  position: absolute;
+  left: 8px;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text-normal) 10%, transparent);
+}
+.sb-scrub-thumb {
+  position: absolute;
+  left: -1px;
+  width: 5px;
+  height: 22px;
+  margin-top: -11px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--text-normal) 40%, transparent);
+}
+.sb-scrub:hover .sb-scrub-thumb,
+.sb-scrub.is-active .sb-scrub-thumb { background: var(--text-normal); }
+.sb-scrub-tip {
+  position: absolute;
+  right: 22px;
+  transform: translateY(-50%);
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: #2c2c2e;
+  color: #fff;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  font-family: var(--sb-face);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+.sb-scrub:hover .sb-scrub-tip,
+.sb-scrub.is-active .sb-scrub-tip { opacity: 1; }
+
+/* ── contents and notes ──────────────────────────────────────────────────── */
+
+.sb-contents-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  background: rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+.sb-contents {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 10;
+  width: min(380px, 88%);
+  display: flex;
+  flex-direction: column;
+  background: var(--background-primary);
+  border-right: 1px solid var(--background-modifier-border);
+  box-shadow: 8px 0 30px rgba(0, 0, 0, 0.18);
+  transform: translateX(-102%);
+  transition: transform 180ms ease;
+  font-family: var(--sb-face);
+}
+.sb-contents-open .sb-contents { transform: none; }
+.sb-contents-open .sb-contents-backdrop { opacity: 1; pointer-events: auto; }
+
+.sb-contents-top { display: flex; align-items: flex-start; gap: 8px; padding: 16px 12px 6px 18px; }
+.sb-contents-head { flex: 1; min-width: 0; }
+.sb-contents-title { font-size: 1.15em; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 10px; }
+.sb-contents-meta { margin-top: 6px; font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.sb-contents .sb-progress-fill { background: var(--interactive-accent); }
+.sb-contents .sb-progress-bar { background: var(--background-modifier-border); }
+
+.sb-contents-tabs { display: flex; gap: 2px; margin: 8px 14px 4px; padding: 2px; border-radius: 8px; background: var(--background-modifier-hover); }
+.sb-root button.sb-contents-tab {
+  all: unset;
+  flex: 1;
+  text-align: center;
+  padding: 5px 0;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  white-space: pre;
+}
+.sb-root button.sb-contents-tab.is-active { background: var(--background-primary); color: var(--text-normal); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+
+.sb-contents-search { margin: 6px 14px 8px; width: auto; }
+.sb-contents-list { flex: 1; overflow-y: auto; padding: 4px 6px 24px; }
+.sb-contents-empty { padding: 20px 14px; color: var(--text-muted); font-size: 13px; line-height: 1.5; }
+.sb-notes-empty-title { font-weight: 650; color: var(--text-normal); margin-bottom: 4px; }
+
+.sb-toc-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px 5px calc(6px + var(--depth) * 16px);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13.5px;
+  line-height: 1.3;
+}
+.sb-toc-row:hover { background: var(--background-modifier-hover); }
+.sb-toc-row.is-current { background: var(--background-modifier-active-hover); }
+.sb-toc-row.is-chapter { font-weight: 650; margin-top: 4px; }
+.sb-toc-row.is-heading { font-size: 12.5px; color: var(--text-muted); }
+.sb-toc-twist { width: 14px; height: 14px; flex: none; display: flex; align-items: center; justify-content: center; color: var(--text-faint); }
+.sb-toc-twist svg { width: 13px; height: 13px; transition: transform 120ms ease; }
+.sb-toc-twist.is-open svg { transform: rotate(90deg); }
+.sb-toc-num { color: var(--text-muted); font-variant-numeric: tabular-nums; flex: none; }
+.sb-toc-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-toc-page { flex: none; font-size: 11.5px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+
+.sb-root button.sb-toc-check {
+  all: unset;
+  box-sizing: border-box;
+  position: relative;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--text-normal) 30%, transparent);
+  cursor: pointer;
+}
+.sb-root button.sb-toc-check:hover { border-color: var(--interactive-accent); }
+.sb-root button.sb-toc-check.is-done { background: none; border-color: transparent; }
+.sb-root button.sb-toc-check.is-partial { border-color: var(--interactive-accent); }
+.sb-root button.sb-toc-check.is-partial::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: var(--interactive-accent);
+}
+
+.sb-notes-head { display: flex; gap: 6px; padding: 14px 8px 6px; font-size: 12px; font-weight: 700; color: var(--text-muted); letter-spacing: 0.01em; }
+.sb-notes-item {
+  position: relative;
+  margin: 2px 4px 6px;
+  padding: 9px 10px 8px 14px;
+  border-radius: 8px;
+  background: var(--hl-card);
+  cursor: pointer;
+}
+.sb-notes-item::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; border-radius: 8px 0 0 8px; background: var(--hl-dot); }
+.sb-notes-item:hover { filter: brightness(0.97); }
+.sb-notes-quote { font-size: 13px; line-height: 1.4; color: var(--text-normal); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.sb-notes-text { margin-top: 6px; font-size: 13px; line-height: 1.45; color: var(--text-normal); font-weight: 550; white-space: pre-wrap; }
+.sb-notes-meta { display: flex; gap: 10px; margin-top: 6px; font-size: 11px; color: var(--text-muted); }
+.sb-notes-lost { color: var(--text-error); }
+.sb-root button.sb-notes-copy {
+  display: block;
+  margin: 14px auto 0;
+  font-size: 12.5px;
+}
+
+/* ── full screen ─────────────────────────────────────────────────────────────
+ *
+ * Everything in Obsidian but the path down to this book is hidden, and the book's own
+ * pane fills the window.
+ */
+
+body.sb-fs .workspace-ribbon,
+body.sb-fs .status-bar,
+body.sb-fs .titlebar,
+body.sb-fs .mobile-navbar,
+body.sb-fs .mobile-toolbar,
+body.sb-fs .workspace-tab-header-container,
+body.sb-fs .workspace-leaf-resize-handle,
+body.sb-fs .workspace-split:not(.sb-fs-path),
+body.sb-fs .workspace-tabs:not(.sb-fs-path),
+body.sb-fs .workspace-leaf:not(.sb-fs-path),
+body.sb-fs .sb-fs-leaf > .view-header { display: none !important; }
+body.sb-fs .sb-fs-path {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  max-width: none !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+}
+body.sb-fs .sb-fs-path,
+body.sb-fs .workspace { background: var(--background-secondary) !important; }
+
+/* ── the docked sidebar ──────────────────────────────────────────────────── */
+
+.sb-root { --sb-dock-w: 300px; }
+.sb-docked .sb-desk { left: var(--sb-dock-w); }
+.sb-docked .sb-contents {
+  width: var(--sb-dock-w);
+  transform: none;
+  transition: none;
+  box-shadow: none;
+  background: var(--background-primary);
+}
+.sb-docked .sb-contents-backdrop { display: none; }
+.sb-docked .sb-bar { left: calc(50% + var(--sb-dock-w) / 2); }
+
+/* ── narrow panes and phones ─────────────────────────────────────────────── */
+
+.is-mobile .sb-scrub { display: none; }
+
+/* ── the library ─────────────────────────────────────────────────────────────
+ *
+ * The sidebar shelf: each folder a book with a small cover in its colour.
+ */
+
+.sb-library { padding: 0 !important; font-family: var(--sb-face); }
+.sb-lib-head { padding: 18px 16px 14px; }
+.sb-lib-kicker { font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); }
+.sb-lib-vault { font-size: 20px; font-weight: 750; letter-spacing: -0.025em; margin: 2px 0 12px; }
+.sb-lib-sub { margin-top: 7px; font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.sb-lib-bar { height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--text-normal) 10%, transparent); overflow: hidden; }
+.sb-lib-fill { height: 100%; border-radius: 2px; background: var(--sb-accent, var(--interactive-accent)); transition: width 240ms ease; }
+.sb-lib-total .sb-lib-fill { background: var(--interactive-accent); }
+
+.sb-lib-meta { display: flex; align-items: center; gap: 6px; }
+.sb-lib-reading {
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 15px;
+  color: var(--sb-accent);
+  background: color-mix(in srgb, var(--sb-accent) 13%, transparent);
+}
+.sb-lib-ribbon {
+  position: absolute;
+  top: -2px;
+  right: 5px;
+  width: 7px;
+  height: 14px;
+  background: #fff;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.2);
+}
+.sb-lib-label { padding: 4px 16px 6px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); }
+.sb-lib-list { padding: 0 8px 20px; }
+.sb-lib-book {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px 8px calc(8px + var(--depth, 0) * 18px);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.sb-lib-book:hover { background: var(--background-modifier-hover); }
+.sb-lib-cover {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 46px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding: 0 0 6px 8px;
+  border-radius: 4px 8px 8px 4px;
+  /* The hinge a hair in from the spine, a soft sheen from above, and the colour itself
+     running from light at the top to deep at the foot. */
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.14) 0, rgba(0, 0, 0, 0.04) 3px, rgba(255, 255, 255, 0.22) 3.5px, rgba(255, 255, 255, 0) 6px),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0) 40%),
+    linear-gradient(180deg, var(--sb-a-light) 0%, color-mix(in srgb, var(--sb-a-light) 86%, #000) 55%, color-mix(in srgb, var(--sb-a-light) 66%, #000) 100%);
+  color: #fff;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.1), 0 5px 12px -4px rgba(0, 0, 0, 0.28);
+}
+.sb-lib-book.is-nested .sb-lib-cover { width: 26px; height: 36px; }
+.sb-lib-book.is-whole .sb-lib-cover {
+  align-items: center; justify-content: center; padding: 0;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.14) 0, rgba(0, 0, 0, 0.04) 3px, rgba(255, 255, 255, 0.22) 3.5px, rgba(255, 255, 255, 0) 6px),
+    linear-gradient(165deg, #8b8d98 0%, #60646c 55%, #46484e 100%);
+}
+.sb-lib-cover svg { width: 16px; height: 16px; }
+.sb-lib-cover-num { font-size: 13px; font-weight: 700; letter-spacing: -0.02em; line-height: 1; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.18); font-variant-numeric: tabular-nums; }
+.sb-lib-cover-done {
+  position: absolute;
+  right: -6px;
+  top: -7px;
+  width: 20px;
+  height: 20px;
+  background: var(--sb-tick);
+  -webkit-mask: var(--sb-tick-mask) center / contain no-repeat;
+  mask: var(--sb-tick-mask) center / contain no-repeat;
+  transform: rotate(-6deg);
+}
+.sb-lib-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.sb-lib-title { font-size: 13.5px; font-weight: 650; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-lib-meta { font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.sb-lib-info .sb-lib-bar { margin-top: 3px; }
+.sb-lib-pct { flex: none; min-width: 2.6em; text-align: right; font-size: 12px; font-weight: 650; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.sb-lib-twist { flex: none; padding: 2px; color: var(--text-faint); }
+.sb-lib-twist svg { width: 14px; height: 14px; transition: transform 120ms ease; }
+.sb-lib-twist.is-open svg { transform: rotate(90deg); }
+
+/* ── turning a page ──────────────────────────────────────────────────────────
+ *
+ * A picture of the old spread laid over the new one for the length of the turn.
+ */
+
+.sb-turn-layer { position: absolute; inset: 0; z-index: 3; pointer-events: none; perspective: 5200px; perspective-origin: 50% 50%; }
+.sb-half { position: absolute; top: 0; left: 0; overflow: hidden; }
+.sb-snap { position: absolute; top: 0; }
+.sb-shade { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.sb-half.spine-left .sb-shade { background: linear-gradient(to right, rgba(0, 0, 0, 0.32), rgba(0, 0, 0, 0.06) 45%, transparent 75%); }
+.sb-half.spine-right .sb-shade { background: linear-gradient(to left, rgba(0, 0, 0, 0.32), rgba(0, 0, 0, 0.06) 45%, transparent 75%); }
+.sb-leaf { position: absolute; top: 0; transform-style: preserve-3d; will-change: transform; }
+.sb-leaf > .sb-half { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.sb-leaf-back { transform: rotateY(180deg); }
+.sb-leaf-front, .sb-leaf-back { background: var(--sb-paper); }
+.sb-leaf-single { background: var(--sb-paper); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18); }
+.sb-cast { position: absolute; top: 0; height: 100%; opacity: 0; }
+.sb-cast.is-right { background: linear-gradient(to right, rgba(0, 0, 0, 0.28), transparent 55%); }
+.sb-cast.is-left { background: linear-gradient(to left, rgba(0, 0, 0, 0.28), transparent 55%); }
+
+/* In full screen the book lies on black, and the toolbar is dark glass over it. */
+body.sb-fs .sb-fs-path,
+body.sb-fs .workspace,
+body.sb-fs .sb-desk { background: #000 !important; }
+body.sb-fs .sb-sheet { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 24px 70px rgba(0, 0, 0, 0.6); }
+body.sb-fs .sb-bar {
+  background: rgba(44, 44, 46, 0.72);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6);
+}
+body.sb-fs .sb-root button.sb-bar-btn { color: rgba(255, 255, 255, 0.72); }
+body.sb-fs .sb-root button.sb-bar-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
+body.sb-fs .sb-bar-sep, body.sb-fs .sb-bar-track { background: rgba(255, 255, 255, 0.16); }
+body.sb-fs .sb-bar-fill { background: #fff; }
+body.sb-fs .sb-root button.sb-bar-color.is-current { box-shadow: 0 0 0 2px #2c2c2e, 0 0 0 3.5px var(--hl-dot); }
+body.sb-fs .sb-scrub-track { background: rgba(255, 255, 255, 0.14); }
+body.sb-fs .sb-scrub-thumb { background: rgba(255, 255, 255, 0.55); }
+body.sb-fs .sb-scrub:hover .sb-scrub-thumb { background: #fff; }
+
+/* ── annotate: pen, arrows, words ────────────────────────────────────────── */
+
+.sb-root, .sb-viewer { --ink-yellow: #e8a500; --ink-red: #e0352b; --ink-blue: #1a5fc8; --ink-ink: #1d1d1f; --ink-green: #1f9d55; }
+.theme-dark .sb-root { --ink-yellow: #ffd43b; --ink-red: #ff5a4e; --ink-blue: #5ea2ff; --ink-ink: #f2f2f7; --ink-green: #34c27a; }
+.sb-ink-yellow { --ink: var(--ink-yellow); }
+.sb-ink-red { --ink: var(--ink-red); }
+.sb-ink-blue { --ink: var(--ink-blue); }
+.sb-ink-ink { --ink: var(--ink-ink); }
+.sb-ink-green { --ink: var(--ink-green); }
+
+.sb-flow .sb-ink-host { position: relative; }
+.sb-flow .sb-ink {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  overflow: visible;
+  font-size: var(--sb-font);
+  pointer-events: none;
+  z-index: 2;
+  break-inside: avoid;
+}
+.sb-ink-svg { position: absolute; left: 0; top: 0; width: 1em; height: 1em; overflow: visible; }
+.sb-ink-line, .sb-ink-live path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.8px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.sb-ink-hit { fill: none; stroke: transparent; stroke-width: 16px; vector-effect: non-scaling-stroke; pointer-events: none; }
+.sb-tool-eraser .sb-ink-hit { pointer-events: stroke; cursor: pointer; }
+.sb-ink-text {
+  position: absolute;
+  width: max-content;
+  max-width: 16em;
+  font-family: var(--sb-face);
+  font-size: 0.86em;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+  white-space: pre-wrap;
+  letter-spacing: -0.005em;
+}
+.sb-tool-eraser .sb-flow .sb-ink-text, .sb-tool-text .sb-flow .sb-ink-text { pointer-events: auto; }
+
+.sb-ink-pad { position: absolute; inset: 0; z-index: 4; display: none; touch-action: none; }
+.sb-ink-mode .sb-ink-pad { display: block; cursor: crosshair; }
+.sb-ink-mode.sb-tool-text .sb-ink-pad { cursor: text; }
+.sb-ink-mode.sb-tool-eraser .sb-ink-pad { cursor: cell; }
+.sb-ink-live { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.sb-ink-editor {
+  position: absolute;
+  min-width: 2em;
+  max-width: 22em;
+  padding: 2px 4px;
+  margin: -3px -5px;
+  border-radius: 4px;
+  outline: 1.5px dashed color-mix(in srgb, var(--ink) 60%, transparent);
+  font-family: var(--sb-face);
+  font-size: calc(var(--sb-font) * 0.86);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+  white-space: pre-wrap;
+  background: transparent;
+  cursor: text;
+}
+
+.sb-bar.is-inking .sb-bar-inktools { max-width: 360px; opacity: 1; padding: 0 2px 0 4px; }
+.sb-bar.is-inking .sb-bar-colors:not(.sb-bar-inktools) { max-width: 0; opacity: 0; padding: 0; }
+.sb-root button.sb-bar-tool { width: 30px; height: 30px; }
+.sb-root button.sb-bar-color.sb-inkdot { background: var(--ink); }
+.sb-root button.sb-bar-color.sb-inkdot.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 3.5px var(--ink); }
+
+/* ── scrollbars: thin, and only while the pointer is over the list ─────────── */
+
+.sb-contents-list, .sb-library { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.sb-contents-list:hover, .sb-library:hover { scrollbar-color: color-mix(in srgb, var(--text-normal) 22%, transparent) transparent; }
+.sb-contents-list::-webkit-scrollbar, .sb-library::-webkit-scrollbar { width: 6px; background: transparent; }
+.sb-contents-list::-webkit-scrollbar-track, .sb-library::-webkit-scrollbar-track { background: transparent; }
+.sb-contents-list::-webkit-scrollbar-thumb, .sb-library::-webkit-scrollbar-thumb { background: transparent; border-radius: 3px; border: none; }
+.sb-contents-list:hover::-webkit-scrollbar-thumb, .sb-library:hover::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text-normal) 22%, transparent); }
+.sb-contents-list::-webkit-scrollbar-thumb:hover, .sb-library::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--text-normal) 38%, transparent); }
+
+/* ── arranging the shelf, and choosing a colour ──────────────────────────── */
+
+.sb-lib-book.is-dragging { opacity: 0.4; }
+.sb-lib-book.drop-above { box-shadow: inset 0 2px 0 var(--interactive-accent); }
+.sb-lib-book.drop-below { box-shadow: inset 0 -2px 0 var(--interactive-accent); }
+.sb-toc-row.is-dragging { opacity: 0.4; }
+.sb-toc-row.drop-above { box-shadow: inset 0 2px 0 var(--sb-accent, var(--interactive-accent)); }
+.sb-toc-row.drop-below { box-shadow: inset 0 -2px 0 var(--sb-accent, var(--interactive-accent)); }
+.sb-color-modal { max-width: 360px; }
+.sb-swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin: 4px 0 12px; }
+button.sb-swatch {
+  all: unset;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: linear-gradient(180deg, var(--swatch) 0%, color-mix(in srgb, var(--swatch) 86%, #000) 55%, color-mix(in srgb, var(--swatch) 66%, #000) 100%);
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+  cursor: pointer;
+  transition: transform 100ms ease;
+}
+button.sb-swatch:hover { transform: scale(1.08); }
+button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 4px var(--swatch); }
+
+/* ── tool buttons and their menu ─────────────────────────────────────────── */
+
+.sb-root button.sb-bar-tool-btn { position: relative; }
+/* The tool's colour, under its icon, while it is on. */
+.sb-root button.sb-bar-tool-btn.is-active::before {
+  content: '';
+  position: absolute;
+  left: 11px;
+  right: 11px;
+  bottom: 5px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--tool-dot, var(--interactive-accent));
+}
+.sb-bar-chev {
+  position: absolute;
+  top: 4px;
+  right: 3px;
+  width: 0;
+  height: 0;
+  border-left: 3px solid transparent;
+  border-right: 3px solid transparent;
+  border-bottom: 3.5px solid currentColor;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.sb-bar-tool-btn.is-active .sb-bar-chev { opacity: 0.7; }
+
+.sb-toolmenu {
+  position: absolute;
+  z-index: 9;
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--background-primary) 74%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  border: 0.5px solid color-mix(in srgb, var(--text-normal) 13%, transparent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 10px 32px rgba(0, 0, 0, 0.16);
+  font-family: var(--sb-face);
+}
+.theme-dark .sb-toolmenu, body.sb-fs .sb-toolmenu { background: rgba(44, 44, 46, 0.8); color: #fff; }
+.sb-toolmenu.is-shown { display: flex; animation: sb-pop 140ms ease-out both; }
+@keyframes sb-pop { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.sb-tm-row { display: flex; align-items: center; gap: 4px; }
+.sb-tm-sep { width: 1px; height: 20px; margin: 0 4px; background: color-mix(in srgb, var(--text-normal) 12%, transparent); }
+.sb-root button.sb-tm-btn {
+  all: unset;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.sb-root button.sb-tm-btn:hover { background: color-mix(in srgb, var(--text-normal) 8%, transparent); color: var(--text-normal); }
+.sb-root button.sb-tm-btn.is-active { background: color-mix(in srgb, var(--interactive-accent) 16%, transparent); color: var(--interactive-accent); }
+.sb-tm-btn svg { width: 17px; height: 17px; }
+.sb-root button.sb-tm-dot {
+  all: unset;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  margin: 0 3px;
+  border-radius: 50%;
+  background: var(--hl-dot);
+  cursor: pointer;
+  transition: transform 100ms ease;
+}
+.sb-root button.sb-tm-dot[class*='sb-ink-'] { background: var(--ink); }
+.sb-root button.sb-tm-dot:hover { transform: scale(1.1); }
+.sb-root button.sb-tm-dot.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 3.5px var(--hl-dot, var(--ink)); }
+.sb-root button.sb-tm-dot[class*='sb-ink-'].is-current { box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 3.5px var(--ink); }
+
+/* Obsidian's own diagram zoom buttons: the book opens a diagram full screen instead. */
+.sb-flow .mermaid > div:has(> button[aria-label='Zoom in']),
+.sb-flow .mermaid > div:has(> button[aria-label='Reset zoom']) { display: none !important; }
+.sb-flow .mermaid { overflow: visible !important; }
+.sb-flow .mermaid.sb-fitted svg { display: block; margin: 0 auto; }
+
+/* ── the cover ───────────────────────────────────────────────────────────────
+ *
+ * The whole page in the book's colour, with a darker strip down its spine edge, its
+ * number large and faint, its title in white.
+ */
+
+.sb-page.is-cover {
+  overflow: hidden;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sb-a-light) 92%, #fff) 0%, var(--sb-a-light) 45%, color-mix(in srgb, var(--sb-a-light) 76%, #000) 100%);
+  box-shadow: inset 5px 0 0 rgba(0, 0, 0, 0.08);
+}
+.sb-page.is-cover.sb-a-none { background: linear-gradient(180deg, #3a3a3e, #1d1d1f); }
+.sb-cover-art { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 48%; pointer-events: none; }
+.sb-flow.sb-cover { color: #fff; }
+.sb-cover-page {
+  position: relative;
+  box-sizing: border-box;
+  /* One page exactly: anything taller runs the cover onto a second page. */
+  height: calc(var(--sb-col-h) - 0.5em);
+  overflow: hidden;
+  break-inside: avoid;
+  padding-top: 0.6em;
+}
+.sb-cover-num {
+  position: absolute;
+  top: 0.35em;
+  right: 0;
+  font-family: var(--sb-face-display);
+  font-size: 3.4em;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+.sb-cover-series, .sb-flow.sb-cover .sb-cover-title {
+  font-family: var(--sb-face-display);
+  font-size: 3.6em;
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  max-width: 82%;
+}
+.sb-cover-series { color: #fff; }
+/* The book's own name: the deep end of its colour, darker still so it reads on the page. */
+.sb-flow.sb-cover .sb-cover-title { color: color-mix(in srgb, var(--sb-a-light) 34%, #0b0d1a); margin-top: 0.05em; }
+.sb-cover-meta {
+  margin-top: 0.9em;
+  font-size: 1.25em;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: color-mix(in srgb, var(--sb-a-light) 34%, #0b0d1a);
+}
+
+/* ── the contents page ───────────────────────────────────────────────────── */
+
+.sb-cont-head {
+  font-family: var(--sb-face-display);
+  font-size: 2.3em;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--sb-accent);
+  margin: 0.25em 0 0.9em;
+  break-after: avoid;
+}
+.sb-cont-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55em;
+  padding: 0.3em 0;
+  font-size: 0.95em;
+  cursor: pointer;
+  break-inside: avoid;
+}
+.sb-cont-line.is-part { font-weight: 700; font-size: 1em; margin-top: 0.85em; }
+.sb-cont-line.is-part:first-child { margin-top: 0; }
+.sb-cont-line.level-1 { padding-left: 2.9em; }
+.sb-cont-line.level-2 { padding-left: 4.6em; font-size: 0.9em; }
+.sb-cont-n { min-width: 2.35em; color: var(--sb-accent); font-weight: 650; font-variant-numeric: tabular-nums; }
+.sb-cont-line.level-1 .sb-cont-n, .sb-cont-line.level-2 .sb-cont-n { color: var(--sb-ink-2); font-weight: 500; }
+.sb-cont-t { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color 120ms ease; }
+.sb-cont-line:hover .sb-cont-t { color: var(--sb-accent); }
+.sb-cont-dots { flex: 1 1 1em; min-width: 1em; border-bottom: 1.5px dotted color-mix(in srgb, var(--sb-ink) 28%, transparent); transform: translateY(-0.28em); }
+.sb-cont-p { min-width: 1.8em; text-align: right; color: var(--sb-ink-2); font-variant-numeric: tabular-nums; }
+.sb-cont-tick {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  align-self: center;
+  background: var(--sb-tick);
+  -webkit-mask: var(--sb-tick-mask) center / contain no-repeat;
+  mask: var(--sb-tick-mask) center / contain no-repeat;
+  transform: rotate(-6deg);
+}
+
+/* Archived books: folded away at the bottom of the shelf, quieter than the rest. */
+.sb-lib-archived-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 8px 0;
+  padding: 8px 8px;
+  border-top: 1px solid var(--background-modifier-border);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.sb-lib-archived-head:hover { color: var(--text-normal); }
+.sb-lib-archived-count { margin-left: auto; font-weight: 600; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.sb-lib-list.is-archived .sb-lib-book { opacity: 0.6; }
+.sb-lib-list.is-archived .sb-lib-book:hover { opacity: 1; }
+
+/* The bending page: strips hinged one to the next, each lit by its own angle. */
+.sb-strip { position: absolute; top: 0; transform-style: preserve-3d; will-change: transform; }
+.sb-strip-face {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  background: var(--sb-paper);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.sb-strip-face.is-back { transform: rotateY(180deg); }
+.sb-strip-shade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+
+/* The book lies on black, in every mode: the toolbar, its menus and the scrubber are dark
+ * glass over it. */
+.sb-root .sb-sheet { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 24px 70px rgba(0, 0, 0, 0.6); }
+.sb-root .sb-bar, .sb-root .sb-toolmenu {
+  background: rgba(44, 44, 46, 0.74);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6);
+}
+.sb-root button.sb-bar-btn, .sb-root button.sb-tm-btn { color: rgba(255, 255, 255, 0.72); }
+.sb-root button.sb-bar-btn:hover, .sb-root button.sb-tm-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
+.sb-root button.sb-bar-btn.is-active, .sb-root button.sb-tm-btn.is-active { color: #fff; background: rgba(255, 255, 255, 0.16); }
+.sb-root .sb-bar-sep, .sb-root .sb-tm-sep, .sb-root .sb-bar-track { background: rgba(255, 255, 255, 0.16); }
+.sb-root .sb-bar-fill { background: #fff; }
+.sb-root button.sb-tm-dot.is-current { box-shadow: 0 0 0 2px #2c2c2e, 0 0 0 3.5px var(--hl-dot, var(--ink)); }
+.sb-root button.sb-tm-dot[class*='sb-ink-'].is-current { box-shadow: 0 0 0 2px #2c2c2e, 0 0 0 3.5px var(--ink); }
+.sb-root .sb-scrub-track { background: rgba(255, 255, 255, 0.14); }
+.sb-root .sb-scrub-thumb { background: rgba(255, 255, 255, 0.55); }
+.sb-root .sb-scrub:hover .sb-scrub-thumb { background: #fff; }
+.sb-root .sb-page.is-left::after { box-shadow: inset -14px 0 18px -16px rgba(0, 0, 0, 0.3); }
+
+/* In the contents sidebar the tick is small and exact: a filled red circle with a white
+ * check. The hand-drawn tick is for the page. */
+.sb-root button.sb-toc-check.is-done { background: var(--sb-tick); border-color: var(--sb-tick); }
+.sb-root button.sb-toc-check.is-done::after {
+  content: '';
+  position: absolute;
+  left: 3.6px;
+  top: 1.2px;
+  width: 3.2px;
+  height: 6.6px;
+  background: none;
+  -webkit-mask: none;
+  mask: none;
+  border: solid #fff;
+  border-width: 0 1.6px 1.6px 0;
+  transform: rotate(45deg);
+}
+.sb-root button.sb-toc-check.is-partial { border-color: var(--sb-tick); }
+.sb-root button.sb-toc-check.is-partial::after { background: var(--sb-tick); }
+.sb-root button.sb-toc-check:hover { border-color: var(--sb-tick); }
+
+/* Where a jump lands: a highlight pulses a ring of its own colour, a heading a soft wash
+ * of the book's, three times over two seconds. */
+@keyframes sb-blink-mark {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  12%, 44%, 76% { box-shadow: 0 0 0 4px var(--hl-dot); }
+  28%, 60% { box-shadow: 0 0 0 1px transparent; }
+}
+@keyframes sb-blink-heading {
+  0%, 100% { background-color: transparent; }
+  12%, 44%, 76% { background-color: color-mix(in srgb, var(--sb-accent) 18%, transparent); }
+  28%, 60% { background-color: transparent; }
+}
+.sb-flow mark.sb-hl.sb-flash, .sb-flow .sb-note-dot.sb-flash { animation: sb-blink-mark 2s ease-in-out both; }
+.sb-flow .sb-heading.sb-flash { border-radius: 5px; box-decoration-break: clone; animation: sb-blink-heading 2s ease-in-out both; }
+
+/* ── note dots, the selection bar, the sticky card ───────────────────────────
+ * (restored: removed by mistake together with the old highlighter chip) */
+
+.sb-note-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.05em;
+  height: 1.05em;
+  margin: 0 0.1em 0 0.18em;
+  padding: 0 0.22em;
+  border-radius: 0.6em;
+  background: var(--hl-dot);
+  color: #fff;
+  font-family: var(--sb-face);
+  font-size: 0.58em;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: 0.55em;
+  cursor: pointer;
+  user-select: none;
+}
+
+.sb-selbar {
+  position: absolute;
+  z-index: 20;
+  display: none;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 6px;
+  border-radius: 10px;
+  background: #1d1d1f;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
+}
+.theme-dark .sb-selbar { background: #3a3a3c; }
+.sb-selbar.is-shown { display: flex; }
+.sb-root button.sb-selbar-color {
+  all: unset;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  margin: 0 2px;
+  border-radius: 50%;
+  background: var(--hl-dot);
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  cursor: pointer;
+  transition: transform 100ms ease;
+}
+.sb-root button.sb-selbar-color:hover { transform: scale(1.12); }
+.sb-selbar-sep { width: 1px; height: 20px; margin: 0 6px; background: rgba(255, 255, 255, 0.22); }
+.sb-root button.sb-selbar-note {
+  all: unset;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 5px;
+  border-radius: 6px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sb-root button.sb-selbar-note:hover { background: rgba(255, 255, 255, 0.12); }
+.sb-selbar-note svg { width: 15px; height: 15px; }
+
+.sb-sticky {
+  position: absolute;
+  z-index: 21;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 12px 8px;
+  border-radius: 10px;
+  background: var(--hl-card);
+  color: var(--sb-ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 12px 36px rgba(0, 0, 0, 0.22);
+  font-family: var(--sb-face);
+}
+.sb-sticky.is-shown { display: flex; }
+.sb-sticky::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  border-radius: 10px 0 0 10px;
+  background: var(--hl-dot);
+}
+.sb-sticky-quote {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--sb-ink-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.sb-root textarea.sb-sticky-text {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 3.6em;
+  font-family: var(--sb-face);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--sb-ink);
+  white-space: pre-wrap;
+  overflow-y: auto;
+  resize: none;
+}
+.sb-root textarea.sb-sticky-text::placeholder { color: var(--sb-ink-3); }
+.sb-sticky-foot { display: flex; align-items: center; gap: 6px; padding-top: 6px; border-top: 1px solid rgba(0, 0, 0, 0.08); }
+.theme-dark .sb-sticky-foot { border-top-color: rgba(255, 255, 255, 0.08); }
+.sb-root button.sb-sticky-color {
+  all: unset;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--hl-dot);
+  cursor: pointer;
+}
+.sb-root button.sb-sticky-color.is-current { box-shadow: 0 0 0 2px var(--hl-card), 0 0 0 3.5px var(--hl-dot); }
+.sb-sticky-date { margin-left: auto; font-size: 11.5px; color: var(--sb-ink-2); font-variant-numeric: tabular-nums; }
+.sb-sticky-delete { padding: 3px; color: var(--sb-ink-2); }
+.sb-sticky-delete svg { width: 15px; height: 15px; }
+
+/* The fixed page is shown scaled; zoomed past the desk, the desk scrolls. */
+.sb-spread { transform-origin: 0 0; }
+/* Opening and closing the book: it slides across as the cover turns, in the same time. */
+.sb-spread.is-sliding { transition: transform 760ms cubic-bezier(0.45, 0.05, 0.25, 1); }
+.sb-desk.is-zoomed { overflow: auto; touch-action: auto; }
+.sb-desk-sizer { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.sb-page.is-blank::after { display: none; }
+
+/* One page at a time: a spiral-bound pad. Each ring loops from a punched hole in the page
+ * round the edge; the rings are the only metal in the room. */
+.sb-spiral {
+  position: absolute;
+  top: 20px;
+  bottom: 20px;
+  left: -16px;
+  width: 34px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 2;
+}
+.sb-ring {
+  position: relative;
+  height: 18px;
+  width: 34px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='18' viewBox='0 0 34 18'%3E%3Cdefs%3E %3ClinearGradient id='w' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fbfcfd'/%3E%3Cstop offset='.3' stop-color='%23c3c8cf'/%3E%3Cstop offset='.65' stop-color='%236b717a'/%3E%3Cstop offset='1' stop-color='%232a2d32'/%3E%3C/linearGradient%3E %3ClinearGradient id='k' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%233a3e44'/%3E%3Cstop offset='1' stop-color='%231d1f23'/%3E%3C/linearGradient%3E %3CradialGradient id='h' cx='.5' cy='.35' r='.6'%3E%3Cstop offset='0' stop-color='%23000'/%3E%3Cstop offset='.7' stop-color='%2315171a'/%3E%3Cstop offset='1' stop-color='%233b3d40'/%3E%3C/radialGradient%3E %3Cfilter id='b' x='-20%25' y='-40%25' width='140%25' height='180%25'%3E%3CfeGaussianBlur stdDeviation='1.2'/%3E%3C/filter%3E %3C/defs%3E %3Cpath d='M4.6 8.4 C3.6 12.6 9 15.4 16 14.6' fill='none' stroke='url(%23k)' stroke-width='2.8' stroke-linecap='round'/%3E %3Cellipse cx='26' cy='11.4' rx='2.7' ry='2.3' fill='url(%23h)'/%3E %3Cpath d='M26 11.8 C23.6 3.4 7.6 1.8 4.8 8.8' fill='none' stroke='rgba(0,0,0,.35)' stroke-width='3.2' filter='url(%23b)' transform='translate(0.8 2.4)'/%3E %3Cpath d='M26 11.2 C23.6 2.8 7.6 1.2 4.6 8.2' fill='none' stroke='url(%23w)' stroke-width='3' stroke-linecap='round'/%3E %3Cpath d='M22.4 5.6 C18.6 2.6 11 2.4 7.4 4.8' fill='none' stroke='rgba(255,255,255,.8)' stroke-width='.8' stroke-linecap='round'/%3E %3C/svg%3E") no-repeat center / 34px 18px;
+}
+.sb-page.is-single { border-radius: 2px 4px 4px 2px; }
+
+/* The contents take the book's colour: ticks, the half-done ring, progress, where you are. */
+.sb-root button.sb-toc-check.is-done { background: var(--sb-accent, var(--sb-tick)); border-color: var(--sb-accent, var(--sb-tick)); }
+.sb-root button.sb-toc-check.is-partial { border-color: var(--sb-accent, var(--sb-tick)); }
+.sb-root button.sb-toc-check.is-partial::after { background: var(--sb-accent, var(--sb-tick)); }
+.sb-root button.sb-toc-check:hover { border-color: var(--sb-accent, var(--sb-tick)); }
+.sb-contents .sb-contents-head .sb-progress-fill { background: var(--sb-accent, var(--interactive-accent)); }
+.sb-toc-row.is-current { background: color-mix(in srgb, var(--sb-accent, var(--interactive-accent)) 13%, transparent); }
+
+/* While a page turns over from the cover, the side it is turning onto is still bare desk. */
+.sb-turn-bare { position: absolute; background: var(--sb-desk); }
+body.sb-fs .sb-turn-bare { background: #000; }
+
+/* Serif and handwriting keep their own spacing: no tightened tracking, a little more air. */
+.sb-font-serif .sb-flow, .sb-font-hand .sb-flow { letter-spacing: 0; }
+.sb-font-serif .sb-flow { line-height: 1.38; }
+.sb-font-hand .sb-flow { line-height: 1.42; }
+.sb-font-hand .sb-flow h1, .sb-font-hand .sb-flow h2, .sb-font-hand .sb-flow h3,
+.sb-font-hand .sb-flow h4, .sb-font-hand .sb-flow h5, .sb-font-hand .sb-flow h6,
+.sb-font-hand .sb-flow .sb-lead, .sb-font-hand .sb-title-text { letter-spacing: 0; }
+/* The cover, the contents heading, and every chapter's and note's own title keep the
+   book's own face whatever the typeface; the typeface is for what is read. */
+.sb-root .sb-flow.sb-cover, .sb-root .sb-cont-head,
+.sb-root .sb-flow .sb-lead, .sb-root .sb-title, .sb-root .sb-title-num, .sb-root .sb-opener-head {
+  --sb-face: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', Roboto, Arial, sans-serif;
+  --sb-face-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', 'Segoe UI', Roboto, Arial, sans-serif;
+}
+.sb-root.sb-font-serif .sb-flow.sb-cover, .sb-root.sb-font-hand .sb-flow.sb-cover { line-height: 1.4; letter-spacing: -0.012em; }
+.sb-root.sb-font-hand .sb-flow .sb-lead, .sb-root.sb-font-hand .sb-title-text,
+.sb-root.sb-font-serif .sb-flow .sb-lead, .sb-root.sb-font-serif .sb-title-text { letter-spacing: -0.028em; line-height: 1.12; }
+
+/* The spiral through a spread: each ring crosses the spine, through a hole in each page.
+ * A spiral-bound spread has no sewn fold, so no shadow in the gutter. */
+.sb-spiral.is-spine { top: 20px; bottom: 20px; width: 40px; }
+.sb-spiral.is-spine .sb-ring {
+  width: 40px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='18' viewBox='0 0 40 18'%3E%3Cdefs%3E %3ClinearGradient id='w' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fbfcfd'/%3E%3Cstop offset='.3' stop-color='%23c3c8cf'/%3E%3Cstop offset='.65' stop-color='%236b717a'/%3E%3Cstop offset='1' stop-color='%232a2d32'/%3E%3C/linearGradient%3E %3ClinearGradient id='k' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%233a3e44'/%3E%3Cstop offset='1' stop-color='%231d1f23'/%3E%3C/linearGradient%3E %3CradialGradient id='h' cx='.5' cy='.35' r='.6'%3E%3Cstop offset='0' stop-color='%23000'/%3E%3Cstop offset='.7' stop-color='%2315171a'/%3E%3Cstop offset='1' stop-color='%233b3d40'/%3E%3C/radialGradient%3E %3Cfilter id='b' x='-20%25' y='-40%25' width='140%25' height='180%25'%3E%3CfeGaussianBlur stdDeviation='1.2'/%3E%3C/filter%3E %3C/defs%3E %3Cellipse cx='6' cy='12.2' rx='2.7' ry='2.3' fill='url(%23h)'/%3E %3Cellipse cx='34' cy='10.2' rx='2.7' ry='2.3' fill='url(%23h)'/%3E %3Cpath d='M6 12.6 C9 3.6 31 1.6 34 10.6' fill='none' stroke='rgba(0,0,0,.38)' stroke-width='3.2' filter='url(%23b)' transform='translate(0.6 2.6)'/%3E %3Cpath d='M6 12 C9 3 31 1 34 10' fill='none' stroke='url(%23w)' stroke-width='3' stroke-linecap='round'/%3E %3Cpath d='M10 6.6 C14.5 3 25.5 2.2 30 4.8' fill='none' stroke='rgba(255,255,255,.8)' stroke-width='.8' stroke-linecap='round'/%3E %3C/svg%3E") no-repeat center / 40px 18px;
+}
+.sb-spiral-bound .sb-page.is-left::after,
+.sb-spiral-bound .sb-page.is-right::after { display: none; }
+.sb-spiral-bound .sb-page.is-left { border-radius: 4px 2px 2px 4px; }
+.sb-spiral-bound .sb-page.is-right { border-radius: 2px 4px 4px 2px; }
+
+/* The chosen typeface is the book's; the reader's own controls keep the system face. */
+.sb-contents, .sb-bar, .sb-toolmenu, .sb-selbar, .sb-sticky, .sb-scrub-tip, .sb-ink-editor ~ *, .sb-viewer-bar {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', Roboto, Arial, sans-serif;
+}
+
+/* Picked up by a double-click: a dashed outline, and it can be dragged. */
+.sb-flow .sb-ink.is-picked { pointer-events: auto; cursor: move; z-index: 3; }
+.sb-flow .sb-ink.is-picked .sb-ink-hit { pointer-events: stroke; cursor: move; stroke: color-mix(in srgb, var(--ink) 18%, transparent); }
+.sb-flow .sb-ink.is-picked .sb-ink-text { pointer-events: auto; cursor: move; outline: 1.5px dashed color-mix(in srgb, var(--ink) 70%, transparent); outline-offset: 3px; border-radius: 3px; }
+.sb-flow .sb-ink-hit { pointer-events: stroke; }
+.sb-flow .sb-ink .sb-ink-text { pointer-events: auto; }
+
+/* A highlight being adjusted: a round handle at each end, like a selection's. */
+.sb-hl-handle {
+  position: absolute;
+  z-index: 22;
+  display: none;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--hl-dot);
+  cursor: ew-resize;
+  touch-action: none;
+}
+.sb-hl-handle.is-shown { display: block; }
+.sb-hl-handle::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--hl-dot);
+  box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+.sb-hl-handle.is-start::before { top: -14px; }
+.sb-hl-handle.is-end::before { bottom: -14px; }
+/* The handle's grip is wider than it looks. */
+.sb-hl-handle::after { content: ''; position: absolute; left: -12px; right: -12px; top: -18px; bottom: -18px; }
+
+/* ── a page torn out (its note was deleted) ──────────────────────────────── */
+
+.sb-tear-layer { position: absolute; inset: 0; pointer-events: none; z-index: 30; overflow: visible; }
+.sb-tear-piece { position: absolute; inset: 0; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.35)); will-change: transform, opacity; }
+.sb-tear-snap { position: absolute; left: 0; top: 0; }
+/* The whole vault as one book has no colour of its own: its name in a quieter white. */
+.sb-flow.sb-cover.sb-a-none .sb-cover-title, .sb-flow.sb-cover.sb-a-none .sb-cover-meta { color: rgba(255, 255, 255, 0.6); }
+
+/* Renaming a book. */
+.sb-rename-modal .sb-rename-input { width: 100%; font-size: 15px; padding: 8px 10px; }
+.sb-rename-modal .sb-rename-hint { min-height: 1.4em; margin-top: 6px; font-size: 12px; color: var(--text-error); }
+
+/* ── the handwriting face, all the way through ───────────────────────────
+ * Code is written by hand too, inline code underlined rather than boxed. Diagrams are
+ * drawn in pencil: every line and box given a slight wobble, their words in the hand, and
+ * their boxes in soft colours, a different one for each. */
+
+.sb-root { --sb-d1: #dbeafe; --sb-d1s: #3b82f6; --sb-d2: #dcfce7; --sb-d2s: #22a35a; --sb-d3: #fef3c7; --sb-d3s: #d98a06;
+  --sb-d4: #fce7f3; --sb-d4s: #db4b97; --sb-d5: #ede9fe; --sb-d5s: #8b5cf6; --sb-d6: #ccfbf1; --sb-d6s: #12a594; }
+.theme-dark .sb-root { --sb-d1: #1e3354; --sb-d2: #1d3b2a; --sb-d3: #3d3215; --sb-d4: #44203a; --sb-d5: #2f2850; --sb-d6: #143b37; }
+
+.sb-root.sb-font-hand .sb-flow :not(pre) > code {
+  font-family: var(--sb-face);
+  font-size: 1em;
+  background: none;
+  padding: 0;
+  border-radius: 0;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.2em;
+  /* The underline is in the same ink as the words it is under. */
+  text-decoration-color: currentColor;
+}
+.sb-root.sb-font-hand .sb-flow pre, .sb-root.sb-font-hand .sb-flow pre > code { font-family: var(--sb-face); letter-spacing: 0; }
+
+.sb-root.sb-font-hand .sb-flow { --font-mermaid: 'StudyBook Kalam', 'Kalam', 'Bradley Hand', cursive; }
+.sb-root.sb-font-hand .sb-flow .mermaid svg :is(rect, polygon, circle, ellipse, path, line, polyline) {
+  filter: url(#sb-sketch);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sb-root.sb-font-hand .sb-flow .mermaid svg :is(text, .nodeLabel, .edgeLabel, .label, span, p) {
+  font-family: var(--font-mermaid) !important;
+}
+/* Flowchart boxes, a colour each in turn (a box given its own colour in the note keeps it). */
+.sb-root .sb-flow .mermaid g.node:nth-child(6n+1) > :is(rect, polygon, circle, ellipse, path):not([style*='fill']) { fill: var(--sb-d1) !important; stroke: var(--sb-d1s) !important; }
+.sb-root .sb-flow .mermaid g.node:nth-child(6n+2) > :is(rect, polygon, circle, ellipse, path):not([style*='fill']) { fill: var(--sb-d2) !important; stroke: var(--sb-d2s) !important; }
+.sb-root .sb-flow .mermaid g.node:nth-child(6n+3) > :is(rect, polygon, circle, ellipse, path):not([style*='fill']) { fill: var(--sb-d3) !important; stroke: var(--sb-d3s) !important; }
+.sb-root .sb-flow .mermaid g.node:nth-child(6n+4) > :is(rect, polygon, circle, ellipse, path):not([style*='fill']) { fill: var(--sb-d4) !important; stroke: var(--sb-d4s) !important; }
+.sb-root .sb-flow .mermaid g.node:nth-child(6n+5) > :is(rect, polygon, circle, ellipse, path):not([style*='fill']) { fill: var(--sb-d5) !important; stroke: var(--sb-d5s) !important; }
+.sb-root .sb-flow .mermaid g.node:nth-child(6n+6) > :is(rect, polygon, circle, ellipse, path):not([style*='fill']) { fill: var(--sb-d6) !important; stroke: var(--sb-d6s) !important; }
+.sb-root.sb-font-hand .sb-flow .mermaid :is(.edgePath path, path.flowchart-link, .relation) { stroke: var(--sb-ink-2) !important; stroke-width: 1.6px !important; }
+.sb-root.sb-font-hand .sb-flow .mermaid .cluster rect { fill: color-mix(in srgb, var(--sb-ink) 4%, transparent) !important; stroke: var(--sb-ink-3) !important; stroke-dasharray: 5 4; }
+.sb-root.sb-font-hand .sb-flow .mermaid :is(.nodeLabel, .node text, .node .label) { color: var(--sb-ink) !important; fill: var(--sb-ink) !important; }
+/* Mind maps: a colour for each branch, its boxes and the lines to them. */
+.sb-root .sb-flow .mermaid :is(.section-0, .section-6) :is(.node-bkg, rect, path, circle, polygon) { fill: var(--sb-d1) !important; stroke: var(--sb-d1s) !important; }
+.sb-root .sb-flow .mermaid :is(.section-1, .section-7) :is(.node-bkg, rect, path, circle, polygon) { fill: var(--sb-d2) !important; stroke: var(--sb-d2s) !important; }
+.sb-root .sb-flow .mermaid :is(.section-2, .section-8) :is(.node-bkg, rect, path, circle, polygon) { fill: var(--sb-d3) !important; stroke: var(--sb-d3s) !important; }
+.sb-root .sb-flow .mermaid :is(.section-3, .section-9) :is(.node-bkg, rect, path, circle, polygon) { fill: var(--sb-d4) !important; stroke: var(--sb-d4s) !important; }
+.sb-root .sb-flow .mermaid :is(.section-4, .section-10) :is(.node-bkg, rect, path, circle, polygon) { fill: var(--sb-d5) !important; stroke: var(--sb-d5s) !important; }
+.sb-root .sb-flow .mermaid :is(.section-5, .section-11) :is(.node-bkg, rect, path, circle, polygon) { fill: var(--sb-d6) !important; stroke: var(--sb-d6s) !important; }
+.sb-root .sb-flow .mermaid .section-root :is(.node-bkg, rect, path, circle, polygon) { fill: var(--sb-accent) !important; stroke: var(--sb-accent) !important; }
+.sb-root .sb-flow .mermaid .section-root :is(text, .nodeLabel) { fill: #fff !important; color: #fff !important; }
+.sb-root .sb-flow .mermaid .mindmap-node :is(text, .nodeLabel):not(.section-root *) { fill: var(--sb-ink) !important; color: var(--sb-ink) !important; }
+.sb-root.sb-font-hand .sb-flow .mermaid path[class*='section-edge-'] { stroke: var(--sb-ink-3) !important; }
+.sb-root .sb-flow .mermaid path.section-edge-0, .sb-root .sb-flow .mermaid path.section-edge-6 { stroke: var(--sb-d1s) !important; }
+.sb-root .sb-flow .mermaid path.section-edge-1, .sb-root .sb-flow .mermaid path.section-edge-7 { stroke: var(--sb-d2s) !important; }
+.sb-root .sb-flow .mermaid path.section-edge-2, .sb-root .sb-flow .mermaid path.section-edge-8 { stroke: var(--sb-d3s) !important; }
+.sb-root .sb-flow .mermaid path.section-edge-3, .sb-root .sb-flow .mermaid path.section-edge-9 { stroke: var(--sb-d4s) !important; }
+.sb-root .sb-flow .mermaid path.section-edge-4, .sb-root .sb-flow .mermaid path.section-edge-10 { stroke: var(--sb-d5s) !important; }
+.sb-root .sb-flow .mermaid path.section-edge-5, .sb-root .sb-flow .mermaid path.section-edge-11 { stroke: var(--sb-d6s) !important; }
+
+/* The book's own maps of a chapter, in pencil too: the card's edge and the lines. */
+.sb-root.sb-font-hand .sb-map-card { border-color: transparent; }
+.sb-root.sb-font-hand .sb-map-card::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 1.4px solid color-mix(in srgb, var(--card, var(--sb-ink-3)) 80%, transparent);
+  border-radius: inherit;
+  filter: url(#sb-sketch);
+  pointer-events: none;
+}
+.sb-root.sb-font-hand .sb-map svg path { filter: url(#sb-sketch); }
+/* Mermaid sizes its boxes for its own type before the hand is put in; the hand runs a
+   little wider, so its words are set a touch smaller and never cut off at the box edge. */
+.sb-root.sb-font-hand .sb-flow .mermaid svg foreignObject { overflow: visible; }
+.sb-root.sb-font-hand .sb-flow .mermaid :is(.nodeLabel, .edgeLabel) { font-size: 0.9em; white-space: nowrap; }
+/* Mind maps: no bar under each box, and branches drawn with a pencil, not a marker. */
+.sb-root.sb-font-hand .sb-flow .mermaid .mindmap-node line { display: none; }
+.sb-root.sb-font-hand .sb-flow .mermaid path[class*='section-edge-'] { stroke-width: 2.6px !important; }
+
+/* Obsidian draws most diagrams with its own renderer (pele), which fills every box from
+   --_s and outlines it with --_b. Each box is given its own soft colour through those, in
+   turn; a box the note colours itself does not read them and keeps its colour. Charts and
+   mind maps take their series colours from the same family. */
+.sb-root .sb-flow {
+  --mermaid-color-1: var(--sb-d1s); --mermaid-color-2: var(--sb-d2s); --mermaid-color-3: var(--sb-d3s);
+  --mermaid-color-4: var(--sb-d4s); --mermaid-color-5: var(--sb-d5s); --mermaid-color-6: var(--sb-d6s);
+  --mermaid-color-7: #6366f1; --mermaid-color-8: #ea7a2b;
+}
+.sb-root .sb-flow .mermaid .pele-nodes > .pele-node:not(.pele-junction):nth-child(6n+1) { --_s: var(--sb-d1); --_b: var(--sb-d1s); }
+.sb-root .sb-flow .mermaid .pele-nodes > .pele-node:not(.pele-junction):nth-child(6n+2) { --_s: var(--sb-d2); --_b: var(--sb-d2s); }
+.sb-root .sb-flow .mermaid .pele-nodes > .pele-node:not(.pele-junction):nth-child(6n+3) { --_s: var(--sb-d3); --_b: var(--sb-d3s); }
+.sb-root .sb-flow .mermaid .pele-nodes > .pele-node:not(.pele-junction):nth-child(6n+4) { --_s: var(--sb-d4); --_b: var(--sb-d4s); }
+.sb-root .sb-flow .mermaid .pele-nodes > .pele-node:not(.pele-junction):nth-child(6n+5) { --_s: var(--sb-d5); --_b: var(--sb-d5s); }
+.sb-root .sb-flow .mermaid .pele-nodes > .pele-node:not(.pele-junction):nth-child(6n+6) { --_s: var(--sb-d6); --_b: var(--sb-d6s); }
