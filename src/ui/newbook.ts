@@ -261,7 +261,7 @@ export class NewBookModal extends Modal {
     const field = el.createDiv({ cls: 'sb-new-field' });
     const topic = field.createEl('textarea', {
       cls: 'sb-new-topic',
-      attr: { rows: '3', placeholder: 'How operating systems work \u2014 or: everything I need for the iOS interview' },
+      attr: { rows: '3', placeholder: 'How operating systems work, or everything I need for the iOS interview' },
     });
     topic.value = this.wish.topic;
     const next = () => {

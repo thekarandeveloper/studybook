@@ -120,6 +120,7 @@ export const NOTE_SYSTEM = [
   'steps, and only then.',
   'Do not invent APIs, numbers or history: if something is uncertain, say what is certain',
   'and leave the rest out.',
+  'Never use an em dash. Where one would go, use a comma, a colon, or two sentences.',
 ].join(' ');
 
 /** The ask that produces the plan. */
@@ -144,7 +145,7 @@ export function buildOutlinePrompt(wish: BookWish): string {
 /** The ask that writes one note of a planned book. */
 export function buildNotePrompt(plan: BookPlan, chapter: PlannedChapter, note: PlannedNote, wish: BookWish): string {
   const lines = [
-    `Book: ${plan.title} — ${plan.about}`,
+    `Book: ${plan.title}. ${plan.about}`,
     `Chapter: ${chapter.title}`,
     `Note: ${note.title}`,
     '',
