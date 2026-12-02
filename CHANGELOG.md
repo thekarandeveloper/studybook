@@ -5,6 +5,8 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [1.1.0]
+
 ### Added
 
 - **Say it instead of writing it.** A highlight's sticky note can hold a recording: *Say*
@@ -21,6 +23,21 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Changed
 
 - New book is a plus on the library's own *Books* heading, not a dashed button under it.
+- A book's colour rides on the elements that wear it rather than on a stylesheet the plugin
+  adds, which is what a plugin is allowed to do and one fewer thing in the document.
+- Asking before the one thing that writes into a note is a window of Obsidian's own, not
+  the browser's confirm box, which blocks the app and cannot be styled.
+
+### Fixed
+
+- Every finding of the plugin directory's automated review that was an error: styles set by
+  hand where a class belongs, and the stylesheet the reader used to add for book colours.
+  The same checks now run here, as `npm run lint`, so the next release is seen before it is
+  published rather than after.
+- Promises nobody waited for, assertions that asserted nothing, escapes that escaped
+  nothing, a control character in a pattern, `setTimeout` where `window.setTimeout` belongs,
+  and `document` where `activeDocument` belongs, so the book works in a popped-out window.
+- A hard-coded `.obsidian`: the configuration folder is whatever the vault says it is.
 
 ## [1.0.0]
 
@@ -79,5 +96,6 @@ First public release.
 - Progress, highlights, drawings and bookmarks live in the plugin's own data, with a
   rolling backup and a restore picker.
 
-[Unreleased]: https://github.com/thekarandeveloper/studybook/compare/1.0.0...HEAD
+[Unreleased]: https://github.com/thekarandeveloper/studybook/compare/1.1.0...HEAD
+[1.1.0]: https://github.com/thekarandeveloper/studybook/releases/tag/1.1.0
 [1.0.0]: https://github.com/thekarandeveloper/studybook/releases/tag/1.0.0

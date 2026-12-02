@@ -12,7 +12,8 @@ import { basename, parseName } from './names.ts';
 
 export interface CanvasNode {
   id: string;
-  type: 'text' | 'file' | 'link' | 'group' | string;
+  /** 'text', 'file', 'link' or 'group' in the canvases Obsidian writes, but its own. */
+  type: string;
   x: number;
   y: number;
   width: number;

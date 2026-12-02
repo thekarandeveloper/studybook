@@ -77,7 +77,11 @@ async function fromSvg(el: HTMLElement): Promise<Uint8Array | null> {
   copy.setAttribute('height', String(h));
   copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   const text = new XMLSerializer().serializeToString(copy);
-  const url = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(text)));
+  // The markup as bytes, then as base64: btoa alone cannot take anything but Latin-1, and
+  // a diagram's labels are not.
+  let latin = '';
+  for (const b of new TextEncoder().encode(text)) latin += String.fromCharCode(b);
+  const url = 'data:image/svg+xml;base64,' + btoa(latin);
   const img = new Image();
   const loaded = new Promise<boolean>(res => {
     img.onload = () => res(true);
@@ -85,7 +89,7 @@ async function fromSvg(el: HTMLElement): Promise<Uint8Array | null> {
   });
   img.src = url;
   if (!(await loaded)) return null;
-  const canvas = document.createElement('canvas');
+  const canvas = createEl('canvas');
   canvas.width = w * 2;
   canvas.height = h * 2;
   const ctx = canvas.getContext('2d');

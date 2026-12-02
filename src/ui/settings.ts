@@ -21,7 +21,7 @@ export class StudyBookSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName('Size')
       .setDesc('How large the pages are shown, over fitting the pane. The book is laid out once, so its pages and page numbers never change.')
-      .addSlider(sl => sl.setLimits(60, 250, 10).setValue(Math.round((s.zoom ?? 1) * 100)).setDynamicTooltip().onChange(v => p.setZoom(v / 100)));
+      .addSlider(sl => sl.setLimits(60, 250, 10).setValue(Math.round((s.zoom ?? 1) * 100)).onChange(v => p.setZoom(v / 100)));
     new Setting(containerEl)
       .setName('On a phone')
       .setDesc('The same book shows every heading and line where it is on the desktop, two pages at a time: pinch or double-tap a page to read it. A phone page sets the text again to the phone\'s width, which moves everything and counts the pages again.')
@@ -65,7 +65,7 @@ export class StudyBookSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName('What is in a book').setHeading();
     new Setting(containerEl)
       .setName('Always leave out')
-      .setDesc('File names skipped in every book, one per line. Hidden folders (.trash, .obsidian) are always skipped.')
+      .setDesc('File names skipped in every book, one per line. Hidden folders are always skipped.')
       .addTextArea(t => {
         t.setValue(s.alwaysSkip.join('\n')).onChange(v => { s.alwaysSkip = v.split('\n').map(x => x.trim()).filter(Boolean); reload(); });
         t.inputEl.rows = 3;
@@ -112,7 +112,7 @@ export class StudyBookSettingTab extends PluginSettingTab {
           new Setting(containerEl)
             .setName('Threads')
             .setDesc(`${threads} passage${threads === 1 ? '' : 's'} asked about. Each one carries on where it left off.`)
-            .addButton(b => b.setButtonText('Forget them all').setWarning().onClick(() => { p.data.asks = {}; p.save(); this.display(); }));
+            .addButton(b => b.setButtonText('Forget them all').setClass('mod-warning').onClick(() => { p.data.asks = {}; p.save(); this.display(); }));
         }
       }
     }
@@ -122,6 +122,6 @@ export class StudyBookSettingTab extends PluginSettingTab {
     const notes = Object.values(p.data.annotations).reduce((a, l) => a + l.length, 0);
     new Setting(containerEl)
       .setName('Where it is kept')
-      .setDesc(`${marked} topics marked done and ${notes} highlights and notes, in this plugin's data.json inside the vault's .obsidian folder. Your notes are never written to.`);
+      .setDesc(`${marked} topics marked done and ${notes} highlights and notes, in this plugin's data.json inside the vault's ${this.app.vault.configDir} folder. Your notes are never written to.`);
   }
 }

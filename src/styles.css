@@ -99,6 +99,7 @@
 .sb-desk {
   position: absolute;
   inset: 0;
+  transform-origin: 0 0;
   background: var(--sb-desk);
   overflow: hidden;
   touch-action: pan-y;
@@ -138,6 +139,7 @@
    the page's own shadow where it lies over the stack, and the far edge a little darker. */
 .sb-edge {
   position: absolute;
+  top: 0;
   pointer-events: none;
   background-color: var(--sb-paper);
   background-image: repeating-linear-gradient(90deg,
@@ -4340,3 +4342,48 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 .sb-root button.sb-lib-none-btn:hover { filter: brightness(1.08); }
 .sb-lib-none-btn-i { display: grid; place-items: center; }
 .sb-lib-none-btn .svg-icon { width: 15px; height: 15px; }
+
+/* ── Classes the code turns on and off ────────────────────────────────────────
+   A plugin sets no styles by hand: anything with a fixed value is a class here,
+   and only measured numbers are written on an element. */
+.sb-pass-through { pointer-events: none; }
+.sb-keep-together { break-inside: avoid; }
+.sb-may-break { break-inside: auto; }
+.sb-hidden { visibility: hidden; }
+.sb-clear { opacity: 0; }
+.sb-still { transition: none; }
+.sb-flip-left { transform: translateX(-100%); }
+.sb-right-auto { right: auto; }
+.sb-off-top { top: -80px; }
+/* A picture opened on its own is shown at its real size, not the page's. */
+.sb-viewer-img { max-width: none; max-height: none; }
+/* The filter the handwriting face draws its diagrams through: in the document, not seen. */
+.sb-defs { position: absolute; }
+
+/* Asking before the one thing that writes into a note. */
+.sb-confirm-modal { width: min(440px, 92vw); }
+.sb-confirm { display: flex; flex-direction: column; gap: 12px; font-family: var(--sb-face); }
+.sb-confirm-t { font-size: 17px; font-weight: 660; letter-spacing: -0.015em; }
+.sb-confirm-b {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-muted);
+  white-space: pre-wrap;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.sb-confirm-acts { display: flex; gap: 8px; justify-content: flex-end; }
+.sb-root button.sb-confirm-btn {
+  box-sizing: border-box;
+  padding: 9px 15px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--text-normal) 14%, transparent);
+  background: none;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 620;
+  cursor: pointer;
+}
+.sb-root button.sb-confirm-btn:hover { background: var(--background-modifier-hover); }
+.sb-root button.sb-confirm-btn.is-primary { border-color: transparent; background: var(--sb-accent); color: #fff; }
+.sb-root button.sb-confirm-btn.is-primary:hover { filter: brightness(1.08); }

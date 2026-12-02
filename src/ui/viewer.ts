@@ -168,7 +168,7 @@ export class Viewer extends Modal {
       if (t.closest('.sb-viewer-bar')) return;
       // Outside the picture itself: that is a click away from it, and it goes.
       if (!this.inner.contains(t)) { this.close(); return; }
-      this.pick(pickable(t as unknown as Element));
+      this.pick(pickable(t));
     });
 
     // It grows out of the page: drawn first exactly over the picture on the page, then
@@ -181,10 +181,10 @@ export class Viewer extends Modal {
       // screen. So it is held invisible for one frame, placed over the page's own copy
       // once there is something to measure, and only then let go.
       this.containerEl.addClass('is-flying');
-      this.inner.style.opacity = '0';
+      this.inner.addClass('sb-clear');
       window.requestAnimationFrame(() => {
         this.placeOver(from);
-        this.inner.style.opacity = '';
+        this.inner.removeClass('sb-clear');
         window.requestAnimationFrame(() => {
           this.containerEl.addClass('is-open');
           this.fit(true);
@@ -205,12 +205,12 @@ export class Viewer extends Modal {
     if (g) {
       let box: DOMRect | null = null;
       try {
-        box = (g as unknown as SVGGraphicsElement).getBBox() as unknown as DOMRect;
+        box = (g).getBBox();
       } catch {
         box = null;
       }
       if (box && box.width > 1) {
-        const ring = document.createElementNS(NS, 'rect');
+        const ring = activeDocument.createElementNS(NS, 'rect');
         ring.setAttribute('class', 'sb-pick-ring');
         ring.setAttribute('x', String(box.x - 5));
         ring.setAttribute('y', String(box.y - 5));

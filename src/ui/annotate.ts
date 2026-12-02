@@ -25,7 +25,7 @@ const SKIP = 'svg, .mermaid, button, .sb-check, .copy-code-button, .sb-note-dot,
 // StudyBook's own marks are not part of it.
 function textNodes(body: HTMLElement): Text[] {
   const out: Text[] = [];
-  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
+  const walker = activeDocument.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
     acceptNode: n => ((n.parentElement?.closest(SKIP)) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
   });
   for (let n = walker.nextNode(); n; n = walker.nextNode()) out.push(n as Text);
@@ -129,7 +129,7 @@ export class Annotator {
         if (!p) return;
         // Where the words are on the glass, caught before the selection is let go: the
         // bar grows out of exactly that.
-        const sel = document.getSelection();
+        const sel = activeDocument.getSelection();
         const range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
         const rect = range ? range.getBoundingClientRect() : null;
         // The line it was selected in: the list item, the paragraph, the table cell.
@@ -157,7 +157,7 @@ export class Annotator {
       h.addEventListener('pointerdown', e => this.dragHandle(e, side));
       this.handles.push(h);
     }
-    view.registerDomEvent(document, 'pointerdown', e => {
+    view.registerDomEvent(activeDocument, 'pointerdown', e => {
       if (this.adjusting && !(e.target as HTMLElement).closest('.sb-hl-handle')) this.stopAdjusting();
     });
 
@@ -165,10 +165,10 @@ export class Annotator {
     spread.addEventListener('mouseup', check);
     spread.addEventListener('touchend', check);
     spread.addEventListener('keyup', check);
-    view.registerDomEvent(document, 'selectionchange', () => {
-      if (this.bar.hasClass('is-shown') && (document.getSelection()?.isCollapsed ?? true)) this.hideBar();
+    view.registerDomEvent(activeDocument, 'selectionchange', () => {
+      if (this.bar.hasClass('is-shown') && (activeDocument.getSelection()?.isCollapsed ?? true)) this.hideBar();
     });
-    view.registerDomEvent(document, 'mousedown', e => {
+    view.registerDomEvent(activeDocument, 'mousedown', e => {
       const t = e.target as HTMLElement;
       if (this.card.hasClass('is-shown') && !this.card.contains(t) && !t.closest('.sb-hl, .sb-note-dot')) this.closeCard();
     });
@@ -238,7 +238,7 @@ export class Annotator {
       const last = marks[marks.length - 1];
       const n = numbers.get(a.id);
       if (last && n) {
-        const dot = createEl('span', { cls: `sb-note-dot sb-c-${a.color}`, text: String(n), attr: { 'aria-label': 'Sticky note' } });
+        const dot = createSpan({ cls: `sb-note-dot sb-c-${a.color}`, text: String(n), attr: { 'aria-label': 'Sticky note' } });
         dot.dataset.ann = a.id;
         last.after(dot);
       }
@@ -259,7 +259,7 @@ export class Annotator {
   click(target: HTMLElement): boolean {
     const hit = target.closest<HTMLElement>('mark.sb-hl, .sb-note-dot');
     if (!hit || !hit.dataset.ann) return false;
-    if (!(document.getSelection()?.isCollapsed ?? true)) return false;
+    if (!(activeDocument.getSelection()?.isCollapsed ?? true)) return false;
     const path = hit.closest<HTMLElement>('.sb-flow')?.dataset.path;
     if (!path) return false;
     this.openCard(path, hit.dataset.ann, hit);
@@ -277,7 +277,7 @@ export class Annotator {
     const at = locate(bodyText(body), a);
     if (!at) return;
     this.closeCard();
-    document.getSelection()?.removeAllRanges();
+    activeDocument.getSelection()?.removeAllRanges();
     this.adjusting = { path, id, body, ...at };
     this.placeHandles();
   }
@@ -290,7 +290,7 @@ export class Annotator {
   // A range over the note's text, from offsets in it.
   private rangeAt(body: HTMLElement, start: number, end: number): Range | null {
     let pos = 0;
-    const range = document.createRange();
+    const range = activeDocument.createRange();
     let set = 0;
     for (const n of textNodes(body)) {
       if (!(set & 1) && start <= pos + n.length) { range.setStart(n, Math.max(0, start - pos)); set |= 1; }
@@ -326,7 +326,7 @@ export class Annotator {
     e.stopPropagation();
     const text = bodyText(a.body);
     const offsetAt = (x: number, y: number): number | null => {
-      const doc = document as Document & { caretRangeFromPoint?: (x: number, y: number) => Range | null };
+      const doc = activeDocument as Document & { caretRangeFromPoint?: (x: number, y: number) => Range | null };
       const r = doc.caretRangeFromPoint?.(x, y);
       if (!r || !a.body.contains(r.startContainer)) return null;
       let pos = 0;
@@ -336,7 +336,7 @@ export class Annotator {
       }
       return null;
     };
-    this.handles.forEach(h => (h.style.pointerEvents = 'none'));
+    this.handles.forEach(h => h.addClass('sb-pass-through'));
     const move = (ev: PointerEvent) => {
       const o = offsetAt(ev.clientX, ev.clientY);
       if (o === null) return;
@@ -364,7 +364,7 @@ export class Annotator {
 
   private selectionChanged() {
     if (this.adjusting) return;
-    const sel = document.getSelection();
+    const sel = activeDocument.getSelection();
     if (!sel || sel.isCollapsed || sel.rangeCount === 0) { this.hideBar(); return; }
     const range = sel.getRangeAt(0);
     const startEl = (range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement) as HTMLElement | null;
@@ -420,7 +420,7 @@ export class Annotator {
     };
     this.fresh.add(a.id);
     this.view.plugin.replaceAnnotations(p.path, touched.map(t => t.id), a);
-    document.getSelection()?.removeAllRanges();
+    activeDocument.getSelection()?.removeAllRanges();
     this.hideBar();
     if (withNote) {
       window.setTimeout(() => {
@@ -448,7 +448,12 @@ export class Annotator {
     quote.setAttr('title', a.quote);
     const area = card.createEl('textarea', { cls: 'sb-sticky-text', attr: { placeholder: 'Write a note…', rows: '3' } });
     area.value = a.note;
-    const grow = () => { area.style.height = 'auto'; area.style.height = `${Math.min(260, area.scrollHeight)}px`; };
+    const grow = () => {
+      // Measured from nothing: the height it was is taken off, and the height its own text
+      // asks for is put on.
+      area.style.removeProperty('height');
+      area.setCssStyles({ height: `${Math.min(260, area.scrollHeight)}px` });
+    };
     area.addEventListener('input', () => {
       grow();
       window.clearTimeout(this.saveTimer);
@@ -554,7 +559,7 @@ export class Annotator {
     sound.addEventListener('timeupdate', mark);
     sound.addEventListener('ended', () => {
       setIcon(play, 'play');
-      run.style.width = '0%';
+      run.style.removeProperty('width');
       time.setText(clock(spoken.seconds));
     });
     play.onclick = () => {

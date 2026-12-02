@@ -115,9 +115,12 @@ export function plain(raw: string): string {
   // Code spans are held back while the rest is stripped: Swift is full of underscores and
   // asterisks, and `.cornerRadius(_:)` must not come out as `.cornerRadius(:)`.
   const code: string[] = [];
-  const held = bare.replace(/`([^`]*)`/g, (_m, c: string) => { code.push(c); return `\u0000${code.length - 1}\u0000`; });
+  // A private-use character stands in for each code span while the prose around it is
+  // cleaned, and is put back afterwards. Not NUL: a control character in a pattern reads
+  // as a mistake, and this one cannot appear in anybody's notes either.
+  const held = bare.replace(/`([^`]*)`/g, (_m, c: string) => { code.push(c); return `\uE000${code.length - 1}\uE000`; });
   return cleanInline(held)
-    .replace(/\u0000(\d+)\u0000/g, (_m, i: string) => code[Number(i)] ?? '')
+    .replace(/\uE000(\d+)\uE000/g, (_m, i: string) => code[Number(i)] ?? '')
     .replace(/★/g, '')
     .trim();
 }
@@ -158,7 +161,7 @@ export function search(docs: FindDoc[], query: string, limit = 60, perNote = 4):
         path: doc.path,
         title: doc.title,
         heading: isHead ? '' : head >= 0 ? doc.headings[head].text.replace(/★/g, '').trim() : '',
-        headIndex: isHead ? hi! : head,
+        headIndex: isHead ? hi : head,
         line: n,
         kind: isHead ? 'heading' : code ? 'code' : 'body',
         text: snip(text, words),

@@ -20,8 +20,8 @@ const READABLE = ['.md', '.markdown', '.txt', '.mdx'];
 
 /** Folders nothing is ever taken from: machinery, not notes. */
 const SKIP = new Set([
-  'node_modules', '.git', '.obsidian', '.github', '.vscode', 'dist', 'build', 'out',
-  'target', 'vendor', 'venv', '__pycache__', '.next', '.cache', 'coverage',
+  'node_modules', 'dist', 'build', 'out', 'target', 'vendor', 'venv', '__pycache__',
+  'coverage',
 ]);
 
 export function readable(name: string): boolean {

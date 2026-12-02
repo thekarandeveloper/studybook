@@ -262,10 +262,14 @@ export function readResult(stdout: string): { text: string; session: string; cos
   const start = stdout.indexOf('{');
   if (start < 0) throw new Error(stdout.trim().slice(0, 400) || 'the CLI said nothing');
   const d = JSON.parse(stdout.slice(start)) as Record<string, unknown>;
-  if (d.is_error) throw new Error(String(d.result || 'the CLI returned an error'));
+  if (d.is_error) throw new Error(typeof d.result === 'string' && d.result ? d.result : 'the CLI returned an error');
   const text = typeof d.result === 'string' ? d.result : '';
   if (!text.trim()) throw new Error('the CLI returned an empty answer');
-  return { text: text.trim(), session: String(d.session_id || ''), cost: Number(d.total_cost_usd) || 0 };
+  return {
+    text: text.trim(),
+    session: typeof d.session_id === 'string' ? d.session_id : '',
+    cost: Number(d.total_cost_usd) || 0,
+  };
 }
 
 /** The bracket that goes into the note: one line, no brackets of its own. */

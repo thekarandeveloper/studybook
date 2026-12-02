@@ -183,7 +183,7 @@ export default class StudyBookPlugin extends Plugin {
   async onload() {
     this.index = new HeadingIndex(this.app);
     this.api = new StudyBookApi(this.app, this);
-    this.registerObsidianProtocolHandler('studybook', params => handleUri(this, params as Record<string, string>));
+    this.registerObsidianProtocolHandler('studybook', params => handleUri(this, params));
     await this.load_();
     this.recordPhoneErrors();
     // The copy in the vault is made at once, not only at the next change.
@@ -204,11 +204,11 @@ export default class StudyBookPlugin extends Plugin {
     this.addCommand({ id: 'restore-backup', name: 'Restore from a backup…', callback: () => void this.snapshots().then(list => list.length ? new SnapshotPicker(this.app, this, list).open() : new Notice('StudyBook: no backups yet')) });
     this.addCommand({
       id: 'open-note-in-book',
-      name: 'Open this note in StudyBook',
+      name: 'Open this note as a book',
       checkCallback: checking => {
         const file = this.app.workspace.getActiveFile();
         if (!file || file.extension !== 'md') return false;
-        if (!checking) this.openBook(this.bookFor(file.path), file.path);
+        if (!checking) void this.openBook(this.bookFor(file.path), file.path);
         return true;
       },
     });
@@ -283,10 +283,10 @@ export default class StudyBookPlugin extends Plugin {
   // wonder whether their highlights were quietly moved somewhere wrong.
   private rehomeMoved() {
     const stores: Array<[string, Record<string, unknown>]> = [
-      ['progress', this.data.progress as unknown as Record<string, unknown>],
-      ['annotations', this.data.annotations as unknown as Record<string, unknown>],
-      ['ink', this.data.ink as unknown as Record<string, unknown>],
-      ['tasks', this.data.tasks as unknown as Record<string, unknown>],
+      ['progress', this.data.progress],
+      ['annotations', this.data.annotations],
+      ['ink', this.data.ink],
+      ['tasks', this.data.tasks],
     ];
     const saved = new Set<string>();
     for (const [, store] of stores) for (const k of Object.keys(store || {})) if (k.endsWith('.md')) saved.add(k);
@@ -327,7 +327,6 @@ export default class StudyBookPlugin extends Plugin {
     this.save();
     this.views().forEach(v => v.structureChanged());
     this.libraries().forEach(l => l.refreshSoon());
-    console.info('StudyBook: notes that moved while it was closed', { moves, brought, left, merged });
     const note = touched.size === 1 ? '1 note' : `${touched.size} notes`;
     new Notice(brought
       ? `StudyBook: ${note} had moved; what was marked on ${touched.size === 1 ? 'it' : 'them'} came back${merged ? `, ${merged} joined with marks already there` : ''}`
@@ -435,7 +434,7 @@ export default class StudyBookPlugin extends Plugin {
       archived: raw?.archived || [],
       tasks: raw?.tasks || {},
       asks: raw?.asks || {},
-      bookmarks: Array.isArray(raw?.bookmarks) ? raw!.bookmarks : [],
+      bookmarks: Array.isArray(raw?.bookmarks) ? raw.bookmarks : [],
     };
     // A book opened before there was anything to ask has no settings for it.
     data.settings.ask = { ...ASK_DEFAULTS, ...(raw?.settings?.ask || {}) };
@@ -758,7 +757,7 @@ export default class StudyBookPlugin extends Plugin {
   // written into its own data, which syncs to the desktop, so it can be read there: the
   // last eight, with the time, the message and where in the code it came from.
   private recordPhoneErrors() {
-    if (!document.body.hasClass('is-mobile')) return;
+    if (!activeDocument.body.hasClass('is-mobile')) return;
     const data = this.data as unknown as { errors?: Array<{ at: string; msg: string }> };
     const keep = (msg: string) => {
       data.errors = [...(data.errors || []), { at: new Date().toISOString(), msg: msg.slice(0, 1200) }].slice(-8);
@@ -766,7 +765,9 @@ export default class StudyBookPlugin extends Plugin {
     };
     const ours = (stack: string) => /studybook/i.test(stack);
     this.registerDomEvent(window, 'error', (e: ErrorEvent) => {
-      const stack = String(e.error?.stack || e.filename || '');
+      const err: unknown = e.error;
+      const trace = err instanceof Error ? err.stack : undefined;
+      const stack = String(trace || e.filename || '');
       if (ours(stack)) keep(`${e.message}\n${stack}`);
     });
     this.registerDomEvent(window, 'unhandledrejection', (e: PromiseRejectionEvent) => {
@@ -1181,7 +1182,7 @@ export default class StudyBookPlugin extends Plugin {
 
   continueReading() {
     const last = this.data.lastBook;
-    if (last !== undefined && (last === '' || this.app.vault.getFolderByPath(last))) this.openBook(last);
+    if (last !== undefined && (last === '' || this.app.vault.getFolderByPath(last))) void this.openBook(last);
     else new BookPicker(this.app, this).open();
   }
 
@@ -1215,7 +1216,7 @@ export default class StudyBookPlugin extends Plugin {
     }
     if (!leaf) leaf = this.app.workspace.getLeaf('tab');
     await leaf.setViewState({ type: VIEW_TYPE, active: true, state: { root, target } });
-    this.app.workspace.revealLeaf(leaf);
+    void this.app.workspace.revealLeaf(leaf);
     this.data.lastBook = root;
     this.save();
     this.libraries().forEach(l => l.refreshSoon());

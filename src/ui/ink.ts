@@ -32,7 +32,7 @@ export function blocksOf(flowEl: HTMLElement): HTMLElement[] {
 
 function textOf(el: HTMLElement): string {
   let out = '';
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+  const walker = activeDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
     acceptNode: n => (n.parentElement?.closest('.sb-ink, .sb-check, .sb-note-dot, svg') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
   });
   for (let n = walker.nextNode(); n; n = walker.nextNode()) out += (n as Text).data;
@@ -40,7 +40,7 @@ function textOf(el: HTMLElement): string {
 }
 
 function path(d: string, cls: string): SVGPathElement {
-  const p = document.createElementNS(SVG, 'path');
+  const p = activeDocument.createElementNS(SVG, 'path');
   p.setAttribute('d', d);
   p.setAttribute('class', cls);
   return p;
@@ -62,7 +62,7 @@ export class Inker {
   constructor(private view: ReaderView, desk: HTMLElement, spread?: HTMLElement) {
     this.color = 'blue';
     this.pad = desk.createDiv({ cls: 'sb-ink-pad' });
-    this.live = document.createElementNS(SVG, 'svg');
+    this.live = activeDocument.createElementNS(SVG, 'svg');
     this.live.setAttribute('class', 'sb-ink-live');
     this.pad.appendChild(this.live);
     this.pad.addEventListener('pointerdown', e => this.down(e));
@@ -76,7 +76,7 @@ export class Inker {
         const flowEl = hit?.closest<HTMLElement>('.sb-flow');
         if (!hit || !flowEl?.dataset.path) return;
         e.preventDefault();
-        document.getSelection()?.removeAllRanges();
+        activeDocument.getSelection()?.removeAllRanges();
         this.pick(flowEl.dataset.path, hit.dataset.ink!, flowEl);
       });
       spread.addEventListener('pointerdown', e => {
@@ -87,7 +87,7 @@ export class Inker {
         this.drop();
       });
     }
-    view.registerDomEvent(document, 'keydown', e => { if (e.key === 'Escape' && this.picked) { this.drop(); e.stopPropagation(); } });
+    view.registerDomEvent(activeDocument, 'keydown', e => { if (e.key === 'Escape' && this.picked) { this.drop(); e.stopPropagation(); } });
   }
 
   // ── moving what is drawn ────────────────────────────────────────────────
@@ -152,7 +152,7 @@ export class Inker {
   }
 
   /** ⌘Z from the tool menu: the book's own undo, which covers drawings among the rest. */
-  undo() { this.view.plugin.undo(); }
+  undo() { void this.view.plugin.undo(); }
 
   // ── drawing into the page ───────────────────────────────────────────────
 
@@ -177,7 +177,7 @@ export class Inker {
         t.style.top = `calc(${ink.pts[1]} * var(--sb-font))`;
         continue;
       }
-      const svg = document.createElementNS(SVG, 'svg');
+      const svg = activeDocument.createElementNS(SVG, 'svg');
       svg.setAttribute('class', 'sb-ink-svg');
       svg.setAttribute('viewBox', '0 0 1 1');
       const d = ink.kind === 'arrow' ? arrowPaths(ink.pts[0], ink.pts[1], ink.pts[2], ink.pts[3]) : null;
@@ -195,8 +195,8 @@ export class Inker {
   // What is under a point on the page: its note, the paragraph to pin to, and where that
   // paragraph starts.
   private locate(x: number, y: number) {
-    this.pad.style.pointerEvents = 'none';
-    const hit = document.elementFromPoint(x, y) as HTMLElement | null;
+    this.pad.addClass('sb-pass-through');
+    const hit = activeDocument.elementFromPoint(x, y) as HTMLElement | null;
     this.pad.style.pointerEvents = '';
     let flowEl = hit?.closest<HTMLElement>('.sb-flow[data-path]') || null;
     if (!flowEl) {
@@ -334,13 +334,13 @@ export class Inker {
   }
 
   private erase(x: number, y: number) {
-    this.pad.style.pointerEvents = 'none';
-    const hits = document.elementsFromPoint(x, y);
+    this.pad.addClass('sb-pass-through');
+    const hits = activeDocument.elementsFromPoint(x, y);
     this.pad.style.pointerEvents = '';
     // The eraser takes whatever is on top where it touches: a drawing, or a highlight
     // (with its note). ⌘Z puts it back, through the book's history.
     for (const h of hits) {
-      const notePath = (h.closest('.sb-flow') as HTMLElement | null)?.dataset.path;
+      const notePath = h.closest<HTMLElement>('.sb-flow')?.dataset.path;
       if (!notePath) continue;
       const id = (h as HTMLElement).dataset?.ink || h.getAttribute('data-ink');
       if (id) {
@@ -357,8 +357,8 @@ export class Inker {
 
   // Words on the page: a small box where the pointer went down, or the words already there.
   private write(x: number, y: number, leftOfPoint = false) {
-    this.pad.style.pointerEvents = 'none';
-    const hit = leftOfPoint ? null : (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('.sb-ink-text');
+    this.pad.addClass('sb-pass-through');
+    const hit = leftOfPoint ? null : (activeDocument.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('.sb-ink-text');
     this.pad.style.pointerEvents = '';
     const existing = hit?.dataset.ink;
     const notePath = hit?.closest<HTMLElement>('.sb-flow')?.dataset.path;
@@ -373,10 +373,10 @@ export class Inker {
     const start = hit ? hit.getBoundingClientRect() : null;
     box.style.left = `${(start ? start.left : x) - r.left}px`;
     // A label for an arrow pointing left grows leftwards from its tip.
-    if (leftOfPoint) box.style.transform = 'translateX(-100%)';
+    if (leftOfPoint) box.addClass('sb-flip-left');
     box.style.top = `${(start ? start.top : y - 10) - r.top}px`;
     box.textContent = hit?.textContent || '';
-    if (hit) hit.style.visibility = 'hidden';
+    if (hit) hit.addClass('sb-hidden');
     window.setTimeout(() => {
       box.focus();
       const sel = window.getSelection();

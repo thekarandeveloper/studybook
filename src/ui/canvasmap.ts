@@ -43,18 +43,18 @@ export function drawMap(host: HTMLElement, canvas: Canvas, scale: number, info: 
   }
 
   const byId = new Map(canvas.nodes.map(n => [n.id, n]));
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const svg = createSvg('svg');
   svg.setAttribute('class', 'sb-map-edges');
   svg.setAttribute('width', String(W));
   svg.setAttribute('height', String(H));
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  const defs = document.createElementNS(svg.namespaceURI, 'defs');
-  const marker = document.createElementNS(svg.namespaceURI, 'marker');
+  const defs = activeDocument.createElementNS(svg.namespaceURI, 'defs');
+  const marker = activeDocument.createElementNS(svg.namespaceURI, 'marker');
   for (const [k, v] of Object.entries({
     id: 'sb-arrow', viewBox: '0 0 10 10', refX: '9', refY: '5',
     markerWidth: String(full ? 7 : 5), markerHeight: String(full ? 7 : 5), orient: 'auto-start-reverse',
   })) marker.setAttribute(k, v);
-  const head = document.createElementNS(svg.namespaceURI, 'path');
+  const head = activeDocument.createElementNS(svg.namespaceURI, 'path');
   head.setAttribute('d', 'M0,0 L10,5 L0,10 z');
   head.setAttribute('fill', 'currentColor');
   marker.appendChild(head);
@@ -64,7 +64,7 @@ export function drawMap(host: HTMLElement, canvas: Canvas, scale: number, info: 
     const from = byId.get(e.fromNode), to = byId.get(e.toNode);
     if (!from || !to) continue;
     const a = anchorPoint(from, e.fromSide, to), z = anchorPoint(to, e.toSide, from);
-    const path = document.createElementNS(svg.namespaceURI, 'path');
+    const path = activeDocument.createElementNS(svg.namespaceURI, 'path');
     path.setAttribute('d', edgePath({ x: X(a.x), y: Y(a.y), side: a.side }, { x: X(z.x), y: Y(z.y), side: z.side }));
     path.setAttribute('fill', 'none');
     path.setAttribute('class', 'sb-map-edge');

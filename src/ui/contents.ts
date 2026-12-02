@@ -61,7 +61,12 @@ export class Contents {
     }
     this.search = this.el.createEl('input', { cls: 'sb-contents-search', attr: { type: 'search', placeholder: 'Find' } });
     this.search.addEventListener('input', () => this.rebuild());
-    this.search.addEventListener('keydown', e => { if (e.key === 'Escape') { this.search.value ? (this.search.value = '', this.rebuild()) : this.close(); e.stopPropagation(); } });
+    this.search.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      // Escape clears what was typed first, and only closes the drawer once it is empty.
+      if (this.search.value) { this.search.value = ''; this.rebuild(); } else this.close();
+      e.stopPropagation();
+    });
     this.listEl = this.el.createDiv({ cls: 'sb-contents-list' });
   }
 
@@ -84,7 +89,7 @@ export class Contents {
    *  contents, the notes, the bookmarks and the book's own words are all searched from
    *  there, so there is one place to look things up rather than two. */
   openSearch() {
-    if (this.isOpen && document.activeElement === this.search) { this.close(); return; }
+    if (this.isOpen && activeDocument.activeElement === this.search) { this.close(); return; }
     if (!this.isOpen) this.open();
     this.tab = 'contents';
     this.rebuild();
@@ -159,7 +164,7 @@ export class Contents {
     const pct = st.total ? Math.round((st.done / st.total) * 100) : 0;
     // The drawer's own colour is the book's.
     for (const c of Array.from(this.el.classList)) if (c.startsWith('sb-a')) this.el.removeClass(c);
-    if (this.view.entries[0]) this.el.addClass(this.view.accentOf(this.view.entries[0]));
+    if (this.view.entries[0]) this.view.paintAccent(this.el, this.view.entries[0]);
     this.headEl.empty();
     this.headEl.createDiv({ cls: 'sb-contents-title', text: book.title });
     const bar = this.headEl.createDiv({ cls: 'sb-progress-bar' });
@@ -278,7 +283,7 @@ export class Contents {
       const shown = headings.filter((_, i) => i !== echo);
       const expandable = n.kind === 'folder' ? n.children.length > 0 : shown.length > 0;
       const row = this.row(depth, id, n.num, n.title, n.kind === 'folder' ? 'folder' : 'file');
-      row.addClass(this.view.accentOf(n));
+      this.view.paintAccent(row, n);
       if (n.depth === 1 && n.kind === 'folder') row.addClass('is-chapter');
 
       const twist = row.querySelector<HTMLElement>('.sb-toc-twist')!;
@@ -308,7 +313,7 @@ export class Contents {
           if (h.level > hideBelow) return;
           hideBelow = Infinity;
           const hr = this.row(depth + 1 + (h.level - top), `${n.path}#${i}`, '', h.text, 'heading');
-          hr.addClass(this.view.accentOf(n));
+          this.view.paintAccent(hr, n);
           const done = isDone(this.view.plugin.data.progress, n.path, h.key);
           this.setCheck(hr, done ? 1 : 0, 1, () => this.view.toggleHeading(n.path, i));
           const p = this.view.pageNumberOf(n.path, i);
@@ -343,7 +348,7 @@ export class Contents {
       const hits = headings.map((h, i) => [h, i] as const).filter(([h]) => h.text.toLowerCase().includes(q));
       if (!hit && hits.length === 0) continue;
       const row = this.row(0, n.path, n.num, n.title, 'file');
-      row.addClass(this.view.accentOf(n));
+      this.view.paintAccent(row, n);
       const st = this.view.statsOf(n);
       this.setCheck(row, st.done, st.total, () => void this.view.toggleNode(n));
       row.onclick = () => void this.view.goToId(n.path);
@@ -351,7 +356,7 @@ export class Contents {
       shown++;
       for (const [h, i] of hits) {
         const hr = this.row(1, `${n.path}#${i}`, '', h.text, 'heading');
-        hr.addClass(this.view.accentOf(n));
+        this.view.paintAccent(hr, n);
         this.setCheck(hr, isDone(this.view.plugin.data.progress, n.path, h.key) ? 1 : 0, 1, () => this.view.toggleHeading(n.path, i));
         hr.onclick = () => void this.view.goToHeading(n.path, i);
         hr.oncontextmenu = e => this.topicMenu(e, n.path, i);

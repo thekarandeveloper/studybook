@@ -136,11 +136,11 @@ export function splitTables(body: HTMLElement, host: HTMLElement) {
     const rows = Array.from(table.querySelectorAll<HTMLElement>('tbody > tr'));
     const total = table.getBoundingClientRect().height;
     if (!head || rows.length < 4 || !total || !colH || colH < 80) {
-      table.style.breakInside = 'avoid';
+      table.addClass('sb-keep-together');
       continue;
     }
     const room = colH - 28;
-    if (total <= room) { table.style.breakInside = 'avoid'; continue; }
+    if (total <= room) { table.addClass('sb-keep-together'); continue; }
     const headH = head.getBoundingClientRect().height;
     const budget = Math.max(60, room - headH);
     const heights = rows.map(r => r.getBoundingClientRect().height || 24);
@@ -157,15 +157,15 @@ export function splitTables(body: HTMLElement, host: HTMLElement) {
       const last = pieces.pop()!;
       pieces[pieces.length - 1].push(...last);
     }
-    if (pieces.length < 2) { table.style.breakInside = 'avoid'; continue; }
-    const out = document.createDocumentFragment();
+    if (pieces.length < 2) { table.addClass('sb-keep-together'); continue; }
+    const out = createFragment();
     for (const [i, rs] of pieces.entries()) {
       const part = table.cloneNode(false) as HTMLTableElement;
       part.appendChild(head.cloneNode(true));
-      const tbody = document.createElement('tbody');
+      const tbody = createEl('tbody');
       for (const r of rs) tbody.appendChild(r);
       part.appendChild(tbody);
-      part.style.breakInside = 'avoid';
+      part.addClass('sb-keep-together');
       if (i) part.addClass('sb-table-on');
       out.appendChild(part);
     }
@@ -270,10 +270,10 @@ export function ticksForBlocks(body: HTMLElement) {
 function markIcon(): SVGSVGElement {
   // Plain DOM: Obsidian's element helpers are not on SVG elements.
   const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
+  const svg = activeDocument.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('class', 'sb-mark-i');
-  const path = document.createElementNS(ns, 'path');
+  const path = activeDocument.createElementNS(ns, 'path');
   path.setAttribute('d', 'M7 3.5h10a1 1 0 0 1 1 1V21l-6-4-6 4V4.5a1 1 0 0 1 1-1Z');
   svg.appendChild(path);
   return svg;
@@ -413,11 +413,11 @@ export function applyFolds(flow: Flow, folded: (key: string, index: number) => b
 
 // A chevron, drawn rather than fetched, so a heading carries its own.
 function chevron(): SVGSVGElement {
-  const svg = document.createElementNS(SVG, 'svg');
+  const svg = activeDocument.createElementNS(SVG, 'svg');
   svg.setAttribute('class', 'sb-chev');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
-  const path = document.createElementNS(SVG, 'path');
+  const path = activeDocument.createElementNS(SVG, 'path');
   path.setAttribute('d', 'M6 9.5 L12 15.5 L18 9.5');
   svg.appendChild(path);
   return svg;
@@ -426,11 +426,11 @@ function chevron(): SVGSVGElement {
 // A tick as a teacher's red pen makes it: one quick stroke, a short dip and a long rise.
 const SVG = 'http://www.w3.org/2000/svg';
 export function handTick(): SVGSVGElement {
-  const svg = document.createElementNS(SVG, 'svg');
+  const svg = activeDocument.createElementNS(SVG, 'svg');
   svg.setAttribute('class', 'sb-tick');
   svg.setAttribute('viewBox', '0 0 40 40');
   svg.setAttribute('aria-hidden', 'true');
-  const path = document.createElementNS(SVG, 'path');
+  const path = activeDocument.createElementNS(SVG, 'path');
   path.setAttribute('d', 'M5.5 21.8 C8.2 22.9 10.6 25.9 13.4 30.2 C14.1 31.3 15.2 31.2 15.8 30.1 C19.6 21.9 25.4 13.1 35.4 5.4');
   path.setAttribute('pathLength', '1');
   svg.appendChild(path);
@@ -513,7 +513,7 @@ export function relaxTallBlocks(el: HTMLElement) {
     if (b.dataset.sbRuns) continue;
     const h = Array.from(b.getClientRects()).reduce((a, r) => a + r.height, 0) / (k || 1);
     if (h > colH * 0.55) {
-      b.style.breakInside = 'auto';
+      b.addClass('sb-may-break');
       b.dataset.sbRuns = '1';
     }
   }

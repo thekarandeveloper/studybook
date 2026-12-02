@@ -99,7 +99,7 @@ export function cleanInline(text: string): string {
 // punctuation, because fixing a typo in "Async/Await" should not either.
 export function baseKey(text: string): string {
   const t = cleanInline(text).toLowerCase();
-  const unnumbered = t.replace(/^\s*(?:\d+(?:\.\d+)*[.):\-]?|[ivxlc]+[.)])\s+/, '');
+  const unnumbered = t.replace(/^\s*(?:\d+(?:\.\d+)*[.):-]?|[ivxlc]+[.)])\s+/, '');
   const key = unnumbered.replace(/[^\p{L}\p{N}@#+]+/gu, ' ').trim().replace(/\s+/g, ' ');
   return key || t.trim() || '-';
 }

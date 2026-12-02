@@ -39,6 +39,8 @@ export interface ContentsRow {
   folder: boolean;
   done: boolean;
   page?: number | null;
+  /** The colour itself, since a plugin cannot add a stylesheet to carry it. */
+  tint?: Record<string, string> | null;
   /** The colour class of the chapter it belongs to. */
   accent?: string;
 }
@@ -109,13 +111,13 @@ const NS = 'http://www.w3.org/2000/svg';
 // The shapes at the foot of the cover: a switch, a few cards and bars, a burst of strokes.
 // All white, all faint, so they sit in the colour rather than on it.
 export function coverArt(): SVGSVGElement {
-  const svg = document.createElementNS(NS, 'svg');
+  const svg = activeDocument.createElementNS(NS, 'svg');
   svg.setAttribute('class', 'sb-cover-art');
   svg.setAttribute('viewBox', '0 0 640 420');
   svg.setAttribute('preserveAspectRatio', 'xMidYMax slice');
   svg.setAttribute('aria-hidden', 'true');
   const add = (tag: string, attrs: Record<string, string | number>) => {
-    const n = document.createElementNS(NS, tag);
+    const n = activeDocument.createElementNS(NS, tag);
     for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
     svg.appendChild(n);
     return n;
@@ -154,6 +156,7 @@ export function buildContents(el: HTMLElement, m: { title: string; rows: Content
     const row = list.createDiv({ cls: `sb-cont-line level-${Math.min(r.level, 2)}` + (r.folder ? ' is-part' : '') + (r.done ? ' is-done' : '') });
     row.dataset.sbGo = r.go;
     if (r.accent) row.addClass(r.accent);
+    if (r.tint) row.setCssProps(r.tint);
     row.createSpan({ cls: 'sb-cont-n', text: r.num });
     row.createSpan({ cls: 'sb-cont-t', text: r.title });
     row.createSpan({ cls: 'sb-cont-dots' });

@@ -89,7 +89,7 @@ export class Marks {
     this.stageEl = this.cardEl.createDiv({ cls: 'sb-peek-stage' });
 
     // A press anywhere else puts the list away; the piece showing large has its own veil.
-    this.view.registerDomEvent(document, 'pointerdown', e => {
+    this.view.registerDomEvent(activeDocument, 'pointerdown', e => {
       const t = e.target as HTMLElement;
       if (!this.open || this.el.contains(t) || t.closest('.sb-marks-btn')) return;
       this.close();
@@ -252,8 +252,7 @@ export class Marks {
     window.clearTimeout(this.leaveTimer);
     this.peekEl.addClass('is-shown');
     this.peeking = true;
-    this.cardEl.style.transition = 'none';
-    this.cardEl.style.opacity = '0';
+    this.cardEl.addClass('sb-still', 'sb-clear');
     this.cardEl.style.transform = this.flyFrom();
 
     const piece = await this.cut(b);
@@ -280,8 +279,8 @@ export class Marks {
     // starts to move, so nothing jumps while it opens.
     window.requestAnimationFrame(() => {
       if (this.shown !== b) return;
-      this.cardEl.style.transition = '';
-      this.cardEl.style.opacity = '1';
+      this.cardEl.removeClass('sb-still');
+      this.cardEl.removeClass('sb-clear');
       this.cardEl.style.transform = '';
     });
   }
@@ -293,7 +292,7 @@ export class Marks {
       this.listWaiting = false;
       this.reopen();
     }
-    this.cardEl.style.opacity = '0';
+    this.cardEl.addClass('sb-clear');
     this.cardEl.style.transform = this.flyFrom();
     this.shown = null;
     window.clearTimeout(this.leaveTimer);

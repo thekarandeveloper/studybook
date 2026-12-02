@@ -29,7 +29,7 @@ export function askForName(host: HTMLElement, opts: {
     done = true;
     el.addClass('is-going');
     window.setTimeout(() => el.remove(), 160);
-    document.removeEventListener('pointerdown', away, true);
+    activeDocument.removeEventListener('pointerdown', away, true);
   };
   const keep = () => {
     const name = input.value.trim();
@@ -44,7 +44,7 @@ export function askForName(host: HTMLElement, opts: {
     if (e.key === 'Escape') { e.preventDefault(); shut(); }
   });
   input.addEventListener('blur', () => window.setTimeout(shut, 120));
-  document.addEventListener('pointerdown', away, true);
+  activeDocument.addEventListener('pointerdown', away, true);
 
   // Over the thing it names, held inside the view.
   const box = host.getBoundingClientRect();

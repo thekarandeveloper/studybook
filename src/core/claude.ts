@@ -80,7 +80,7 @@ export function runClaude(cmd: string, args: string[], cwd: string): Promise<str
       reject(new ClaudeError(`could not start ${cmd}: ${(e as Error).message}`));
       return;
     }
-    const timer = setTimeout(() => {
+    const timer = window.setTimeout(() => {
       if (done) return;
       done = true;
       try { child.kill(); } catch { /* already gone */ }
@@ -91,16 +91,16 @@ export function runClaude(cmd: string, args: string[], cwd: string): Promise<str
     child.on('error', e => {
       if (done) return;
       done = true;
-      clearTimeout(timer);
+      window.clearTimeout(timer);
       const m = (e as Error).message || String(e);
       reject(new ClaudeError(m.includes('ENOENT') ? `no Claude CLI at ${cmd}` : m));
     });
     child.on('close', code => {
       if (done) return;
       done = true;
-      clearTimeout(timer);
+      window.clearTimeout(timer);
       if (code === 0 || out.includes('"session_id"')) resolve(out);
-      else reject(new ClaudeError(err.trim().split('\n').pop() || `the CLI stopped with code ${code}`));
+      else reject(new ClaudeError(err.trim().split('\n').pop() || `the CLI stopped with code ${String(code)}`));
     });
   });
 }

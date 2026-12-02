@@ -76,13 +76,13 @@ export class Player {
     this.stage = this.el.createDiv({ cls: 'sb-anim-stage' });
     this.stage.style.setProperty('--sb-anim-cols', String(s.cols));
     this.stage.style.minHeight = `${s.rows * ROW + (s.rows - 1) * GAP_Y + PAD * 2}px`;
-    this.wires = this.stage.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'svg'));
+    this.wires = this.stage.appendChild(createSvg('svg'));
     // An svg is not an HTMLElement, so Obsidian's helpers are not on it: plain DOM here.
     this.wires.setAttribute('class', 'sb-anim-wires');
     // One arrowhead, shared: a marker cannot be given by a stylesheet, so it is made here.
     const ns = 'http://www.w3.org/2000/svg';
-    const defs = this.wires.appendChild(document.createElementNS(ns, 'defs'));
-    const marker = defs.appendChild(document.createElementNS(ns, 'marker'));
+    const defs = this.wires.appendChild(activeDocument.createElementNS(ns, 'defs'));
+    const marker = defs.appendChild(activeDocument.createElementNS(ns, 'marker'));
     this.head = `sb-arrow-${Math.random().toString(36).slice(2, 8)}`;
     marker.setAttribute('id', this.head);
     marker.setAttribute('viewBox', '0 0 10 10');
@@ -92,7 +92,7 @@ export class Player {
     marker.setAttribute('markerHeight', '8');
     marker.setAttribute('orient', 'auto-start-reverse');
     marker.setAttribute('markerUnits', 'userSpaceOnUse');
-    const tip = marker.appendChild(document.createElementNS(ns, 'path'));
+    const tip = marker.appendChild(activeDocument.createElementNS(ns, 'path'));
     tip.setAttribute('d', 'M 1 1 L 9 5 L 1 9 z');
     tip.setAttribute('class', 'sb-anim-head');
     const lit = marker.cloneNode(true) as SVGMarkerElement;
@@ -121,12 +121,12 @@ export class Player {
     for (const l of s.links) {
       // Two lines, one over the other: the grey one is always on the page, so nothing ever
       // disappears, and the coloured one draws along it when the step reaches it.
-      const base = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      const base = createSvg('path');
       base.setAttribute('class', 'sb-anim-wire');
       base.setAttribute('marker-end', `url(#${this.head})`);
       this.wires.appendChild(base);
       this.bases.set(l.id, base);
-      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      const path = createSvg('path');
       path.setAttribute('class', 'sb-anim-wire is-lit');
       path.setAttribute('marker-end', `url(#${this.headOn})`);
       this.wires.appendChild(path);

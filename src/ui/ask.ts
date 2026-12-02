@@ -13,6 +13,7 @@
 // plugin otherwise never does, so it is asked for by name and shown before it happens.
 
 import { MarkdownRenderer, Notice, setIcon } from 'obsidian';
+import { confirm } from './confirm.ts';
 import { describe, locate, snapToWords } from '../core/anchors.ts';
 import { newAskId, uuid, wantsEdit, type Ask } from '../core/ask.ts';
 import { shapeOf, type EditPlan } from '../core/edit.ts';
@@ -30,13 +31,13 @@ export function sparkIcon(el: HTMLElement) {
   // those. Calling them on it throws, and a throw in here takes the toolbar with it.
   const ns = 'http://www.w3.org/2000/svg';
   el.empty();
-  const svg = document.createElementNS(ns, 'svg');
+  const svg = activeDocument.createElementNS(ns, 'svg');
   svg.setAttribute('class', 'svg-icon sb-spark');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('fill', 'currentColor');
   svg.setAttribute('stroke', 'none');
   const star = (d: string, o?: string) => {
-    const path = document.createElementNS(ns, 'path');
+    const path = activeDocument.createElementNS(ns, 'path');
     path.setAttribute('d', d);
     if (o) path.setAttribute('opacity', o);
     svg.appendChild(path);
@@ -259,7 +260,7 @@ export class AskBar {
 
     // A click anywhere else, on the page or the desk, puts the bar away. Not a click on
     // the dot that opens a thread, and not on the bar itself.
-    this.view.registerDomEvent(document, 'pointerdown', e => {
+    this.view.registerDomEvent(activeDocument, 'pointerdown', e => {
       if (!this.open) return;
       const t = e.target as HTMLElement;
       if (this.el.contains(t) || t.closest('.sb-ask, .sb-ask-dot, .sb-selbar, .menu')) return;
@@ -292,7 +293,7 @@ export class AskBar {
   }
 
   private grow() {
-    this.input.style.height = 'auto';
+    this.input.style.removeProperty('height');
     this.input.style.height = `${Math.min(140, this.input.scrollHeight)}px`;
   }
 
@@ -359,7 +360,7 @@ export class AskBar {
     for (const f of files.slice(0, 4)) {
       const dir = tempDir();
       if (!dir) return;
-      const path = joinPath(dir, 'studybook-ask', `${Date.now()}-${f.name.replace(/[^\w.\-]+/g, '_')}`);
+      const path = joinPath(dir, 'studybook-ask', `${Date.now()}-${f.name.replace(/[^\w.-]+/g, '_')}`);
       const bytes = new Uint8Array(await f.arrayBuffer());
       if (!writeFile(path, bytes)) continue;
       // An image is shown as itself from here on: in the chip before it is sent, and in
@@ -894,7 +895,12 @@ export class AskBar {
     row.addClass('is-busy');
     try {
       const gloss = await this.view.plugin.glossFor(h.ask);
-      const ok = window.confirm(`Write this into ${h.passage.path}?\n\n…${h.passage.quote.trim()} (${gloss})`);
+      const ok = await confirm(
+        this.view.app,
+        'Write this into the note?',
+        `${h.passage.path}\n\n\u2026${h.passage.quote.trim()} (${gloss})`,
+        'Write it',
+      );
       if (!ok) return;
       const done = await this.view.plugin.writeGloss(h.passage.path, h.ask, gloss);
       new Notice(done ? 'Written into the note.' : 'Could not find those exact words in the note, so nothing was changed.');

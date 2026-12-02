@@ -75,6 +75,11 @@ export interface ParseResult {
   error: string;
 }
 
+/** A value out of somebody's JSON, as words: anything that is not text is no text. */
+function words(v: unknown): string {
+  return typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '';
+}
+
 export function parseScene(body: string): ParseResult {
   let raw: unknown;
   try {
@@ -91,7 +96,7 @@ export function parseScene(body: string): ParseResult {
   const seen = new Set<string>();
   for (const [i, n] of nodesIn.entries()) {
     const x = n as Record<string, unknown>;
-    const id = String(x.id ?? '').trim();
+    const id = words(x.id).trim();
     if (!id) return { scene: null, error: `node ${i + 1} has no id` };
     if (seen.has(id)) return { scene: null, error: `two nodes are called "${id}"` };
     seen.add(id);
@@ -99,7 +104,7 @@ export function parseScene(body: string): ParseResult {
     const col = Math.max(1, Math.round(Number(at[0]) || 1));
     const row = Math.max(1, Math.round(Number(at[1]) || 1));
     const kind = KINDS.includes(x.kind as NodeKind) ? (x.kind as NodeKind) : 'in';
-    nodes.push({ id, col, row, text: String(x.text ?? id), kind, say: String(x.say ?? '').trim() });
+    nodes.push({ id, col, row, text: words(x.text) || id, kind, say: words(x.say).trim() });
   }
 
   const links: AnimLink[] = [];
@@ -122,7 +127,7 @@ export function parseScene(body: string): ParseResult {
   for (const s of stepsIn) {
     const x = s as Record<string, unknown>;
     const on = (Array.isArray(x.on) ? x.on : []).map(v => String(v).replace(/\s*->\s*/, '>').trim()).filter(v => ids.has(v));
-    steps.push({ say: String(x.say ?? '').trim(), on, hold: Math.max(600, Math.round(Number(x.hold) || DEFAULT_HOLD)) });
+    steps.push({ say: words(x.say).trim(), on, hold: Math.max(600, Math.round(Number(x.hold) || DEFAULT_HOLD)) });
   }
   if (!steps.length) steps = autoSteps(nodes, links);
 
@@ -130,7 +135,7 @@ export function parseScene(body: string): ParseResult {
   const rows = Math.max(...nodes.map(n => n.row));
   return {
     scene: {
-      title: String(o.title ?? '').trim(),
+      title: words(o.title).trim(),
       cols, rows, nodes, links, steps,
       loop: o.loop !== false,
     },

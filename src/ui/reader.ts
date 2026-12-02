@@ -31,7 +31,7 @@ import { coverInk } from '../core/contrast.ts';
 import type { Step } from '../core/history.ts';
 import { buildContents, buildCover, buildOpener, type ContentsRow, type Row, coverArt, buildBackCover } from './openers.ts';
 import { svgSize, Viewer } from './viewer.ts';
-import { Inker, inkIcon, type InkTool } from './ink.ts';
+import { Inker, inkIcon } from './ink.ts';
 import { ColorModal } from './colors.ts';
 import { INK_COLORS } from '../core/ink.ts';
 import { foldTag, isFolded, newFolds, reachOf, setRevise, toggleFold, type Folds, type ReviseScope } from '../core/folds.ts';
@@ -100,7 +100,8 @@ export class ReaderView extends ItemView {
   inker!: Inker;
   private toolMenu!: HTMLElement;
   private accentIndex = new Map<string, string>();
-  private accentStyle!: HTMLStyleElement;
+  /** The other way round: which folder a colour class stands for. */
+  private accentFolders = new Map<string, string>();
 
   private timers: Record<string, number> = {};
   /** How far the book was moved to sit centred while closed, to slide from on opening. */
@@ -160,17 +161,17 @@ export class ReaderView extends ItemView {
     c.empty();
     c.addClass('sb-root');
     // The pencil: a faint wobble laid on the lines of diagrams in the handwriting face.
-    if (!document.getElementById('sb-sketch')) {
+    if (!activeDocument.getElementById('sb-sketch')) {
       const NS = 'http://www.w3.org/2000/svg';
-      const svg = document.createElementNS(NS, 'svg');
+      const svg = activeDocument.createElementNS(NS, 'svg');
       svg.setAttribute('width', '0');
       svg.setAttribute('height', '0');
       svg.setAttribute('aria-hidden', 'true');
-      svg.style.position = 'absolute';
+      svg.classList.add('sb-defs');
       // Built element by element rather than written as markup: a plugin has no business
       // setting innerHTML, even on a string of its own.
       const el = (name: string, attrs: Record<string, string>) => {
-        const node = document.createElementNS(NS, name);
+        const node = activeDocument.createElementNS(NS, name);
         for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
         return node;
       };
@@ -178,7 +179,7 @@ export class ReaderView extends ItemView {
       filter.appendChild(el('feTurbulence', { type: 'fractalNoise', baseFrequency: '0.04', numOctaves: '2', seed: '7', result: 'n' }));
       filter.appendChild(el('feDisplacementMap', { in: 'SourceGraphic', in2: 'n', scale: '3', xChannelSelector: 'R', yChannelSelector: 'G' }));
       svg.appendChild(filter);
-      document.body.appendChild(svg);
+      activeDocument.body.appendChild(svg);
       this.register(() => svg.remove());
     }
 
@@ -191,7 +192,6 @@ export class ReaderView extends ItemView {
     this.sizerEl = this.deskEl.createDiv({ cls: 'sb-desk-sizer' });
     this.stashEl = c.createDiv({ cls: 'sb-stash', attr: { 'aria-hidden': 'true' } });
 
-    this.accentStyle = c.createEl('style');
     this.buildToolbar();
 
     this.buildScrubber();
@@ -227,7 +227,7 @@ export class ReaderView extends ItemView {
     key([], 'Escape', () => {
       // A diagram open over the book takes the key first, and takes it alone: one press
       // closes the drawing, the next one leaves full screen.
-      if (document.querySelector('.modal-container')) return;
+      if (activeDocument.querySelector('.modal-container')) return;
       if (this.marks.escape()) return;
       if (this.askbar.open) { this.askbar.close(); return; }
       if (this.find.close() || this.closeToolMenu() || this.annotator.closeCard() || this.contents.dismiss() || this.annotator.setMode(null)) return;
@@ -236,7 +236,7 @@ export class ReaderView extends ItemView {
     });
     // Esc puts any tool down, wherever focus happens to be, unless it is in a text box: a
     // highlighter or a pen left on by accident is the thing Esc must always undo.
-    this.registerDomEvent(document, 'keydown', (e: KeyboardEvent) => {
+    this.registerDomEvent(activeDocument, 'keydown', (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       const t = e.target as HTMLElement | null;
       if (t?.closest?.('input, textarea, [contenteditable="true"]')) return;
@@ -256,9 +256,9 @@ export class ReaderView extends ItemView {
     // Undo and redo for everything done to the book, whatever tool is in hand; in a box
     // being typed into they are that box's own.
     const typing = (evt: KeyboardEvent) => !!(evt.target as HTMLElement)?.closest?.('input, textarea, [contenteditable]');
-    this.scope.register(['Mod'], 'z', evt => { if (typing(evt)) return true; this.plugin.undo(); return false; });
-    this.scope.register(['Mod', 'Shift'], 'z', evt => { if (typing(evt)) return true; this.plugin.redo(); return false; });
-    this.scope.register(['Mod'], 'y', evt => { if (typing(evt)) return true; this.plugin.redo(); return false; });
+    this.scope.register(['Mod'], 'z', evt => { if (typing(evt)) return true; void this.plugin.undo(); return false; });
+    this.scope.register(['Mod', 'Shift'], 'z', evt => { if (typing(evt)) return true; void this.plugin.redo(); return false; });
+    this.scope.register(['Mod'], 'y', evt => { if (typing(evt)) return true; void this.plugin.redo(); return false; });
     key([], 'f', () => this.toggleFullscreen());
     key([], 'r', () => this.toggleRevise());
     key([], '/', () => this.find.open());
@@ -274,9 +274,9 @@ export class ReaderView extends ItemView {
       this.find.open();
       return false;
     });
-    this.registerDomEvent(document, 'fullscreenchange', () => {
+    this.registerDomEvent(activeDocument, 'fullscreenchange', () => {
       // Esc in a full-screen window ends full screen before StudyBook hears it.
-      if (!document.fullscreenElement && this.nativeFs) { this.nativeFs = false; this.setFullscreen(false); }
+      if (!activeDocument.fullscreenElement && this.nativeFs) { this.nativeFs = false; this.setFullscreen(false); }
     });
 
     const ro = new ResizeObserver(() => this.later('resize', 120, () => { if (!this.fsMoving) this.relayout(); }));
@@ -285,7 +285,7 @@ export class ReaderView extends ItemView {
   }
 
   async onClose() {
-    if (this.isFullscreen() || document.body.hasClass('sb-fs-fade')) this.leaveNow();
+    if (this.isFullscreen() || activeDocument.body.hasClass('sb-fs-fade')) this.leaveNow();
     this.generation++;
     this.measureGen++;
     for (const f of this.flows.values()) destroyFlow(f);
@@ -489,24 +489,45 @@ export class ReaderView extends ItemView {
     if (cls === undefined) {
       cls = `sb-ak-${folderKey(folder)}`;
       this.accentIndex.set(folder, cls);
-      this.writeAccents();
+      this.accentFolders.set(cls, folder);
     }
     return cls;
   }
 
-  private writeAccents() {
-    const rules = [...this.accentIndex].map(([folder, cls]) => {
-      const hex = this.plugin.colorOf(folder);
+  /**
+   * A folder's colour as the three properties everything downstream reads. A plugin has no
+   * business adding a stylesheet, so each element that wears the class carries the colour
+   * itself and the cascade does the rest.
+   */
+  accentVars(cls: string): Record<string, string> | null {
+    const folder = this.accentFolders.get(cls);
+    if (folder === undefined) return null;
+    const hex = this.plugin.colorOf(folder);
+    return {
+      '--sb-a-light': hex,
       // The book's name on its cover, in a tint or a shade of its own colour, whichever
       // reads best on it.
-      return `.${cls}{--sb-a-light:${hex};--sb-a-dark:color-mix(in srgb, ${hex} 60%, white);--sb-cover-ink:${coverInk(hex).css};}`;
-    });
-    this.accentStyle.textContent = rules.join('\n');
+      '--sb-a-dark': `color-mix(in srgb, ${hex} 60%, white)`,
+      '--sb-cover-ink': coverInk(hex).css,
+    };
+  }
+
+  /** The class that names a folder's colour, and the colour, both put on an element. */
+  paintAccent(el: HTMLElement, e: Entry | BookNode | null): string {
+    const cls = e ? this.accentOf(e) : 'sb-a-none';
+    el.addClass(cls);
+    const vars = this.accentVars(cls);
+    if (vars) el.setCssProps(vars);
+    return cls;
   }
 
   /** A book's colour was chosen: every page, band and heading takes it at once. */
   colorsChanged() {
-    this.writeAccents();
+    for (const el of Array.from(this.contentEl.querySelectorAll<HTMLElement>('[class*="sb-ak-"]'))) {
+      const cls = Array.from(el.classList).find(c => c.startsWith('sb-ak-'));
+      const vars = cls ? this.accentVars(cls) : null;
+      if (vars) el.setCssProps(vars);
+    }
   }
 
   pickColor() {
@@ -722,6 +743,7 @@ export class ReaderView extends ItemView {
       await idle();
       if (gen !== this.measureGen || this.geo?.sig !== g.sig) return;
       const f = newFlow(this.stashEl, 'measure:' + e.id, v, this.flowClass(e));
+      this.paintAccent(f.el, e);
       try {
         if (e.kind === 'file') {
           const file = this.app.vault.getFileByPath(e.node.path);
@@ -801,6 +823,7 @@ export class ReaderView extends ItemView {
     }
     if (f) { destroyFlow(f); this.flows.delete(e.id); }
     const flow = newFlow(this.stashEl, e.id, v, this.flowClass(e));
+    this.paintAccent(flow.el, e);
     this.flows.set(e.id, flow);
     flow.ready = (async () => {
       if (e.kind === 'file') {
@@ -939,7 +962,7 @@ export class ReaderView extends ItemView {
   // Diagrams and images arrive after the text. When they do the note is measured again.
   private watch(f: Flow) {
     const again = () => this.later('re:' + f.id, 150, () => this.remeasure(f));
-    const ours = (n: Node) => n instanceof HTMLElement && n.matches('mark.sb-hl, .sb-note-dot, .sb-ink') || n.nodeType === Node.TEXT_NODE;
+    const ours = (n: Node) => n.instanceOf(HTMLElement) && n.matches('mark.sb-hl, .sb-note-dot, .sb-ink') || n.nodeType === Node.TEXT_NODE;
     const mo = new MutationObserver(records => {
       // StudyBook's own highlights do not change the layout.
       if (records.every(r => [...Array.from(r.addedNodes), ...Array.from(r.removedNodes)].every(ours))) return;
@@ -1032,7 +1055,8 @@ export class ReaderView extends ItemView {
     const canvas = this.canvases.get(path);
     if (!canvas) return;
     const entry = this.entries[this.entryIndex.get('map:' + path) ?? -1];
-    const host = createDiv({ cls: `sb-viewer-map ${entry ? this.accentOf(entry) : 'sb-a-none'}` });
+    const host = createDiv({ cls: 'sb-viewer-map' });
+    this.paintAccent(host, entry ?? null);
     const size = drawMap(host, canvas, 1, this.mapInfo(true), true);
     const viewer = new Viewer(this.app, host, size, basename(path).replace(/\.canvas$/i, ''));
     host.addEventListener('click', e => {
@@ -1054,11 +1078,11 @@ export class ReaderView extends ItemView {
         const st = this.statsOf(n);
         const done = st.total > 0 && st.done >= st.total;
         if (n.kind === 'folder') {
-          out.push({ num: n.num, title: n.title, go: 'folder:' + n.path, level, folder: true, done, accent: this.accentOf(n) });
+          out.push({ num: n.num, title: n.title, go: 'folder:' + n.path, level, folder: true, done, accent: this.accentOf(n), tint: this.accentVars(this.accentOf(n)) });
           // In the whole vault, chapters are listed with their notes underneath only one deep.
           if (this.root || level === 0) walk(n.children, level + 1);
         } else {
-          out.push({ num: n.num, title: n.title, go: n.path, level, folder: false, done, accent: this.accentOf(n) });
+          out.push({ num: n.num, title: n.title, go: n.path, level, folder: false, done, accent: this.accentOf(n), tint: this.accentVars(this.accentOf(n)) });
         }
       }
     };
@@ -1186,7 +1210,7 @@ export class ReaderView extends ItemView {
       } else if (c.store === 'progress') {
         const was = { [c.path]: c.before } as Progress, now = { [c.path]: c.after } as Progress;
         flows.forEach(f => f.headings.forEach((h, i) => {
-          if (isDone(was, c.path, h.key) !== isDone(now, c.path, h.key) && f.headingEls[i]) out.push(f.headingEls[i]!);
+          if (isDone(was, c.path, h.key) !== isDone(now, c.path, h.key) && f.headingEls[i]) out.push(f.headingEls[i]);
         }));
       }
     }
@@ -1234,7 +1258,7 @@ export class ReaderView extends ItemView {
 
   /** The words a change put there, lit for a moment once the page has drawn them again. */
   flashEdits(path: string, texts: string[]) {
-    const plain = (s: string) => s.replace(/[*_`~>#|\[\]]/g, '').replace(/\s+/g, ' ').trim();
+    const plain = (s: string) => s.replace(/[*_`~>#|[\]]/g, '').replace(/\s+/g, ' ').trim();
     const show = () => {
       const f = this.flows.get(path) || Array.from(this.flows.values()).find(x => x.el.dataset.path === path);
       const body = f?.rendered ? f.el.querySelector<HTMLElement>('.sb-body') : null;
@@ -1247,7 +1271,7 @@ export class ReaderView extends ItemView {
         const at = text.indexOf(want);
         if (at < 0) continue;
         lit++;
-        const marks = wrap(body, at, at + want.length, () => createEl('span', { cls: 'sb-edit-in' }));
+        const marks = wrap(body, at, at + want.length, () => createSpan({ cls: 'sb-edit-in' }));
         window.setTimeout(() => {
           marks.forEach(m => m.replaceWith(...Array.from(m.childNodes)));
           body.normalize();
@@ -1286,7 +1310,7 @@ export class ReaderView extends ItemView {
       // inside it, and the dot carries a number, which is how a chapter came to be asked
       // about as "1One-line explanations".
       const text = Array.from(h.childNodes)
-        .filter(n => !(n instanceof HTMLElement && n.matches('button, .sb-ask-dot, .sb-mark')))
+        .filter(n => !(n.instanceOf(HTMLElement) && n.matches('button, .sb-ask-dot, .sb-mark')))
         .map(n => n.textContent || '').join(' ').replace(/\s+/g, ' ').trim();
       if (!text) continue;
       if (r.right <= left + 2 || (r.left < right && r.bottom <= top + 2)) { before = text; continue; }
@@ -1523,7 +1547,7 @@ export class ReaderView extends ItemView {
     const oldStart = this.map.spreadStart(this.pos, g.double);
     this.show(next);
     const after = this.snapSpread();
-    this.playTurn(dir, before, after, g, oldStart);
+    void this.playTurn(dir, before, after, g, oldStart);
     this.followTurn(dir);
   }
 
@@ -1685,7 +1709,7 @@ export class ReaderView extends ItemView {
     const double = g.double;
     // Each strip carries a whole page drawn again; a phone turns with four, which still
     // bends, and does not stall the first frame the way six did.
-    const N = document.body.hasClass('is-phone') ? 4 : document.body.hasClass('is-mobile') ? 6 : 8;
+    const N = activeDocument.body.hasClass('is-phone') ? 4 : activeDocument.body.hasClass('is-mobile') ? 6 : 8;
     const sw = g.pageW / N;
     // Which page turns, and what is on its back.
     const frontSide = double ? (fwd ? 1 : 0) : 0;
@@ -1704,7 +1728,7 @@ export class ReaderView extends ItemView {
         const bare = layer.createDiv({ cls: 'sb-turn-bare' });
         bare.style.left = `${side ? g.pageW : -80}px`;
         bare.style.width = `${g.pageW + 80}px`;
-        bare.style.top = '-80px';
+        bare.addClass('sb-off-top');
         bare.style.height = `${g.pageH + 160}px`;
       } else {
         const stay = this.half(before, side, g);
@@ -1773,7 +1797,7 @@ export class ReaderView extends ItemView {
       let back: HTMLElement | null = null;
       if (double) {
         back = face(after, backSide, backX, 'is-back');
-        back.style.visibility = 'hidden';
+        back.addClass('sb-hidden');
         el.appendChild(back);
         backShade = back.createDiv({ cls: 'sb-strip-shade' });
       }
@@ -1895,12 +1919,13 @@ export class ReaderView extends ItemView {
       for (const c of Array.from(this.contentEl.classList)) {
         if (/^sb-a(\d|-none|-)/.test(c) && c !== accent) this.contentEl.removeClass(c);
       }
-      this.contentEl.addClass(accent);
+      this.paintAccent(this.contentEl, leadEntry);
     }
     for (const slot of this.map.spread(this.pos, g.double)) {
       const e = this.entries[slot.entry];
       if (!e) continue;
-      const vp = spread.createDiv({ cls: `sb-viewport ${this.accentOf(e)}` });
+      const vp = spread.createDiv({ cls: 'sb-viewport' });
+      this.paintAccent(vp, e);
       vp.dataset.path = e.kind === 'file' ? e.node.path : '';
       vp.dataset.local = String(slot.local);
       vp.dataset.pages = String(slot.pages);
@@ -1949,7 +1974,6 @@ export class ReaderView extends ItemView {
       // rather than two shapes side by side.
       const under = 3;
       el.style.width = `${(d + under).toFixed(1)}px`;
-      el.style.top = '0';
       el.style.height = `${g.pageH}px`;
       el.style.left = side === 'left'
         ? `${firstSide * g.pageW - d}px`
@@ -1980,7 +2004,7 @@ export class ReaderView extends ItemView {
       page.addClass('is-blank');
       const next = this.entries[this.map.fromGlobal(global).entry];
       if (next && next.kind !== 'cover' && next.kind !== 'back') {
-        page.addClass(this.accentOf(next));
+        this.paintAccent(page, next);
         page.createDiv({ cls: 'sb-band', text: this.bandOf(next) });
       }
       return;
@@ -1988,7 +2012,7 @@ export class ReaderView extends ItemView {
     const p = this.map.fromGlobal(global);
     const e = this.entries[p.entry];
     if (!e) return;
-    page.addClass(this.accentOf(e));
+    this.paintAccent(page, e);
     if (e.kind === 'cover') { page.addClass('is-cover'); page.appendChild(coverArt()); return; }
     if (e.kind === 'back') { page.addClass('is-cover', 'is-back'); return; }
     page.createDiv({ cls: 'sb-band', text: this.bandOf(e) });
@@ -2045,7 +2069,7 @@ export class ReaderView extends ItemView {
     }, 'sb-bar-tool-btn');
     this.markerBtn.createSpan({ cls: 'sb-bar-chev' });
     this.toolMenu = this.contentEl.createDiv({ cls: 'sb-toolmenu' });
-    this.registerDomEvent(document, 'pointerdown', e => {
+    this.registerDomEvent(activeDocument, 'pointerdown', e => {
       const t = e.target as HTMLElement;
       if (this.toolMenu.hasClass('is-shown') && !this.toolMenu.contains(t) && !t.closest('.sb-bar-tool-btn')) this.closeToolMenu();
     });
@@ -2134,7 +2158,7 @@ export class ReaderView extends ItemView {
     marker.onclick = () => { this.annotator.setMode(mode ? null : this.lastHl); this.fillToolMenu(); };
     for (const [t, label] of [['pen', 'Pen (P)'], ['arrow', 'Arrow'], ['text', 'Text']] as const) {
       const b = tools.createEl('button', { cls: 'sb-tm-btn' + (tool === t ? ' is-active' : ''), attr: { type: 'button', 'aria-label': label, title: label } });
-      inkIcon(b, t as InkTool);
+      inkIcon(b, t);
       b.onmousedown = e => e.preventDefault();
       b.onclick = () => { this.inker.setTool(tool === t ? null : t); this.fillToolMenu(); };
     }
@@ -2340,7 +2364,7 @@ export class ReaderView extends ItemView {
     const el = leaf.view.containerEl.closest<HTMLElement>('.workspace-leaf');
     if (!el) return;
     const carriers: HTMLElement[] = [];
-    for (let p = el.parentElement; p && p !== document.body && !p.hasClass('sb-fs-path'); p = p.parentElement) {
+    for (let p = el.parentElement; p && p !== activeDocument.body && !p.hasClass('sb-fs-path'); p = p.parentElement) {
       p.addClass('sb-fs-carrier');
       carriers.push(p);
     }
@@ -2357,7 +2381,7 @@ export class ReaderView extends ItemView {
       const move = (m: PointerEvent) => {
         el.style.left = `${Math.max(0, Math.min(window.innerWidth - r.width, m.clientX - dx))}px`;
         el.style.top = `${Math.max(0, Math.min(window.innerHeight - 60, m.clientY - dy))}px`;
-        el.style.right = 'auto';
+        el.addClass('sb-right-auto');
       };
       const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
       window.addEventListener('pointermove', move);
@@ -2428,7 +2452,7 @@ export class ReaderView extends ItemView {
     const token = ++this.fsToken;
     const motion = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!motion) { this.fsSwitch(on); this.fsWindow(on); this.later('resize', 80, () => this.relayout()); return; }
-    const body = document.body;
+    const body = activeDocument.body;
     body.addClass('sb-fs-anim');
     void (on ? this.fsEnter(token) : this.fsLeave(token)).finally(() => {
       window.setTimeout(() => { if (token === this.fsToken) body.removeClass('sb-fs-anim'); }, 700);
@@ -2447,7 +2471,7 @@ export class ReaderView extends ItemView {
   }
 
   private async fsEnter(token: number) {
-    const body = document.body;
+    const body = activeDocument.body;
     this.markFsPath(true);
     // The book holds still from here until the end of a movement, so the pane changing
     // width under it does not set off a relayout of its own.
@@ -2490,7 +2514,7 @@ export class ReaderView extends ItemView {
   }
 
   private async fsLeave(token: number) {
-    const body = document.body;
+    const body = activeDocument.body;
     // 1. The screen goes back to the rest of the machine.
     if (!await this.move(token, () => this.fsWindow(false))) return;
     await wait(260);
@@ -2526,14 +2550,14 @@ export class ReaderView extends ItemView {
     this.fsWindow(false);
     for (const side of this.folded) side.expand();
     this.folded = [];
-    document.body.removeClass('sb-fs-fade', 'sb-fs-anim');
+    activeDocument.body.removeClass('sb-fs-fade', 'sb-fs-anim');
   }
 
   private markFsPath(on: boolean) {
     for (const el of this.fsPath) el.removeClass('sb-fs-path');
     this.fsPath = [];
     if (!on) return;
-    for (let el: HTMLElement | null = this.containerEl; el && el !== document.body; el = el.parentElement) {
+    for (let el: HTMLElement | null = this.containerEl; el && el !== activeDocument.body; el = el.parentElement) {
       el.addClass('sb-fs-path');
       this.fsPath.push(el);
     }
@@ -2542,23 +2566,23 @@ export class ReaderView extends ItemView {
   /** The book's own state: Obsidian around it hidden, or shown. */
   private fsSwitch(on: boolean) {
     this.markFsPath(on);
-    document.body.toggleClass('sb-fs', on);
+    activeDocument.body.toggleClass('sb-fs', on);
     this.containerEl.toggleClass('sb-fs-leaf', on);
     if (this.geo) this.updateChrome(this.map.spreadStart(this.pos, this.geo.double), this.geo.double ? 2 : 1);
   }
 
   /** The window: the whole screen, or back. */
   private fsWindow(on: boolean) {
-    const root = document.documentElement;
-    if (on && !document.fullscreenElement && root.requestFullscreen) {
+    const root = activeDocument.documentElement;
+    if (on && !activeDocument.fullscreenElement && root.requestFullscreen) {
       root.requestFullscreen().then(() => { this.nativeFs = true; this.holdEsc(true); }, () => { /* no full-screen window here: the book still fills Obsidian */ });
-    } else if (on && document.fullscreenElement) {
+    } else if (on && activeDocument.fullscreenElement) {
       this.nativeFs = true;
       this.holdEsc(true);
-    } else if (!on && this.nativeFs && document.fullscreenElement) {
+    } else if (!on && this.nativeFs && activeDocument.fullscreenElement) {
       this.nativeFs = false;
       this.holdEsc(false);
-      void document.exitFullscreen().catch(() => undefined);
+      void activeDocument.exitFullscreen().catch(() => undefined);
     }
   }
 
@@ -2609,7 +2633,6 @@ export class ReaderView extends ItemView {
     const ty = from.top - desk.top - k * (to.top - desk.top);
     const d = this.deskEl;
     d.removeClass('is-growing');
-    d.style.transformOrigin = '0 0';
     d.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`;
     void d.offsetWidth;
     // Laying the book out again is a real reflow, and starting the movement in the same
@@ -2675,7 +2698,7 @@ export class ReaderView extends ItemView {
         menu.addItem(i => i.setTitle(on ? 'Remove bookmark from this diagram' : 'Bookmark this diagram').setIcon('bookmark')
           .onClick(() => {
             const kept = this.plugin.toggleBookmark({ kind: 'image', path, key, label: `Diagram: ${said || 'drawing'}` });
-            if (kept) this.nameBookmark(path, key, drawing!.getBoundingClientRect());
+            if (kept) this.nameBookmark(path, key, drawing.getBoundingClientRect());
           }));
       }
       const host = drawing ? null : t.closest<HTMLElement>('[data-sb-mark]');
@@ -2694,7 +2717,7 @@ export class ReaderView extends ItemView {
     const topic = heading !== undefined ? this.headingsOf(path)[heading]?.text : undefined;
     menu.addItem(i => i.setTitle(topic ? `Copy location of “${topic.length > 32 ? topic.slice(0, 31) + '…' : topic}”` : 'Copy location').setIcon('copy').onClick(() => this.plugin.copyLocation(path, heading)));
     if (topic) menu.addItem(i => i.setTitle('Copy location of the note').setIcon('file').onClick(() => this.plugin.copyLocation(path)));
-    const sel = document.getSelection();
+    const sel = activeDocument.getSelection();
     const words = sel && !sel.isCollapsed ? sel.toString() : '';
     if (words.trim()) menu.addItem(i => i.setTitle('Copy').setIcon('clipboard-copy').onClick(() => void navigator.clipboard.writeText(words)));
     if (flowEl?.dataset.path) {
@@ -2853,7 +2876,7 @@ export class ReaderView extends ItemView {
     }
 
     // A picture opens full size: a chapter map, a diagram, an image.
-    if (!(document.getSelection()?.isCollapsed ?? true)) return;
+    if (!(activeDocument.getSelection()?.isCollapsed ?? true)) return;
     const slice = t.closest<HTMLElement>('[data-sb-map]');
     if (slice?.dataset.sbMap) { this.openMap(slice.dataset.sbMap); return; }
     const box = t.closest<HTMLElement>('.mermaid');
@@ -2888,7 +2911,7 @@ export class ReaderView extends ItemView {
       // A drawing too tall for one page is cut into strips, and each strip is a window on
       // to the same picture: the strip is what the reader sees, so that is what the
       // picture comes out of and goes back into, not the whole drawing behind it.
-      const source = (hit.closest<HTMLElement>('.sb-dstrip') as HTMLElement | null) || (box as HTMLElement);
+      const source = (hit.closest<HTMLElement>('.sb-dstrip')) || (box);
       const rectNow = (): DOMRect | null => {
         if (!source.isConnected) return null;
         const r = source.getBoundingClientRect();
@@ -2916,8 +2939,6 @@ export class ReaderView extends ItemView {
       copy.style.borderRadius = cs.borderRadius;
       copy.style.width = `${img.naturalWidth}px`;
       copy.style.height = `${img.naturalHeight}px`;
-      copy.style.maxWidth = 'none';
-      copy.style.maxHeight = 'none';
       new Viewer(this.app, copy, { w: img.naturalWidth, h: img.naturalHeight }, img.alt || 'Image',
         { from: img.getBoundingClientRect(), maxFit: 1.5 }).open();
     }
@@ -3009,7 +3030,7 @@ export class ReaderView extends ItemView {
     this.deskEl.addEventListener('pointerup', e => {
       if (e.pointerId !== id) return;
       id = -1;
-      if (!(document.getSelection()?.isCollapsed ?? true)) return;
+      if (!(activeDocument.getSelection()?.isCollapsed ?? true)) return;
       const dx = e.clientX - x, dy = e.clientY - y;
       if (!(Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5)) return;
       // Magnified, a sideways drag moves the glass across the page, and turns the page only
@@ -3047,8 +3068,8 @@ export class ReaderView extends ItemView {
 
   /** How much of the bottom of the view Obsidian's own phone bar covers. */
   navBarCover(): number {
-    if (!document.body.hasClass('is-mobile')) return 0;
-    const nav = document.querySelector<HTMLElement>('.mobile-navbar');
+    if (!activeDocument.body.hasClass('is-mobile')) return 0;
+    const nav = activeDocument.querySelector<HTMLElement>('.mobile-navbar');
     const view = this.contentEl.getBoundingClientRect();
     if (!nav || !nav.offsetParent) { this.contentEl.style.setProperty('--sb-nav-h', '0px'); return 0; }
     const r = nav.getBoundingClientRect();
@@ -3063,7 +3084,7 @@ export class ReaderView extends ItemView {
   private noteDevice() {
     // Once per opening, never on every layout: a save that follows every layout is the
     // loop that froze the phone.
-    if (!document.body.hasClass('is-mobile') || this.deviceNoted) return;
+    if (!activeDocument.body.hasClass('is-mobile') || this.deviceNoted) return;
     this.deviceNoted = true;
     window.clearTimeout(this.deviceTimer);
     this.deviceTimer = window.setTimeout(() => {
@@ -3071,7 +3092,7 @@ export class ReaderView extends ItemView {
       const g = this.geo;
       (this.plugin.data as unknown as Record<string, unknown>).device = {
         at: new Date().toISOString(),
-        phone: { bodyClass: document.body.hasClass('is-phone'), platform: Platform.isPhone, tablet: Platform.isTablet, screen: [window.screen.width, window.screen.height], onPhone: onPhone() },
+        phone: { bodyClass: activeDocument.body.hasClass('is-phone'), platform: Platform.isPhone, tablet: Platform.isTablet, screen: [window.screen.width, window.screen.height], onPhone: onPhone() },
         desk: [Math.round(r.width), Math.round(r.height)],
         nav: this.navBarCover(),
         geo: g ? { sig: g.sig, double: g.double, scale: +g.scale.toFixed(3), left: g.left, top: g.top } : null,
@@ -3092,7 +3113,7 @@ export class ReaderView extends ItemView {
   private traceRing: Array<Record<string, unknown>> = [];
   private traceTimer = 0;
   trace(e: string, extra: Record<string, unknown> = {}) {
-    if (!document.body.hasClass('is-mobile')) return;
+    if (!activeDocument.body.hasClass('is-mobile')) return;
     this.traceRing.push({
       t: Math.round(performance.now() - this.traceStart), e, side: this.side,
       s: +this.lens.s.toFixed(2), page: this.map?.total ? this.map.toGlobal(this.pos) : null,
@@ -3208,7 +3229,9 @@ export class ReaderView extends ItemView {
     // text listens for that, and it does not move a sidebar.
     let ours = false, sx = 0, sy = 0;
     this.registerDomEvent(window, 'touchstart', (e: TouchEvent) => {
-      ours = !!(e.target instanceof Node && this.deskEl.contains(e.target)) && !document.querySelector('.modal-container');
+      const on = e.target;
+      ours = !!(on && 'nodeType' in on && this.deskEl.contains(on as Node))
+        && !activeDocument.querySelector('.modal-container');
       if (!ours) return;
       const t = e.touches[0];
       if (t) { sx = t.clientX; sy = t.clientY; }
@@ -3285,8 +3308,8 @@ export class ReaderView extends ItemView {
       // A single tap near either side of a phone turns, the way every reading app does:
       // it is the one control that cannot be hidden behind anything.
       const t = e.target as HTMLElement;
-      if (!document.body.hasClass('is-mobile') || t.closest('a, button, input, textarea, .sb-ask, .sb-bar, mark, .sb-note-dot, .mermaid, .sb-anim')) return;
-      if (!(document.getSelection()?.isCollapsed ?? true)) return;
+      if (!activeDocument.body.hasClass('is-mobile') || t.closest('a, button, input, textarea, .sb-ask, .sb-bar, mark, .sb-note-dot, .mermaid, .sb-anim')) return;
+      if (!(activeDocument.getSelection()?.isCollapsed ?? true)) return;
       const r = desk.getBoundingClientRect();
       const at = (p.x - r.left) / r.width;
       const dir = at < 0.25 ? -1 : at > 0.75 ? 1 : 0;
@@ -3391,7 +3414,7 @@ export class ReaderView extends ItemView {
   fileModified(file: TFile) {
     this.find?.invalidate(file.path);
     if (!this.entryIndex.has(file.path)) return;
-    this.later('mod:' + file.path, 300, async () => {
+    this.later('mod:' + file.path, 300, () => void (async () => {
       const i = this.entryIndex.get(file.path);
       if (i === undefined) return;
       const headings = await this.plugin.index.get(file);
@@ -3416,7 +3439,7 @@ export class ReaderView extends ItemView {
       }
       this.progressChanged();
       void this.countPages();
-    });
+    })());
   }
 
   structureChanged() {
@@ -3551,7 +3574,7 @@ const FIND_SKIP = 'svg, .mermaid, button, .sb-check, .copy-code-button, .sb-note
 function findText(flowEl: HTMLElement, quote: string): HTMLElement | null {
   const want = quote.replace(/\s+/g, ' ').trim().toLowerCase();
   if (want.length < 3) return null;
-  const walker = document.createTreeWalker(flowEl, NodeFilter.SHOW_TEXT, {
+  const walker = activeDocument.createTreeWalker(flowEl, NodeFilter.SHOW_TEXT, {
     acceptNode: n => (n.parentElement?.closest(FIND_SKIP) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
   });
   // The line is looked for whole first, then by its opening words, because what the note
@@ -3630,7 +3653,7 @@ function sliceInto(el: HTMLElement, holder: HTMLElement, svg: SVGSVGElement, w: 
     strip.appendChild(part);
   });
   el.addClass('is-sliced');
-  el.style.breakInside = 'auto';
+  el.addClass('sb-may-break');
 }
 
 // What a drawing looks like on the page, carried onto a copy of it: the computed colour,
@@ -3652,7 +3675,10 @@ function bakedCopy(svg: SVGSVGElement, tag: string): SVGSVGElement {
       const v = cs.getPropertyValue(p);
       if (v) dst.style.setProperty(p, v, 'important');
     }
-    if (cs.display === 'none') dst.style.setProperty('display', 'none', 'important');
+    // This copy is serialised on its own, with no stylesheet behind it. What the page was
+    // not showing is taken out of it rather than hidden in it, which comes to the same
+    // picture and needs no style of its own.
+    if (cs.display === 'none') dst.remove();
   });
   return copy;
 }
@@ -3678,8 +3704,8 @@ function paperOf(el: HTMLElement): { bg: string; ink: string } {
 // them with them, so its arrowheads and fills point at its own and not at the original's.
 /** A phone: Obsidian marks the page with is-phone; Platform says the same, when it says. */
 function onPhone(): boolean {
-  return document.body.hasClass('is-phone') || Platform.isPhone
-    || (document.body.hasClass('is-mobile') && Math.min(window.screen.width, window.screen.height) < 600);
+  return activeDocument.body.hasClass('is-phone') || Platform.isPhone
+    || (activeDocument.body.hasClass('is-mobile') && Math.min(window.screen.width, window.screen.height) < 600);
 }
 
 const wait = (ms: number) => new Promise<void>(r => window.setTimeout(r, ms));
