@@ -12,7 +12,7 @@
 import { Modal, Notice, Platform, setIcon, type App } from 'obsidian';
 import { baseName, canImport, chooseFolder, isFolder, scanFolder, type Scan } from '../core/disk.ts';
 import {
-  bookFolder, noteCount, safeName, type BookKind, type BookPlan, type BookWish,
+  bookFolder, noteCount, safeName, whyNot, type BookKind, type BookPlan, type BookWish,
 } from '../core/newbook.ts';
 import type StudyBookPlugin from '../main.ts';
 
@@ -678,27 +678,4 @@ export class NewBookModal extends Modal {
     });
     return ['Start it empty', () => void this.makeEmpty()];
   }
-}
-
-
-/**
- * What to tell somebody when the CLI would not answer. Not being signed in is by far the
- * commonest, and it reads as a failure of the book rather than of an account unless it is
- * named, so it is named.
- */
-function whyNot(message: string): string {
-  const m = message.toLowerCase();
-  if (/log ?in|login|sign ?in|unauthor|authent|api key|credential|oauth|token/.test(m)) {
-    return 'Claude Code is not signed in on this machine. Run “claude” once in a terminal and sign in, then ask again.';
-  }
-  if (/credit|quota|rate limit|usage limit|balance/.test(m)) {
-    return `That account cannot answer right now: ${message}`;
-  }
-  if (/no claude cli|could not start|enoent/.test(m)) {
-    return 'The Claude CLI could not be started. Settings has a box for where it is, if it is somewhere unusual.';
-  }
-  if (/took too long/.test(m)) {
-    return 'The CLI took too long to answer. A smaller book, or the same one again, usually comes back.';
-  }
-  return `It could not be planned: ${message}`;
 }

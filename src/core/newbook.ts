@@ -280,3 +280,25 @@ export function bookFolder(plan: BookPlan, parent = '', name = ''): string {
  * counted, which one of how many. The window turns that into a line and a bar.
  */
 export type Telling = (said: string, at?: number, of?: number) => void;
+
+/**
+ * What to tell somebody when the CLI would not answer. Not being signed in is by far the
+ * commonest, and it reads as a failure of the book rather than of an account unless it is
+ * named, so it is named.
+ */
+export function whyNot(message: string): string {
+  const m = message.toLowerCase();
+  if (/log ?in|login|sign ?in|unauthor|authent|api key|credential|oauth|token/.test(m)) {
+    return 'Claude Code is not signed in on this machine. Run “claude” once in a terminal and sign in, then ask again.';
+  }
+  if (/credit|quota|rate limit|usage limit|balance/.test(m)) {
+    return `That account cannot answer right now: ${message}`;
+  }
+  if (/no claude cli|could not start|enoent/.test(m)) {
+    return 'The Claude CLI could not be started. Settings has a box for where it is, if it is somewhere unusual.';
+  }
+  if (/took too long/.test(m)) {
+    return 'The CLI took too long to answer. A smaller book, or the same one again, usually comes back.';
+  }
+  return `It could not be planned: ${message}`;
+}

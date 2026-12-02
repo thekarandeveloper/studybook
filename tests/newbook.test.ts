@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bookFolder, buildNotePrompt, buildOutlinePrompt, KIND_LOOK, nextNumber, noteCount,
-  parseOutline, planFiles, safeName, skeleton, type BookPlan, type BookWish,
+  parseOutline, planFiles, safeName, skeleton, whyNot, type BookPlan, type BookWish,
 } from '../src/core/newbook.ts';
 
 const wish: BookWish = {
@@ -116,4 +116,18 @@ test('a note added to a book is numbered on from the ones already in it', () => 
   assert.equal(nextNumber(['2026-11-22 journal.md']), '01');
   // Two digits is as far as the format goes.
   assert.equal(nextNumber(['99-Last.md']), '99');
+});
+
+test('a CLI that will not answer is explained, not just reported', () => {
+  // The commonest one by far, and the one nobody guesses from "no plan came back".
+  for (const said of ['Invalid API key', 'Please run /login', 'OAuth token expired', 'unauthorized']) {
+    assert.match(whyNot(said), /not signed in/, said);
+  }
+  assert.match(whyNot('Credit balance is too low'), /cannot answer right now/);
+  assert.match(whyNot('no Claude CLI at claude'), /could not be started/);
+  assert.match(whyNot('the CLI took too long to answer'), /took too long/);
+  // Anything else is passed on as it came, rather than guessed at.
+  assert.equal(whyNot('the moon is wrong'), 'It could not be planned: the moon is wrong');
+  // What it says is for a reader, so it never reads as a stack trace.
+  assert.ok(!whyNot('Invalid API key').includes('API key'));
 });
