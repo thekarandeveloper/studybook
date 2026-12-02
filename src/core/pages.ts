@@ -24,7 +24,7 @@ export interface Slot {
   /** Which page of the spread the slot starts on: 0 left, 1 right. */
   side: number;
   /** Global index of the slot's first page. */
-  global: number;
+  index: number;
 }
 
 export class PageMap {
@@ -47,8 +47,8 @@ export class PageMap {
     this.total = acc;
   }
 
-  isPad(global: number): boolean {
-    return this.pads.has(global);
+  isPad(at: number): boolean {
+    return this.pads.has(at);
   }
 
   clamp(pos: Pos): Pos {
@@ -63,8 +63,8 @@ export class PageMap {
     return (this.offsets[p.entry] ?? 0) + p.local;
   }
 
-  fromGlobal(global: number): Pos {
-    let g = Math.max(0, Math.min(this.total - 1, global));
+  fromGlobal(at: number): Pos {
+    let g = Math.max(0, Math.min(this.total - 1, at));
     // A blank page belongs to nobody: it reads as the start of the chapter after it.
     if (this.pads.has(g)) g++;
     let lo = 0, hi = this.offsets.length - 1;
@@ -99,7 +99,7 @@ export class PageMap {
       const p = this.fromGlobal(g);
       const last = slots[slots.length - 1];
       if (last && last.entry === p.entry && last.local + last.pages === p.local) last.pages++;
-      else slots.push({ entry: p.entry, local: p.local, pages: 1, side, global: g });
+      else slots.push({ entry: p.entry, local: p.local, pages: 1, side, index: g });
     }
     return slots;
   }

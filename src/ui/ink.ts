@@ -122,7 +122,7 @@ export class Inker {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       const dx = (ev.clientX - x0) / font, dy = (ev.clientY - y0) / font;
-      p.el.style.transform = '';
+      p.el.style.removeProperty('transform');
       if (Math.hypot(dx, dy) < 0.05) return;
       const ink = this.view.plugin.data.ink[p.path]?.find(i => i.id === p.id);
       if (!ink) return;
@@ -197,7 +197,7 @@ export class Inker {
   private locate(x: number, y: number) {
     this.pad.addClass('sb-pass-through');
     const hit = activeDocument.elementFromPoint(x, y) as HTMLElement | null;
-    this.pad.style.pointerEvents = '';
+    this.pad.removeClass('sb-pass-through');
     let flowEl = hit?.closest<HTMLElement>('.sb-flow[data-path]') || null;
     if (!flowEl) {
       // The margin of a page: the note shown in the viewport under the point.
@@ -336,7 +336,7 @@ export class Inker {
   private erase(x: number, y: number) {
     this.pad.addClass('sb-pass-through');
     const hits = activeDocument.elementsFromPoint(x, y);
-    this.pad.style.pointerEvents = '';
+    this.pad.removeClass('sb-pass-through');
     // The eraser takes whatever is on top where it touches: a drawing, or a highlight
     // (with its note). ⌘Z puts it back, through the book's history.
     for (const h of hits) {
@@ -359,7 +359,7 @@ export class Inker {
   private write(x: number, y: number, leftOfPoint = false) {
     this.pad.addClass('sb-pass-through');
     const hit = leftOfPoint ? null : (activeDocument.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('.sb-ink-text');
-    this.pad.style.pointerEvents = '';
+    this.pad.removeClass('sb-pass-through');
     const existing = hit?.dataset.ink;
     const notePath = hit?.closest<HTMLElement>('.sb-flow')?.dataset.path;
     const at = existing ? null : this.locate(x, y);
@@ -392,7 +392,7 @@ export class Inker {
       boxWidth = box.getBoundingClientRect().width;
       const text = (box.innerText || '').trim();
       box.remove();
-      if (hit) hit.style.visibility = '';
+      if (hit) hit.removeClass('sb-hidden');
       if (!keep) return;
       if (existing && notePath) {
         if (text) this.view.plugin.updateInk(notePath, existing, { text });

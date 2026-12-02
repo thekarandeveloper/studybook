@@ -582,7 +582,7 @@ export class AskBar {
       this.el.style.transform = this.startTransform();
       void this.el.offsetWidth;
       this.el.removeClass('is-flying');
-      this.el.style.transform = '';
+      this.el.style.removeProperty('transform');
     }
     window.setTimeout(() => this.input.focus(), 30);
   }
@@ -630,7 +630,7 @@ export class AskBar {
     this.leaveTimer = window.setTimeout(() => {
       this.el.removeClass('is-shown');
       this.el.removeClass('is-leaving');
-      this.el.style.transform = '';
+      this.el.style.removeProperty('transform');
       if (forget) {
         this.threadEl.empty();
         this.said();

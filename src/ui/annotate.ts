@@ -326,12 +326,11 @@ export class Annotator {
     e.stopPropagation();
     const text = bodyText(a.body);
     const offsetAt = (x: number, y: number): number | null => {
-      const doc = activeDocument as Document & { caretRangeFromPoint?: (x: number, y: number) => Range | null };
-      const r = doc.caretRangeFromPoint?.(x, y);
-      if (!r || !a.body.contains(r.startContainer)) return null;
+      const at = caretAt(x, y);
+      if (!at || !a.body.contains(at.node)) return null;
       let pos = 0;
       for (const n of textNodes(a.body)) {
-        if (n === r.startContainer) return pos + r.startOffset;
+        if (n === at.node) return pos + at.offset;
         pos += n.length;
       }
       return null;
@@ -350,7 +349,7 @@ export class Annotator {
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
-      this.handles.forEach(h => (h.style.pointerEvents = ''));
+      this.handles.forEach(h => h.removeClass('sb-pass-through'));
       document.getSelection()?.removeAllRanges();
       if (!text.slice(a.start, a.end).trim()) return;
       const w = snapToWords(text, a.start, a.end);
@@ -658,4 +657,21 @@ export class Annotator {
     this.card.removeClass('is-shown');
     return true;
   }
+}
+
+/**
+ * The text position under a point. The standard call where the platform has it; older
+ * WebKit, which is what an iPad running an older Obsidian has, only knows the old one.
+ */
+function caretAt(x: number, y: number): { node: Node; offset: number } | null {
+  const doc = activeDocument as Document & {
+    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+    caretRangeFromPoint?: (x: number, y: number) => Range | null;
+  };
+  if (typeof doc.caretPositionFromPoint === 'function') {
+    const p = doc.caretPositionFromPoint(x, y);
+    return p ? { node: p.offsetNode, offset: p.offset } : null;
+  }
+  const r = doc.caretRangeFromPoint?.(x, y);
+  return r ? { node: r.startContainer, offset: r.startOffset } : null;
 }

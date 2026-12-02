@@ -281,7 +281,7 @@ export class Marks {
       if (this.shown !== b) return;
       this.cardEl.removeClass('sb-still');
       this.cardEl.removeClass('sb-clear');
-      this.cardEl.style.transform = '';
+      this.cardEl.style.removeProperty('transform');
     });
   }
 
@@ -299,7 +299,7 @@ export class Marks {
     this.leaveTimer = window.setTimeout(() => {
       this.peekEl.removeClass('is-shown');
       this.stageEl.empty();
-      this.cardEl.style.transform = '';
+      this.cardEl.style.removeProperty('transform');
     }, 260);
     return true;
   }

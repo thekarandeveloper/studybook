@@ -935,7 +935,7 @@ export class ReaderView extends ItemView {
         }
         el.querySelector(':scope > .sb-diagram')?.remove();
         el.removeClass('is-sliced');
-        el.style.breakInside = '';
+        el.removeClass('sb-may-break');
         const holder = el.createDiv({ cls: 'sb-diagram' });
         holder.appendChild(copy);
         return { holder, copy, w, h };
@@ -1990,26 +1990,26 @@ export class ReaderView extends ItemView {
     edge('right', after);
   }
 
-  private drawPage(side: number, global: number, pages: number) {
+  private drawPage(side: number, at: number, pages: number) {
     const g = this.geo!;
     const page = this.spreadEl.createDiv({ cls: 'sb-page' });
-    const alone = pages === 2 && (global + (side === 0 ? 1 : -1) < 0 || global + (side === 0 ? 1 : -1) >= this.map.total);
+    const alone = pages === 2 && (at + (side === 0 ? 1 : -1) < 0 || at + (side === 0 ? 1 : -1) >= this.map.total);
     page.addClass(pages === 1 || alone ? 'is-single' : side === 0 ? 'is-left' : 'is-right');
     page.style.left = `${side * g.pageW}px`;
     // Before the first page and after the last there is no paper, only the desk. A blank
     // page left so a chapter opens a fresh spread is paper with nothing on it.
-    if (global < 0 || global >= this.map.total) { page.remove(); return; }
-    if (this.map.isPad(global)) {
+    if (at < 0 || at >= this.map.total) { page.remove(); return; }
+    if (this.map.isPad(at)) {
       // A blank page still carries the book's band, like any page of it; nothing else.
       page.addClass('is-blank');
-      const next = this.entries[this.map.fromGlobal(global).entry];
+      const next = this.entries[this.map.fromGlobal(at).entry];
       if (next && next.kind !== 'cover' && next.kind !== 'back') {
         this.paintAccent(page, next);
         page.createDiv({ cls: 'sb-band', text: this.bandOf(next) });
       }
       return;
     }
-    const p = this.map.fromGlobal(global);
+    const p = this.map.fromGlobal(at);
     const e = this.entries[p.entry];
     if (!e) return;
     this.paintAccent(page, e);
@@ -2019,7 +2019,7 @@ export class ReaderView extends ItemView {
     const foot = page.createDiv({ cls: 'sb-foot' });
     foot.createSpan({ cls: 'sb-foot-title', text: this.titleOf(e) });
     foot.createSpan({ cls: 'sb-foot-sep', text: '|' });
-    foot.createSpan({ cls: 'sb-foot-num', text: String(global + 1) });
+    foot.createSpan({ cls: 'sb-foot-num', text: String(at + 1) });
   }
 
   // ── the toolbar ─────────────────────────────────────────────────────────
@@ -2640,8 +2640,8 @@ export class ReaderView extends ItemView {
     // growth. Two frames of waiting and it starts on a quiet thread.
     window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
       d.addClass('is-growing');
-      d.style.transform = '';
-      window.setTimeout(() => { d.removeClass('is-growing'); d.style.transformOrigin = ''; }, 620);
+      d.style.removeProperty('transform');
+      window.setTimeout(() => { d.removeClass('is-growing'); d.style.removeProperty('transform-origin'); }, 620);
     }));
   }
 
@@ -3071,7 +3071,7 @@ export class ReaderView extends ItemView {
     if (!activeDocument.body.hasClass('is-mobile')) return 0;
     const nav = activeDocument.querySelector<HTMLElement>('.mobile-navbar');
     const view = this.contentEl.getBoundingClientRect();
-    if (!nav || !nav.offsetParent) { this.contentEl.style.setProperty('--sb-nav-h', '0px'); return 0; }
+    if (!nav || !nav.offsetParent) { this.contentEl.style.removeProperty('--sb-nav-h'); return 0; }
     const r = nav.getBoundingClientRect();
     const cover = Math.max(0, Math.round(view.bottom - r.top));
     // The toolbar is lifted clear of it too: it was sitting behind it, out of reach.

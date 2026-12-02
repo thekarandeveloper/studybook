@@ -252,20 +252,20 @@ test('the first page stands alone on the right, then pages face each other', () 
   const m = new PageMap([1, 3, 2]);
   // pages: [cover] [a0 a1 a2] [b0 b1]  ->  spreads: [_ cover] [a0 a1] [a2 b0] [b1 _]
   assert.deepEqual(m.spread({ entry: 0, local: 0 }, true), [
-    { entry: 0, local: 0, pages: 1, side: 1, global: 0 },
+    { entry: 0, local: 0, pages: 1, side: 1, index: 0 },
   ]);
   assert.deepEqual(m.spread({ entry: 1, local: 1 }, true), [
-    { entry: 1, local: 0, pages: 2, side: 0, global: 1 },
+    { entry: 1, local: 0, pages: 2, side: 0, index: 1 },
   ], 'two pages of one note share a slot');
   assert.deepEqual(m.spread({ entry: 2, local: 0 }, true), [
-    { entry: 1, local: 2, pages: 1, side: 0, global: 3 },
-    { entry: 2, local: 0, pages: 1, side: 1, global: 4 },
+    { entry: 1, local: 2, pages: 1, side: 0, index: 3 },
+    { entry: 2, local: 0, pages: 1, side: 1, index: 4 },
   ]);
   assert.deepEqual(m.spread({ entry: 2, local: 1 }, true), [
-    { entry: 2, local: 1, pages: 1, side: 0, global: 5 },
+    { entry: 2, local: 1, pages: 1, side: 0, index: 5 },
   ], 'the last spread can have nothing on the right');
   assert.deepEqual(m.spread({ entry: 2, local: 0 }, false), [
-    { entry: 2, local: 0, pages: 1, side: 0, global: 4 },
+    { entry: 2, local: 0, pages: 1, side: 0, index: 4 },
   ]);
   assert.equal(m.spreadStart({ entry: 0, local: 0 }, true), -1);
 });
@@ -293,8 +293,8 @@ test('a chapter always opens a fresh spread on its left page, with at most one b
   // a ends on page 2 (right), b would start on 3, already a left page: no blank page.
   assert.equal(n.pads.size, 0);
   assert.equal(n.offsets[2], 3);
-  assert.deepEqual(m.spread({ entry: 1, local: 2 }, true), [{ entry: 1, local: 2, pages: 1, side: 0, global: 3 }], 'the blank right page has no slot');
-  assert.deepEqual(m.spread({ entry: 2, local: 0 }, true), [{ entry: 2, local: 0, pages: 2, side: 0, global: 5 }], 'the chapter fills its first spread');
+  assert.deepEqual(m.spread({ entry: 1, local: 2 }, true), [{ entry: 1, local: 2, pages: 1, side: 0, index: 3 }], 'the blank right page has no slot');
+  assert.deepEqual(m.spread({ entry: 2, local: 0 }, true), [{ entry: 2, local: 0, pages: 2, side: 0, index: 5 }], 'the chapter fills its first spread');
   assert.deepEqual(m.fromGlobal(4), { entry: 2, local: 0 }, 'a blank page reads as the chapter after it');
   assert.deepEqual(m.step({ entry: 1, local: 2 }, 1, true), { entry: 2, local: 0 });
   assert.deepEqual(m.step({ entry: 2, local: 0 }, -1, true), { entry: 1, local: 2 });
