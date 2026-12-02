@@ -2502,17 +2502,17 @@ export class ReaderView extends ItemView {
     this.setFullscreen(true);
   }
 
-  // Going full screen is done in three movements, one thing at a time, so the eye can
-  // follow it and nothing moves while something else is moving:
+  // Going full screen is two movements, and the book moves in one of them:
   //
-  //   1. the sidebars fold away;
-  //   2. the app's own chrome goes and the book grows into the room that leaves;
-  //   3. the window takes the screen, and the book grows again into that.
+  //   1. both sidebars go, and nothing else moves;
+  //   2. the chrome goes, the window takes the screen, and the book grows once, from
+  //      where it was straight to the whole of it.
   //
-  // Leaving runs the same three backwards: the window gives the screen back first, then the
-  // chrome returns, then the sidebars. While the room is changing size the book holds still
-  // and is laid out once, at the end of each movement, from the place it was last seen, so
-  // it never reflows mid-flight.
+  // Leaving is the same two backwards. It used to be three, with the book growing at the
+  // end of each, and three growths of the same object in a row read as a scramble rather
+  // than as one thing getting bigger. While the room is changing size the book holds still
+  // and is laid out once, at the end of a movement, from the place it was last seen, so it
+  // never reflows mid-flight.
   private fsToken = 0;
   private fsMoving = false;
   private folded: Array<{ collapse(): void; expand(): void }> = [];
@@ -2521,7 +2521,7 @@ export class ReaderView extends ItemView {
     if (!on) { this.presenting = false; this.unfloat(); }
     const token = ++this.fsToken;
     const motion = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!motion) { this.fsSwitch(on); this.fsWindow(on); this.later('resize', 80, () => this.relayout()); return; }
+    if (!motion) { this.fsSwitch(on); void this.fsWindow(on); this.later('resize', 80, () => this.relayout()); return; }
     const body = activeDocument.body;
     body.addClass('sb-fs-anim');
     void (on ? this.fsEnter(token) : this.fsLeave(token)).finally(() => {
@@ -2531,9 +2531,9 @@ export class ReaderView extends ItemView {
 
   /** One movement: the room changes, the book holds still, then it is laid out and grows
    *  into the room from where it was. */
-  private async move(token: number, change: () => void): Promise<boolean> {
+  private async move(token: number, change: () => void | Promise<void>): Promise<boolean> {
     this.fsMoving = true;
-    change();
+    await change();
     await this.settle();
     if (token !== this.fsToken) return false;
     this.grow();
@@ -2546,7 +2546,9 @@ export class ReaderView extends ItemView {
     // The book holds still from here until the end of a movement, so the pane changing
     // width under it does not set off a relayout of its own.
     this.fsMoving = true;
-    // 1. The sidebars fold the way Obsidian folds them, and are opened again on the way out.
+    // 1. Both sidebars go, the way Obsidian folds them, and nothing else happens while
+    //    they do. Faded out first, then folded for real behind the fade, where the one
+    //    frame Obsidian takes over it cannot be seen.
     const ws = this.app.workspace as unknown as Record<string, { collapsed?: boolean; collapse?(): void; expand?(): void } | undefined>;
     this.folded = [];
     for (const k of ['leftSplit', 'rightSplit']) {
@@ -2556,51 +2558,43 @@ export class ReaderView extends ItemView {
       }
     }
     if (this.folded.length) {
-      // Faded out, then folded for real behind the fade, where the one frame Obsidian
-      // takes over it cannot be seen.
       body.addClass('sb-fs-fold');
       await wait(220);
       if (token !== this.fsToken) return;
       for (const side of this.folded) side.collapse();
       body.removeClass('sb-fs-fold');
-      // The book takes the room the sidebars left.
-      if (!await this.move(token, () => undefined)) return;
-      await wait(220);
+      await wait(260);
       if (token !== this.fsToken) return;
     }
 
-    // 2. The app around the book fades out, and the book grows into the pane it leaves.
+    // 2. Full screen: the app around the book fades out, the window takes the screen, and
+    //    the book grows once into the whole of it.
     body.addClass('sb-fs-fade');
     await wait(240);
     if (token !== this.fsToken) return;
-    if (!await this.move(token, () => this.fsSwitch(true))) return;
+    await this.move(token, async () => {
+      this.fsSwitch(true);
+      await this.fsWindow(true);
+    });
     body.removeClass('sb-fs-fade');
-    // Let that movement land before the next one starts: two at once is the thing that
-    // made this feel like a stumble rather than a step.
-    await wait(400);
-    if (token !== this.fsToken) return;
-
-    // 3. The window takes the screen, and the book grows once more, into the whole of it.
-    await this.move(token, () => this.fsWindow(true));
   }
 
   private async fsLeave(token: number) {
     const body = activeDocument.body;
-    // 1. The screen goes back to the rest of the machine.
-    if (!await this.move(token, () => this.fsWindow(false))) return;
-    await wait(260);
-    if (token !== this.fsToken) return;
-
-    // 2. The app comes back around the book.
+    // 1. The screen goes back to the rest of the machine, the app comes back around the
+    //    book, and the book shrinks once into the pane it started in.
     body.addClass('sb-fs-fade');
-    const ok = await this.move(token, () => this.fsSwitch(false));
+    const ok = await this.move(token, async () => {
+      await this.fsWindow(false);
+      this.fsSwitch(false);
+    });
     body.removeClass('sb-fs-fade');
     if (!ok) return;
 
-    // 3. And last the sidebars, which is how they went: the book gives that room back the
-    // same way it took it.
+    // 2. And last the sidebars, which is how they went: the book gives that room back the
+    //    same way it took it.
     if (!this.folded.length) return;
-    await wait(200);
+    await wait(220);
     if (token !== this.fsToken) return;
     body.addClass('sb-fs-fold');
     for (const side of this.folded) side.expand();
@@ -2618,7 +2612,7 @@ export class ReaderView extends ItemView {
     this.presenting = false;
     this.unfloat();
     this.fsSwitch(false);
-    this.fsWindow(false);
+    void this.fsWindow(false);
     for (const side of this.folded) side.expand();
     this.folded = [];
     activeDocument.body.removeClass('sb-fs-fade', 'sb-fs-anim');
@@ -2643,18 +2637,21 @@ export class ReaderView extends ItemView {
   }
 
   /** The window: the whole screen, or back. */
-  private fsWindow(on: boolean) {
+  private fsWindow(on: boolean): Promise<void> {
     const root = activeDocument.documentElement;
     if (on && !activeDocument.fullscreenElement && root.requestFullscreen) {
-      root.requestFullscreen().then(() => { this.nativeFs = true; this.holdEsc(true); }, () => { /* no full-screen window here: the book still fills Obsidian */ });
+      // Awaited, so the book is laid out once for the screen it ends up with rather than
+      // once for the pane and again when the window arrives.
+      return root.requestFullscreen().then(() => { this.nativeFs = true; this.holdEsc(true); }, () => { /* no full-screen window here: the book still fills Obsidian */ });
     } else if (on && activeDocument.fullscreenElement) {
       this.nativeFs = true;
       this.holdEsc(true);
     } else if (!on && this.nativeFs && activeDocument.fullscreenElement) {
       this.nativeFs = false;
       this.holdEsc(false);
-      void activeDocument.exitFullscreen().catch(() => undefined);
+      return activeDocument.exitFullscreen().catch(() => undefined);
     }
+    return Promise.resolve();
   }
 
   // Escape belongs to the book, not to the window.
