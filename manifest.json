@@ -3,7 +3,7 @@
   "name": "StudyBook",
   "version": "1.2.0",
   "minAppVersion": "1.8.7",
-  "description": "Read a folder of notes as a two-page book, with a tick on every heading to track what you have studied.",
+  "description": "Read any folder of notes as a two-page book: a tick on every heading, highlighters, sticky notes and bookmarks, and the Claude on your own machine to answer questions or plan a whole new book.",
   "author": "Karan Kumar",
   "isDesktopOnly": false,
   "authorUrl": "https://github.com/thekarandeveloper"

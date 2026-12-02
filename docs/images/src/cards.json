@@ -1,6 +1,21 @@
 {
   "shots": [
     {
+      "piece": "spread",
+      "w": 1562,
+      "h": 1022
+    },
+    {
+      "piece": "ticks",
+      "w": 800,
+      "h": 646
+    },
+    {
+      "piece": "markup",
+      "w": 800,
+      "h": 676
+    },
+    {
       "piece": "toolbar",
       "w": 820,
       "h": 110
@@ -51,51 +66,51 @@
       "name": "hero",
       "kind": "hero",
       "w": 1280,
-      "h": 640,
+      "h": 900,
       "line": "Your notes, read as a book.",
-      "screen": "shots/spread.png"
+      "screen": "shots/spread.png",
+      "bare": true,
+      "shotw": 1060
     },
     {
       "name": "ticks",
-      "title": "A tick on every heading",
-      "line": "What you have studied, and what is left, on the page itself.",
-      "screen": "shots/revise.png"
-    },
-    {
-      "name": "library",
-      "title": "Every folder, a book",
-      "line": "The shelf, with how much of each one you have read.",
-      "screen": "shots/library.png"
+      "title": "Ticks",
+      "w": 1100,
+      "h": 800,
+      "bare": true,
+      "shotw": 744,
+      "line": "A tick on every heading, and one press folds away what you have studied.",
+      "screen": "shots/ticks.png"
     },
     {
       "name": "marks",
       "title": "Mark it up",
-      "line": "A highlighter, a pen and an eraser for both.",
-      "screen": "shots/palette.png",
-      "h": 532,
-      "bare": true,
       "w": 1100,
-      "shotw": 760
+      "h": 830,
+      "bare": true,
+      "shotw": 744,
+      "line": "Five highlighters, a pen, sticky notes and bookmarks.",
+      "screen": "shots/markup.png"
     },
     {
       "name": "ask",
-      "title": "Ask about the page",
-      "line": "Answered by the Claude CLI on your own machine. Nothing leaves it until you press Ask.",
-      "screen": "shots/ask.png",
-      "bare": true,
-      "h": 700,
+      "title": "Ask",
       "w": 1080,
-      "shotw": 1000
+      "h": 700,
+      "bare": true,
+      "shotw": 1000,
+      "line": "Answered by the Claude on your own machine. Nothing leaves it until you press Ask.",
+      "screen": "shots/ask.png"
     },
     {
       "name": "newbook",
       "title": "Start a new book",
-      "line": "Say what it is about and how you want to study it.",
-      "screen": "shots/newbook.png",
+      "w": 1080,
       "h": 720,
       "bare": true,
-      "w": 1080,
-      "shotw": 800
+      "shotw": 800,
+      "line": "Say what it is about and how you want to study it.",
+      "screen": "shots/newbook.png"
     }
   ]
 }

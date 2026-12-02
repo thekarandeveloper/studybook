@@ -2,10 +2,10 @@
   "tool": "design-book/vector (headless Chrome)",
   "made": "2026-12-02",
   "from": "docs/images/src/card.html",
-  "screen": null,
-  "note": "Frame only: no screenshot in place yet.",
+  "screen": "shots/spread.png",
+  "note": "Product shot framed by the card template.",
   "words": "Your notes, read as a book.",
-  "size": "1280x640 at 2x",
-  "commit": "66509dd",
+  "size": "1280x900 at 2x",
+  "commit": "d38f620",
   "licence": "MIT, with Kalam under the SIL Open Font License 1.1"
 }

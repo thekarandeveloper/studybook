@@ -9,14 +9,7 @@ every heading, so what you have studied is on the page rather than in your memor
 
 Your notes are never moved, renamed or written to.
 
-<!-- The hero goes here the moment docs/images/shots/spread.png exists:
-     node scripts/graphics.mjs  →  ![](docs/images/hero.png) -->
-
-![Mark it up](docs/images/marks.png)
-
-![Ask about the page](docs/images/ask.png)
-
-![Start a new book](docs/images/newbook.png)
+![StudyBook](docs/images/hero.png)
 
 ## Install
 
@@ -50,20 +43,22 @@ Needs Obsidian 1.8.7 or later. It works on desktop and on iPhone and iPad.
 
 ## What it does
 
-- **Reads a folder as a book.** Covers, a printed contents, chapter openers, page numbers,
-  one page or two, and a page that never reflows, so the page a thing is on stays the page
-  it is on.
-- **Tracks what you have studied.** A tick on every heading, and progress on every chapter,
-  every note and the shelf.
-- **Revises.** One press closes the sections you have ticked; a second closes every answer
-  in the book.
-- **Marks up.** Five highlighters, a pen, arrows, text on the page, sticky notes, and
-  bookmarks you can look at without leaving the page you are on.
-- **Draws your canvases** as chapter maps, and opens any diagram whole.
-- **Asks.** About the chapter, a passage, or a block, answered by the Claude CLI on your own
-  machine.
-- **Makes a book.** Say what it is about and how you want to study it, and the chapters,
-  notes and headings are planned for you to agree with before a file is made.
+- **Any folder is a book.** Covers, a printed contents, chapter openers, page numbers, one
+  page or two, your diagrams and canvases drawn in, and a page that never reflows, so the
+  page a thing is on stays the page it is on.
+- **A tick on every heading.** Progress on every chapter, every note and the whole shelf,
+  and one press folds away what you have already studied, so the page becomes the questions
+  and you answer them.
+- **Mark the page up.** Five highlighters, a pen, arrows, text on the page, sticky notes,
+  and bookmarks you can read without leaving the page you are on.
+- **Ask the Claude on your own machine.** About the chapter or a passage you point at, and
+  a whole new book planned chapter by chapter for you to agree with before a file is made.
+
+![Ticks](docs/images/ticks.png)
+
+![Mark it up](docs/images/marks.png)
+
+![Ask](docs/images/ask.png)
 
 The whole of it, feature by feature, is in [the guide](docs/GUIDE.md).
 

@@ -35,9 +35,25 @@
     display: inline-flex !important;
     max-height: none !important;
   }
+  /* Paper cut off part way down carries its own shadow, so the card does not draw a
+     second one round a transparent PNG. Tighter than the book's own, to stay inside the
+     28px of padding this page is drawn with. */
+  /* The page carries on below the crop, so it fades into the paper rather than being
+     chopped through a line of writing. */
+  .paper::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 120px;
+    background: linear-gradient(rgba(255,255,255,0), #fff 70%); pointer-events: none; z-index: 1; }
+  .paper { position: relative; border-radius: 6px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,.06), 0 10px 24px rgba(0,0,0,.11); }
+  .sb-toolmenu { box-shadow: 0 2px 6px rgba(0,0,0,.08), 0 14px 30px rgba(0,0,0,.16) !important; }
   .sheet { display: inline-block; padding: 22px; border-radius: 18px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
 </style>
-<body><div id="here"></div>
+<body>
+<!-- The same wobble the plugin puts on the page in the handwriting face. -->
+<svg width="0" height="0" aria-hidden="true" class="sb-defs"><filter id="sb-sketch"
+  filterUnits="userSpaceOnUse" x="-10000" y="-10000" width="20000" height="20000">
+  <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="7" result="n"/>
+  <feDisplacementMap in="SourceGraphic" in2="n" scale="3" xChannelSelector="R" yChannelSelector="G"/>
+</filter></svg>
+<div id="here"></div>
 <script>
   const piece = new URLSearchParams(location.search).get('piece') || 'ask';
   const icon = d => `<svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -90,7 +106,7 @@
     </div>
   </div></div>`;
 
-  const palette = () => `<div class="sb-root theme-dark"><div class="sb-toolmenu is-shown">
+  const palette = (theme = 'theme-dark') => `<div class="sb-root ${theme}" style="container-type:normal"><div class="sb-toolmenu is-shown">
     <div class="sb-tm-row sb-tm-tools">
       <button class="sb-tm-btn is-active">${I.hl}</button>
       <button class="sb-tm-btn">${I.pen}</button>
@@ -264,7 +280,193 @@
     ${foot(8, 1, 'Allow', true)}
   </div></div>`;
 
-  const pieces = { ask, palette, newbook, newbook2, newbook3, newbook4, newbook5, newbook6, toolbar: bar };
+  // ── the book itself ──────────────────────────────────────────────────────
+  //
+  // A page is always laid out at 744 x 966 and scaled to the desk it is on, so these are
+  // the real numbers computeGeometry() gives for a two-page spread at text size 18, not a
+  // size chosen to look right here.
+  const GEO = '--sb-font:18px;--sb-col-w:640px;--sb-col-h:846px;--sb-margin:52px;'
+    + '--sb-page-w:744px;--sb-page-h:966px;--sb-band:32px;--sb-foot:52px';
+  const ACCENT = 'sb-a1';
+
+  const tick = () => `<svg class="sb-tick" viewBox="0 0 40 40" aria-hidden="true"><path fill="none"
+    d="M5.5 21.8 C8.2 22.9 10.6 25.9 13.4 30.2 C14.1 31.3 15.2 31.2 15.8 30.1 C19.6 21.9 25.4 13.1 35.4 5.4"
+    pathLength="1"/></svg>`;
+  const chev = () => `<svg class="sb-chev" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" d="M6 9.5 L12 15.5 L18 9.5"/></svg>`;
+  const bmk = () => `<svg viewBox="0 0 24 24" class="sb-mark-i" aria-hidden="true"><path d="M7 3.5h10a1 1 0 0 1 1 1V21l-6-4-6 4V4.5a1 1 0 0 1 1-1Z"/></svg>`;
+
+  // A heading as the page builds it: the ring and its red tick out in the margin, the fold
+  // chevron on the right. `done` shows the tick, `fold` turns the chevron and hides what is
+  // under the heading, which is what revising looks like.
+  let hn = 0;
+  const hd = (tag, text, { done, fold, tilt = -4, scale = 1 } = {}) => {
+    const i = hn++;
+    return `<${tag} class="sb-heading${text === LEAD ? ' sb-lead' : ''}${done ? ' is-done' : ''}${fold ? ' is-folded' : ''}" data-sb-index="${i}">`
+      + `<button class="sb-check" type="button" data-sb-check="${i}" style="--sb-tilt:${tilt}deg;--sb-tick-scale:${scale}">${tick()}</button>`
+      + text
+      + `<button class="sb-fold" type="button" aria-expanded="${fold ? 'false' : 'true'}">${chev()}</button>`
+      + `</${tag}>`;
+  };
+  const LEAD = 'Pages, rows and the buffer pool';
+
+  // One note of a book about databases, the chapter the ask bar is also open at. Long
+  // enough to run off the left page and onto the right one, as a note in a book does.
+  const noteBody = ({ folded = false, marked = false, lit = false } = {}) => {
+    hn = 0;
+    const hl = (text, colour, n) => lit
+      ? `<mark class="sb-hl sb-c-${colour}">${text}</mark>${n ? `<span class="sb-note-dot sb-c-${colour}">${n}</span>` : ''}`
+      : text;
+    const mark = body => marked
+      ? `<p class="sb-markable is-marked"><button class="sb-mark" type="button" aria-label="Bookmark">${bmk()}</button>${body}</p>`
+      : `<p>${body}</p>`;
+    return `<div class="sb-title-num sb-title-num-alone">07</div><div class="sb-body">
+      ${hd('h1', LEAD, { done: true, tilt: -6, scale: 1.02 })}
+      <p>InnoDB does not read rows from disk. It reads pages: sixteen kilobytes at a time,
+      each one a small document with a header, a directory of the rows inside it, and free
+      space at the end. ${hl('A row is only ever a run of bytes inside a page', 'yellow', 1)}, and
+      almost every cost in the engine follows from that one fact.</p>
+
+      ${hd('h2', 'The page, not the row', { done: true, tilt: -2, scale: 0.97 })}
+      <p>A page holds as many rows as fit. They are not kept in order on the page itself;
+      the directory at its end is, so the engine searches that and then jumps. Changing a
+      row in place stays cheap while the new bytes fit in the free space. When they do not,
+      the row moves and the directory is written again.</p>
+      ${mark(`Two things make a page expensive: it is not in memory, and it is not beside the
+      page read before it. The second is the whole argument for a clustered index.`)}
+
+      ${hd('h2', 'The buffer pool', { done: true, fold: folded, tilt: -7, scale: 1.04 })}
+      <div class="${folded ? 'sb-away' : ''}">
+        <p>The buffer pool is the engine's own copy of the pages it has been using, held in
+        memory and nowhere else. It is 128 MB until somebody changes it, and on a machine
+        doing nothing but MySQL that is the one number worth raising.</p>
+        <ul>
+          <li>A read finds its page in the pool, or faults it in from disk.</li>
+          <li>A write changes the page and marks it dirty; the disk catches up later.</li>
+          <li>A dirty page is never lost in a crash: the redo log was written first.</li>
+        </ul>
+      </div>
+
+      ${hd('h2', 'Reading one row, start to finish', { fold: folded, tilt: 1, scale: 0.95 })}
+      <div class="${folded ? 'sb-away' : ''}">
+        <p>The optimiser picks an index. The engine walks that index from its root, a page
+        at a time, until it reaches the leaf that ${hl('holds the key it is looking for', 'green', 2)}.
+        If the index is the clustered one, the row is in that leaf and the work is over.</p>
+        ${diagram()}
+        <p>If it is a secondary index, the leaf holds the primary key instead, and the whole
+        walk happens again in the clustered index to fetch the row. That second walk is what
+        a covering index exists to avoid.</p>
+      </div>
+
+      ${hd('h3', 'What the LRU list actually does', { done: true, fold: folded, tilt: -3, scale: 1 })}
+      <div class="${folded ? 'sb-away' : ''}">
+        <p>A plain least-recently-used list would be emptied by one large scan: every page
+        it touches is new, so every old page is pushed out. InnoDB splits the list in two,
+        and a page faulted in lands in the middle, at the head of the old half. It is only
+        moved to the young half if it is read again a moment later.</p>
+        <p>So a scan fills and refills the old half and leaves the pages that matter alone.
+        It is the simplest change that makes the whole thing survive an unindexed query.</p>
+      </div>
+
+      ${hd('h3', 'The redo log, in one line', { fold: folded, tilt: -5, scale: 0.98 })}
+      <div class="${folded ? 'sb-away' : ''}">
+        <p>Write down what you are about to do, then do it. Everything else about crash
+        recovery is detail on top of that one sentence.</p>
+      </div>
+
+      <div class="sb-end"></div>
+    </div>`;
+  };
+
+  const node = (x, y, w, text) => `<g class="node">
+      <rect x="${x}" y="${y}" width="${w}" height="54" rx="8" ry="8" stroke-width="1.6"/>
+      <text class="nodeLabel" x="${x + w / 2}" y="${y + 33}" text-anchor="middle" font-size="15">${text}</text>
+    </g>`;
+  const link = (d) => `<path class="flowchart-link" d="${d}" fill="none" marker-end="url(#sb-arrow)"/>`;
+
+  const diagram = () => `<div class="mermaid"><svg viewBox="0 0 560 300" width="560" class="flowchart" role="img">
+    <defs><marker id="sb-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7"
+      orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="currentColor"/></marker></defs>
+    <g class="edgePaths" color="#6e6e73">
+      ${link('M280 60 L280 104')}
+      ${link('M235 158 L150 158 L150 232')}
+      ${link('M325 158 L410 158 L410 232')}
+    </g>
+    <g class="edgeLabels" fill="#6e6e73" font-size="13">
+      <text x="150" y="196" text-anchor="middle" class="edgeLabel">in the pool</text>
+      <text x="410" y="196" text-anchor="middle" class="edgeLabel">not in it</text>
+    </g>
+    <g class="nodes">
+      ${node(170, 6, 220, 'SELECT ... WHERE id = 7')}
+      ${node(190, 104, 180, 'Buffer pool')}
+      ${node(60, 232, 180, 'Read the page')}
+      ${node(320, 232, 180, 'Fault it in from disk')}
+    </g>
+  </svg></div>`;
+
+  const chrome = (side, num) => `<div class="sb-page ${side} ${ACCENT}" style="left:${side === 'is-right' ? 744 : 0}px">
+      <div class="sb-band">How MySQL Is Built</div>
+      <div class="sb-foot">
+        <span class="sb-foot-title">${LEAD}</span>
+        <span class="sb-foot-sep">|</span>
+        <span class="sb-foot-num">${num}</span>
+      </div>
+    </div>`;
+
+  // Two facing pages, the paper of the rest of the book seen edge on at both sides, and one
+  // note running across the fold. The fore-edge sizes are what drawEdges() works out for
+  // page 124 of 842.
+  const spread = () => `<div class="theme-light"><div class="sb-root sb-hang sb-justify sb-double sb-font-hand" style="${GEO}">
+    <div style="position:relative;width:1488px;height:966px">
+      <div class="sb-edge is-left" style="width:19.6px;height:966px;left:-16.6px;clip-path:polygon(100% 0,0% 17.3px,0% calc(100% - 17.3px),100% 100%)"></div>
+      <div class="sb-edge is-right" style="width:28.3px;height:966px;left:1485px;clip-path:polygon(0% 0,100% 20px,100% calc(100% - 20px),0% 100%)"></div>
+      <div class="sb-sheet" style="left:0;width:1488px"></div>
+      ${chrome('is-left', 124)}
+      ${chrome('is-right', 125)}
+      <div class="sb-viewport ${ACCENT}" style="left:0;top:68px;width:1488px;height:846px">
+        <div class="sb-flow markdown-rendered">${noteBody({ marked: true })}</div>
+      </div>
+    </div>
+  </div></div>`;
+
+  // One page, cut off part way down, so the ticks and the folded headings are at the size
+  // they are really read at. Two headings are folded: that is what one press of Revise does.
+  const crop = (h, body) => `<div class="theme-light"><div class="sb-root sb-hang sb-justify sb-font-hand" style="${GEO}">
+    <div class="paper" style="width:744px;height:${h}px">
+      <div class="sb-page is-single ${ACCENT}" style="left:0;height:${h}px">
+        <div class="sb-band">How MySQL Is Built</div>
+      </div>
+      <div class="sb-viewport ${ACCENT}" style="left:0;top:68px;width:744px;height:${h - 68}px">
+        <div class="sb-flow markdown-rendered">${body}</div>
+      </div>
+    </div>
+  </div></div>`;
+
+  // What one press of Revise leaves: the note's headings, a tick beside the ones already
+  // studied, everything under them folded away.
+  const revised = () => {
+    hn = 0;
+    return `<div class="sb-title-num sb-title-num-alone">07</div><div class="sb-body">
+      ${hd('h1', LEAD, { done: true, tilt: -6, scale: 1.02 })}
+      <p>InnoDB does not read rows from disk. It reads pages: sixteen kilobytes at a time,
+      each one a small document with a header, a directory of the rows inside it, and free
+      space at the end.</p>
+      ${hd('h2', 'The page, not the row', { done: true, fold: true, tilt: -2, scale: 0.97 })}
+      ${hd('h2', 'The buffer pool', { done: true, fold: true, tilt: -7, scale: 1.04 })}
+      ${hd('h2', 'Reading one row, start to finish', { done: true, fold: true, tilt: 1, scale: 0.95 })}
+      ${hd('h3', 'What the LRU list actually does', { fold: true, tilt: -3, scale: 1 })}
+      ${hd('h3', 'The redo log, in one line', { fold: true, tilt: -5, scale: 0.98 })}
+      <div class="sb-end"></div>
+    </div>`;
+  };
+  const ticks = () => crop(590, revised());
+  // The page marked up, with the tool palette where it sits in the app: floating over the
+  // foot of the book, not over the words being read.
+  const markup = () => `<div style="position:relative;width:744px">
+    ${crop(566, noteBody({ lit: true, marked: true }))}
+    <div style="position:absolute;left:0;right:0;bottom:-54px;z-index:2;display:flex;justify-content:center">${palette()}</div>
+  </div>`;
+
+  const pieces = { spread, ticks, markup, ask, palette, newbook, newbook2, newbook3, newbook4, newbook5, newbook6, toolbar: bar };
   document.getElementById('here').innerHTML = (pieces[piece] || ask)();
 </script>
 </body>

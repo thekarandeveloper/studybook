@@ -2740,13 +2740,13 @@ export class ReaderView extends ItemView {
     // table, the listing, the diagram. The block is named so it is clear what will go.
     const block = flowEl?.dataset.path ? t.closest<HTMLElement>('.sb-body > *') : null;
     if (block && AskBar.possible() && !/^H[1-6]$/.test(block.tagName)) {
-      const kind = block.matches('.callout') ? 'this callout'
-        : block.tagName === 'TABLE' ? 'this table'
-        : block.tagName === 'PRE' ? 'this code'
-        : block.matches('.mermaid, .sb-diagram, .sb-ph') ? 'this diagram'
-        : block.matches('ul, ol') ? 'this list'
-        : 'this passage';
-      menu.addItem(i => i.setTitle(`Ask Claude about ${kind}`).setIcon('sparkles').onClick(() => this.askbar.askBlock(block, path)));
+      const kind = block.matches('.callout') ? 'callout'
+        : block.tagName === 'TABLE' ? 'table'
+        : block.tagName === 'PRE' ? 'code'
+        : block.matches('.mermaid, .sb-diagram, .sb-ph') ? 'diagram'
+        : block.matches('ul, ol') ? 'list'
+        : 'passage';
+      menu.addItem(i => i.setTitle(`Ask about this ${kind}`).setIcon('sparkles').onClick(() => this.askbar.askBlock(block, path)));
       menu.addSeparator();
     }
     // Bookmarks: the picture or line under the pointer, and always the page itself.
@@ -2761,7 +2761,7 @@ export class ReaderView extends ItemView {
         // A drawing's words are its boxes, and run together they read as one long word
         // ("ViewView modelUse case"). Named one by one, three of them say what it is.
         const said = labelOfDrawing(drawing);
-        menu.addItem(i => i.setTitle(on ? 'Remove bookmark from this diagram' : 'Bookmark this diagram').setIcon('bookmark')
+        menu.addItem(i => i.setTitle(on ? 'Unmark diagram' : 'Bookmark diagram').setIcon('bookmark')
           .onClick(() => {
             const kept = this.plugin.toggleBookmark({ kind: 'image', path, key, label: `Diagram: ${said || 'drawing'}` });
             if (kept) this.nameBookmark(path, key, drawing.getBoundingClientRect());
@@ -2771,25 +2771,25 @@ export class ReaderView extends ItemView {
       if (host) {
         const kind = host.dataset.sbMarkKind === 'image' ? (host.matches('.mermaid, .sb-anim, .sb-diagram, .sb-ph') ? 'diagram' : 'picture') : 'line';
         const on = host.hasClass('is-marked');
-        menu.addItem(i => i.setTitle(on ? `Remove bookmark from this ${kind}` : `Bookmark this ${kind}`)
+        menu.addItem(i => i.setTitle(on ? `Unmark ${kind}` : `Bookmark ${kind}`)
           .setIcon('bookmark').onClick(() => this.bookmarkHost(flowEl.dataset.path!, host)));
       }
       const local = this.geo ? pageOf(t, flowEl, this.geo.pageW) : 0;
       const pageOn = this.plugin.data.bookmarks.some(b => b.path === path && b.key === pageKey(local));
-      menu.addItem(i => i.setTitle(pageOn ? 'Remove bookmark from this page' : 'Bookmark this page')
+      menu.addItem(i => i.setTitle(pageOn ? 'Unmark page' : 'Bookmark page')
         .setIcon('bookmark-plus').onClick(() => this.bookmarkPage(path, local)));
       menu.addSeparator();
     }
     const topic = heading !== undefined ? this.headingsOf(path)[heading]?.text : undefined;
-    menu.addItem(i => i.setTitle(topic ? `Copy location of “${topic.length > 32 ? topic.slice(0, 31) + '…' : topic}”` : 'Copy location').setIcon('copy').onClick(() => this.plugin.copyLocation(path, heading)));
-    if (topic) menu.addItem(i => i.setTitle('Copy location of the note').setIcon('file').onClick(() => this.plugin.copyLocation(path)));
+    menu.addItem(i => i.setTitle('Copy location').setIcon('copy').onClick(() => this.plugin.copyLocation(path, heading)));
+    if (topic) menu.addItem(i => i.setTitle('Copy note location').setIcon('file').onClick(() => this.plugin.copyLocation(path)));
     const sel = activeDocument.getSelection();
     const words = sel && !sel.isCollapsed ? sel.toString() : '';
     if (words.trim()) menu.addItem(i => i.setTitle('Copy').setIcon('clipboard-copy').onClick(() => void navigator.clipboard.writeText(words)));
     if (flowEl?.dataset.path) {
       menu.addSeparator();
-      menu.addItem(i => i.setTitle('Open this note').setIcon('file-text').onClick(() => void this.openNote(false, path)));
-      menu.addItem(i => i.setTitle('Edit beside the book').setIcon('pencil').onClick(() => void this.openNote(true, path)));
+      menu.addItem(i => i.setTitle('Open note').setIcon('file-text').onClick(() => void this.openNote(false, path)));
+      menu.addItem(i => i.setTitle('Edit beside').setIcon('pencil').onClick(() => void this.openNote(true, path)));
     }
     menu.showAtMouseEvent(evt);
   }
@@ -2802,40 +2802,40 @@ export class ReaderView extends ItemView {
     const menu = new Menu();
     const st = this.plugin.data.settings;
 
-    menu.addItem(i => i.setTitle('Mark these pages done').setIcon('check-check').onClick(() => this.markSpread(true)));
-    menu.addItem(i => i.setTitle('Find, contents and notes').setIcon('search').onClick(() => this.contents.openSearch()));
-    menu.addItem(i => i.setTitle(this.isFullscreen() ? 'Leave full screen' : 'Read full screen')
+    menu.addItem(i => i.setTitle('Mark done').setIcon('check-check').onClick(() => this.markSpread(true)));
+    menu.addItem(i => i.setTitle('Find').setIcon('search').onClick(() => this.contents.openSearch()));
+    menu.addItem(i => i.setTitle(this.isFullscreen() ? 'Leave full screen' : 'Full screen')
       .setIcon(this.isFullscreen() ? 'minimize-2' : 'maximize-2').onClick(() => this.toggleFullscreen()));
 
     const here: ReviseScope | 'off' = this.folds.revise ? this.folds.scope : 'off';
     menu.addItem(i => {
-      i.setTitle('Revise mode').setIcon('graduation-cap');
+      i.setTitle('Revise').setIcon('graduation-cap');
       const sub = (i as MenuItem & { setSubmenu(): Menu }).setSubmenu();
       const way = (title: string, what: ReviseScope | 'off') =>
         sub.addItem((x: MenuItem) => x.setTitle(title).setChecked(here === what).onClick(() => this.toggleRevise(what)));
-      way('Close the sections I have ticked', 'done');
-      way('Hide every answer', 'all');
+      way('What I have ticked', 'done');
+      way('Every answer', 'all');
       way('Off', 'off');
     });
     menu.addSeparator();
 
     menu.addItem(i => {
-      i.setTitle('How the page is laid out').setIcon('book-open');
+      i.setTitle('Layout').setIcon('book-open');
       const sub = (i as MenuItem & { setSubmenu(): Menu }).setSubmenu();
       const lay = (title: string, icon: string, value: 'double' | 'single' | 'auto') =>
         sub.addItem((x: MenuItem) => x.setTitle(title).setIcon(icon).setChecked(st.layout === value).onClick(() => this.plugin.setLook({ layout: value })));
       lay('Two pages', 'book-open', 'double');
       lay('One page', 'file', 'single');
-      lay('Fit to the pane', 'maximize', 'auto');
+      lay('Fit the pane', 'maximize', 'auto');
       sub.addSeparator();
       // Text size sets the words again, larger or smaller on the same page; zoom only
       // shows the whole book larger or smaller.
       const text = st.textSize ?? 18;
-      sub.addItem((x: MenuItem) => x.setTitle(`Text bigger (${text} px)`).setIcon('a-large-small')
+      sub.addItem((x: MenuItem) => x.setTitle(`Bigger (${text} px)`).setIcon('a-large-small')
         .setDisabled(text >= TEXT_SIZES[TEXT_SIZES.length - 1]).onClick(() => this.plugin.stepText(1)));
-      sub.addItem((x: MenuItem) => x.setTitle('Text smaller').setIcon('a-large-small')
+      sub.addItem((x: MenuItem) => x.setTitle('Smaller').setIcon('a-large-small')
         .setDisabled(text <= TEXT_SIZES[0]).onClick(() => this.plugin.stepText(-1)));
-      if (text !== 18) sub.addItem((x: MenuItem) => x.setTitle('Text size as the book (18 px)').setIcon('rotate-ccw').onClick(() => this.plugin.setLook({ textSize: 18 })));
+      if (text !== 18) sub.addItem((x: MenuItem) => x.setTitle('As the book (18 px)').setIcon('rotate-ccw').onClick(() => this.plugin.setLook({ textSize: 18 })));
       sub.addSeparator();
       const zoom = Math.round((st.zoom ?? 1) * 100);
       sub.addItem((x: MenuItem) => x.setTitle(`Zoom in (${zoom}%)`).setIcon('zoom-in').onClick(() => this.plugin.setZoom((st.zoom ?? 1) * 1.1)));
@@ -2844,7 +2844,7 @@ export class ReaderView extends ItemView {
     });
 
     menu.addItem(i => {
-      i.setTitle(this.root ? 'Type and paper, this book' : 'Type and paper').setIcon('type');
+      i.setTitle('Look').setIcon('type');
       const sub = (i as MenuItem & { setSubmenu(): Menu }).setSubmenu();
       const look = this.plugin.lookOf(this.root);
       const set = (patch: { font?: 'default' | 'serif' | 'hand'; binding?: 'spiral' | 'normal' }) =>
@@ -2865,11 +2865,11 @@ export class ReaderView extends ItemView {
     });
     menu.addSeparator();
 
-    menu.addItem(i => i.setTitle('Undo (\u2318Z)').setIcon('undo-2').setDisabled(!this.plugin.history.canUndo()).onClick(() => void this.plugin.undo()));
-    menu.addItem(i => i.setTitle('Redo (\u21e7\u2318Z)').setIcon('redo-2').setDisabled(!this.plugin.history.canRedo()).onClick(() => void this.plugin.redo()));
+    menu.addItem(i => i.setTitle('Undo').setIcon('undo-2').setDisabled(!this.plugin.history.canUndo()).onClick(() => void this.plugin.undo()));
+    menu.addItem(i => i.setTitle('Redo').setIcon('redo-2').setDisabled(!this.plugin.history.canRedo()).onClick(() => void this.plugin.redo()));
     menu.addSeparator();
-    menu.addItem(i => i.setTitle('Open this note').setIcon('file-text').onClick(() => this.openNote(false)));
-    menu.addItem(i => i.setTitle('Edit beside the book').setIcon('pencil').onClick(() => this.openNote(true)));
+    menu.addItem(i => i.setTitle('Open note').setIcon('file-text').onClick(() => this.openNote(false)));
+    menu.addItem(i => i.setTitle('Edit beside').setIcon('pencil').onClick(() => this.openNote(true)));
     menu.showAtMouseEvent(evt);
   }
 

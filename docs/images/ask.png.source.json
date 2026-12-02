@@ -4,8 +4,8 @@
   "from": "docs/images/src/card.html",
   "screen": "shots/ask.png",
   "note": "Product shot framed by the card template.",
-  "words": "Ask about the page — Answered by the Claude CLI on your own machine. Nothing leaves it until you press Ask.",
+  "words": "Ask — Answered by the Claude on your own machine. Nothing leaves it until you press Ask.",
   "size": "1080x700 at 2x",
-  "commit": "66509dd",
+  "commit": "d38f620",
   "licence": "MIT, with Kalam under the SIL Open Font License 1.1"
 }
