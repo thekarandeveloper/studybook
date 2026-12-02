@@ -8,6 +8,8 @@
 // Annotations live in the plugin's data, keyed by note path. The note itself is never
 // written to.
 
+import type { Spoken } from './audio.ts';
+
 export type Color = 'yellow' | 'green' | 'blue' | 'pink' | 'purple';
 export const COLORS: Color[] = ['yellow', 'green', 'blue', 'pink', 'purple'];
 
@@ -19,6 +21,8 @@ export interface Annotation {
   color: Color;
   /** The sticky note. Empty for a plain highlight. */
   note: string;
+  /** A recording pinned to the same words, where one was made. */
+  audio?: Spoken;
   created: number;
   updated: number;
 }

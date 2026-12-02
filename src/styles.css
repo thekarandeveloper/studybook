@@ -1498,7 +1498,18 @@ body.sb-fs .sb-contents .sb-progress-bar { background: rgba(255, 255, 255, 0.16)
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
   box-shadow: 0 1px 1px rgba(0, 0, 0, 0.2);
 }
-.sb-lib-label { padding: 4px 16px 6px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); }
+.sb-lib-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 6px 16px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.sb-lib-label > span { flex: 1; min-width: 0; }
 .sb-lib-list { padding: 0 8px 20px; }
 .sb-lib-book {
   position: relative;
@@ -2300,6 +2311,72 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
   resize: none;
 }
 .sb-root textarea.sb-sticky-text::placeholder { color: var(--sb-ink-3); }
+/* A spoken note: recording, and playing back what was said. Both sit on the sticky's own
+   paper, so they take its ink rather than the app's. */
+.sb-sticky-voice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0 2px;
+}
+.sb-sticky-voice.is-live { color: var(--sb-ink-1, inherit); }
+.sb-sticky-dot {
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #d7263d;
+  animation: sb-rec 1.1s ease-in-out infinite;
+}
+@keyframes sb-rec {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+.sb-sticky-time {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--sb-ink-2, inherit);
+}
+.sb-root button.sb-sticky-stop,
+.sb-root button.sb-sticky-play,
+.sb-root button.sb-sticky-mic {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.sb-root button.sb-sticky-stop {
+  margin-left: auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.07);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 620;
+}
+.sb-root button.sb-sticky-stop:hover { background: rgba(0, 0, 0, 0.12); }
+.sb-sticky-stop .svg-icon { width: 11px; height: 11px; }
+.sb-root button.sb-sticky-play {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.08);
+}
+.sb-root button.sb-sticky-play:hover { background: rgba(0, 0, 0, 0.14); }
+.sb-sticky-play .svg-icon { width: 13px; height: 13px; }
+.sb-sticky-line {
+  flex: 1;
+  min-width: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.12);
+  overflow: hidden;
+}
+.sb-sticky-run { height: 100%; width: 0; border-radius: 2px; background: currentColor; opacity: 0.55; }
 .sb-sticky-foot { display: flex; align-items: center; gap: 6px; padding-top: 6px; border-top: 1px solid rgba(0, 0, 0, 0.08); }
 .theme-dark .sb-sticky-foot { border-top-color: rgba(255, 255, 255, 0.08); }
 .sb-root button.sb-sticky-color {
@@ -3913,34 +3990,106 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 /* ── a new book ────────────────────────────────────────────────────────────
    The one window in StudyBook that makes files, so it reads as a form that has to be
    agreed with rather than a panel that does things as you touch it. */
-.sb-new-modal { width: min(560px, 92vw); }
+/* The new-book window: one question to a page. */
+.sb-new-modal { width: min(540px, 92vw); }
 .sb-new-modal .modal-close-button { z-index: 2; }
 .sb-new { display: flex; flex-direction: column; gap: 14px; font-family: var(--sb-face); }
-.sb-new-title { font-size: 19px; font-weight: 680; letter-spacing: -0.015em; }
-.sb-new-sub { margin-top: -10px; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
-.sb-new-field { display: flex; }
-.sb-root textarea.sb-new-topic {
+/* Back, and how far along. The row keeps its height whether or not there is a way back,
+   so the question under it does not move between pages. */
+.sb-new-top { display: flex; align-items: center; gap: 10px; min-height: 26px; margin: -4px 0 -6px; }
+.sb-root button.sb-new-back {
+  all: unset;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-left: -6px;
+  border-radius: 8px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.sb-root button.sb-new-back:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.sb-new-back .svg-icon { width: 17px; height: 17px; }
+.sb-new-marks { display: flex; gap: 4px; margin-left: auto; }
+.sb-new-mark {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text-normal) 13%, transparent);
+  transition: background-color 220ms ease;
+}
+.sb-new-mark.is-done { background: var(--sb-accent); }
+/* A page arrives from the side: the same window, one question on. */
+.sb-new-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  opacity: 0;
+  transform: translateX(10px);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+.sb-new-page.is-in { opacity: 1; transform: none; }
+.sb-new-q { font-size: 20px; font-weight: 680; letter-spacing: -0.02em; line-height: 1.25; }
+.sb-new-hint { margin-top: -8px; font-size: 12.5px; line-height: 1.5; color: var(--text-muted); }
+/* The answers: a sentence each, and the one in hand is marked. */
+.sb-new-opts { display: flex; flex-direction: column; gap: 8px; }
+.sb-root button.sb-new-opt {
   all: unset;
   box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
   width: 100%;
-  padding: 11px 13px;
+  padding: 12px 14px;
   border-radius: 13px;
-  background: var(--background-secondary);
-  border: 1px solid color-mix(in srgb, var(--text-normal) 10%, transparent);
-  font-family: inherit;
-  font-size: 14.5px;
-  line-height: 1.45;
-  resize: none;
+  border: 1px solid color-mix(in srgb, var(--text-normal) 11%, transparent);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
 }
-.sb-root textarea.sb-new-topic:focus { border-color: color-mix(in srgb, var(--sb-accent) 55%, transparent); }
-.sb-new-row { display: flex; flex-direction: column; gap: 7px; }
-.sb-new-label { font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-faint); }
+.sb-root button.sb-new-opt:hover { background: var(--background-modifier-hover); }
+.sb-root button.sb-new-opt.is-on {
+  border-color: color-mix(in srgb, var(--sb-accent) 60%, transparent);
+  background: color-mix(in srgb, var(--sb-accent) 9%, transparent);
+}
+.sb-new-opt-w { flex: 1; min-width: 0; }
+.sb-new-opt-t { font-size: 14px; font-weight: 650; letter-spacing: -0.01em; }
+.sb-new-opt-h { margin-top: 2px; font-size: 12px; line-height: 1.45; color: var(--text-muted); }
+.sb-new-opt-i {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--sb-accent) 12%, transparent);
+  color: var(--sb-accent);
+}
+.sb-new-opt-i .svg-icon { width: 18px; height: 18px; }
+.sb-new-opt-c {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--text-normal) 20%, transparent);
+  color: transparent;
+}
+.sb-new-opt.is-on .sb-new-opt-c {
+  border-color: var(--sb-accent);
+  background: var(--sb-accent);
+  color: #fff;
+}
+.sb-new-opt-c .svg-icon { width: 13px; height: 13px; }
+.sb-new-opt.is-wide .sb-new-opt-c { display: none; }
+/* What the book is read on, which is a smaller question than the rest. */
+.sb-new-label { font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-faint); margin-bottom: -7px; }
 .sb-new-seg { display: flex; gap: 6px; flex-wrap: wrap; }
 .sb-root button.sb-new-segbtn {
   all: unset;
   box-sizing: border-box;
   flex: 1 1 0;
-  min-width: 108px;
+  min-width: 100px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -3957,104 +4106,65 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 }
 .sb-new-segname { font-size: 13px; font-weight: 620; }
 .sb-new-seghint { font-size: 11px; color: var(--text-faint); }
-/* The answers most books do not need, behind one word. */
-.sb-root button.sb-new-reveal {
+/* What is being studied, and what the book is called. */
+.sb-new-field { display: flex; }
+.sb-root textarea.sb-new-topic {
   all: unset;
-  align-self: flex-start;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 2px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: var(--background-secondary);
+  border: 1px solid color-mix(in srgb, var(--text-normal) 10%, transparent);
   font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-muted);
-  cursor: pointer;
+  font-size: 15px;
+  line-height: 1.5;
+  resize: none;
 }
-.sb-root button.sb-new-reveal:hover { color: var(--text-normal); }
-.sb-new-chev { display: flex; transition: transform 160ms ease; }
-.sb-new-chev .svg-icon { width: 15px; height: 15px; }
-.sb-root button.sb-new-reveal.is-on .sb-new-chev,
-.sb-root button.sb-new-reveal.is-open .sb-new-chev { transform: rotate(90deg); }
-/* Shut, it takes no room and no attention; open, it grows rather than appearing. */
-.sb-new-extra {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 200ms ease;
-}
-.sb-new-extra > * { overflow: hidden; }
-.sb-new-extra.is-open { grid-template-rows: 1fr; }
-.sb-new-extra-in { display: flex; flex-direction: column; gap: 14px; min-height: 0; padding-top: 2px; }
+.sb-root textarea.sb-new-topic:focus { border-color: color-mix(in srgb, var(--sb-accent) 55%, transparent); }
 .sb-root input.sb-new-text {
   all: unset;
   box-sizing: border-box;
   width: 100%;
-  padding: 8px 11px;
-  border-radius: 10px;
+  padding: 9px 12px;
+  border-radius: 11px;
   background: var(--background-secondary);
   border: 1px solid color-mix(in srgb, var(--text-normal) 10%, transparent);
   font-family: inherit;
-  font-size: 13.5px;
+  font-size: 14px;
 }
+.sb-root input.sb-new-text.sb-new-big { padding: 12px 14px; font-size: 16px; font-weight: 600; }
 .sb-root input.sb-new-text:focus { border-color: color-mix(in srgb, var(--sb-accent) 55%, transparent); }
-.sb-new-aside { margin-top: -6px; font-size: 11.5px; line-height: 1.45; color: var(--text-faint); }
-/* Where a book is being brought in from: the folder, and what was found in it. */
-.sb-new-chev.is-still { transform: none; }
-.sb-root button.sb-new-reveal.is-open .sb-new-chev.is-still { transform: none; }
-.sb-new-from {
+/* Choosing a folder to bring notes in from. */
+.sb-root button.sb-new-pick {
+  all: unset;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 11px 13px;
+  gap: 10px;
+  padding: 12px 14px;
   border-radius: 13px;
-  background: var(--background-secondary);
-  border: 1px solid color-mix(in srgb, var(--sb-accent) 35%, transparent);
-}
-.sb-new-from-i {
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--sb-accent) 14%, transparent);
-  color: var(--sb-accent);
-}
-.sb-new-from-i .svg-icon { width: 17px; height: 17px; }
-.sb-new-from-w { flex: 1; min-width: 0; }
-.sb-new-from-t {
-  font-size: 13.5px;
-  font-weight: 650;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sb-new-from-h { font-size: 11.5px; color: var(--text-faint); }
-.sb-root button.sb-new-from-x {
-  all: unset;
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
+  border: 1px dashed color-mix(in srgb, var(--text-normal) 22%, transparent);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--text-muted);
   cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
 }
-.sb-root button.sb-new-from-x:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
-.sb-new-from-x .svg-icon { width: 15px; height: 15px; }
-.sb-root select.sb-new-select {
-  width: 100%;
-  padding: 8px 10px;
-  border-radius: 10px;
-  font-family: inherit;
-  font-size: 13px;
+.sb-root button.sb-new-pick:hover {
+  color: var(--text-normal);
+  border-color: color-mix(in srgb, var(--sb-accent) 50%, transparent);
+  background: color-mix(in srgb, var(--sb-accent) 7%, transparent);
 }
+.sb-new-pick-i { display: grid; place-items: center; color: var(--sb-accent); }
+.sb-new-pick .svg-icon { width: 17px; height: 17px; }
+/* One thing that is on or off. */
 .sb-new-check {
   display: flex;
   gap: 10px;
   align-items: flex-start;
-  padding: 9px 11px;
+  padding: 10px 12px;
   border-radius: 11px;
   border: 1px solid color-mix(in srgb, var(--text-normal) 11%, transparent);
   cursor: pointer;
@@ -4070,15 +4180,15 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
   place-items: center;
   border-radius: 6px;
   border: 1.5px solid color-mix(in srgb, var(--text-normal) 24%, transparent);
-  color: #fff;
+  color: transparent;
 }
-.sb-new-check.is-on .sb-new-box { background: var(--sb-accent); border-color: var(--sb-accent); }
+.sb-new-check.is-on .sb-new-box { background: var(--sb-accent); border-color: var(--sb-accent); color: #fff; }
 .sb-new-box .svg-icon { width: 13px; height: 13px; }
 .sb-new-check-t { font-size: 13px; font-weight: 620; }
 .sb-new-check-h { font-size: 11.5px; line-height: 1.4; color: var(--text-faint); }
-.sb-new-note { font-size: 12.5px; line-height: 1.5; color: var(--text-muted); }
+/* The plan, before a single file is made. */
 .sb-new-list {
-  max-height: 300px;
+  max-height: 290px;
   overflow-y: auto;
   padding: 10px 12px;
   border-radius: 13px;
@@ -4094,42 +4204,139 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 .sb-new-steps { display: flex; flex-direction: column; gap: 6px; }
 .sb-new-step { font-size: 12.5px; color: var(--text-muted); }
 .sb-new-step.is-waiting { display: flex; align-items: center; gap: 8px; color: var(--text-normal); }
-.sb-new-acts { display: flex; gap: 8px; justify-content: flex-end; }
+.sb-new-acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 2px; }
 .sb-root button.sb-new-btn {
   all: unset;
   box-sizing: border-box;
-  padding: 9px 15px;
+  padding: 10px 16px;
   border-radius: 11px;
   border: 1px solid color-mix(in srgb, var(--text-normal) 14%, transparent);
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 620;
   cursor: pointer;
 }
 .sb-root button.sb-new-btn:hover { background: var(--background-modifier-hover); }
 .sb-root button.sb-new-btn.is-primary { border-color: transparent; background: var(--sb-accent); color: #fff; }
 .sb-root button.sb-new-btn.is-primary:hover { filter: brightness(1.08); }
+@media (prefers-reduced-motion: reduce) {
+  .sb-new-page { transition: none; opacity: 1; transform: none; }
+}
 
 /* New book, in the library, where the books are. */
+/* The plus on the shelf's heading: a quiet square until it is wanted. */
 .sb-root button.sb-lib-new {
+  all: unset;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+.sb-root button.sb-lib-new:hover {
+  color: var(--sb-accent);
+  background: color-mix(in srgb, var(--sb-accent) 12%, transparent);
+}
+.sb-lib-new .svg-icon { width: 15px; height: 15px; }
+
+/* ── Nothing here yet ─────────────────────────────────────────────────────────
+   A pane with nothing in it says what it is for and gives the way out of it. Both
+   of these are centred, quiet, and small enough not to look like an error. */
+.sb-nothing {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 40px;
+  text-align: center;
+  font-family: var(--sb-face);
+  pointer-events: auto;
+}
+.sb-nothing-i {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--sb-accent) 11%, transparent);
+  color: var(--sb-accent);
+}
+.sb-nothing-i .svg-icon { width: 26px; height: 26px; }
+.sb-nothing-t { font-size: 17px; font-weight: 660; letter-spacing: -0.015em; }
+.sb-nothing-h {
+  max-width: 34ch;
+  margin-top: -6px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+.sb-nothing-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 4px; }
+.sb-root button.sb-nothing-btn {
+  all: unset;
+  box-sizing: border-box;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--text-normal) 14%, transparent);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 620;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+.sb-root button.sb-nothing-btn:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
+.sb-root button.sb-nothing-btn.is-primary {
+  border-color: transparent;
+  background: var(--sb-accent);
+  color: #fff;
+}
+.sb-root button.sb-nothing-btn.is-primary:hover { filter: brightness(1.08); color: #fff; }
+
+/* The shelf, before there is anything on it. */
+.sb-lib-none {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+  padding: 44px 22px;
+  text-align: center;
+  font-family: var(--sb-face);
+}
+.sb-lib-none-i {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--sb-accent) 11%, transparent);
+  color: var(--sb-accent);
+}
+.sb-lib-none-i .svg-icon { width: 23px; height: 23px; }
+.sb-lib-none-t { font-size: 15px; font-weight: 660; letter-spacing: -0.015em; }
+.sb-lib-none-h { margin-top: -6px; font-size: 12.5px; line-height: 1.55; color: var(--text-muted); }
+.sb-root button.sb-lib-none-btn {
   all: unset;
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 7px;
-  margin: 2px 0 2px;
-  padding: 8px 10px;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 9px 14px;
   border-radius: 10px;
-  border: 1px dashed color-mix(in srgb, var(--text-normal) 20%, transparent);
-  color: var(--text-muted);
+  background: var(--sb-accent);
+  color: #fff;
+  font-family: inherit;
   font-size: 12.5px;
-  font-weight: 620;
+  font-weight: 650;
   cursor: pointer;
-  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
 }
-.sb-root button.sb-lib-new:hover {
-  color: var(--text-normal);
-  border-color: color-mix(in srgb, var(--sb-accent) 45%, transparent);
-  background: color-mix(in srgb, var(--sb-accent) 7%, transparent);
-}
-.sb-lib-new-i { display: grid; place-items: center; }
-.sb-lib-new .svg-icon { width: 14px; height: 14px; }
+.sb-root button.sb-lib-none-btn:hover { filter: brightness(1.08); }
+.sb-lib-none-btn-i { display: grid; place-items: center; }
+.sb-lib-none-btn .svg-icon { width: 15px; height: 15px; }

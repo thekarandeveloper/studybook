@@ -14,20 +14,27 @@ book for *Move up*, *Move down*, *Move to top*, *Back to name order* and *Colour
 waits, folded away, under **Archived** at the bottom, where right-click → *Unarchive*
 brings it back.
 
-**A new book.** *New book* at the top of the library. Say what it is about and press *Plan
-it*: the chapters, the notes in each and the headings inside them come back as a plan, and
-nothing is created until that plan is on the screen and you agree with it. *Make it empty*
-skips all of it and makes a folder with one note to write yourself. **Paper** is what the
-book is read on — *Notebook* (handwriting on a spiral pad), *Textbook* (serif, sewn spine)
-or *Plain* — and belongs to that book alone. Under **More**: what it is called, how much of
-the subject, what it is for, how it reads, and whether Claude looks it up first.
+**A new book.** The plus beside **Books** in the library. The first page asks which way:
 
-**Bring in notes you already have.** In the same window: choose a folder on this machine —
-a repo with a README, a docs folder, notes written somewhere else — and the book is made
-from the Markdown in it. Subfolders become chapters, a README is read first, and the text
-is copied in exactly as it was written. Nothing in the folder you chose is changed, and
-only `.md`, `.markdown`, `.mdx` and `.txt` are taken; `node_modules`, `.git` and the rest
-are passed over. Desktop only, because a phone has no folder to read.
+- *Make one for me* — say what you want to study and answer three short questions (what you
+  need it for, how much of it, how the notes should read). The chapters, the notes in each
+  and the headings inside them come back as a plan, and nothing is created until that plan
+  is on the screen and you agree with it.
+- *Start empty* — a folder with one note in it, for you to write.
+- *From notes I already have* — below.
+
+Each page asks one thing, and choosing an answer moves on by itself; the arrow at the top
+left goes back. On the last page: what the book is **called**, and what it **looks like** —
+*Notebook* (handwriting on a spiral pad), *Textbook* (serif, sewn spine) or *Plain*. The
+look belongs to that book alone.
+
+**Bring in notes you already have.** *From notes I already have* on the first page: choose
+a folder on this machine — a repo with a README, a docs folder, notes written somewhere
+else — and the book is made from the Markdown in it. Subfolders become chapters, a README
+is read first, and the text is copied in exactly as it was written. Nothing in the folder
+you chose is changed, and only `.md`, `.markdown`, `.mdx` and `.txt` are taken;
+`node_modules`, `.git` and the rest are passed over. Desktop only, because a phone has no
+folder to read.
 
 **Open a book.** From the library, or right-click any folder: **Open as StudyBook** (the
 vault root is the whole vault). Right-click a note:
@@ -124,12 +131,21 @@ colours, and ⌘Z or the undo button takes back the last thing drawn. Drawings a
 to the paragraph they start on, so they move with it when the text reflows. Esc puts the
 pen down.
 
-**Highlights and sticky notes.** Without the highlighter, select any text. A bar appears with five colours and
-**Note**. A colour highlights; Note highlights and opens a sticky card to write on. A
+**Highlights and sticky notes.** Without the highlighter, select any text. A bar appears with five colours,
+**Note** and **Say**. A colour highlights; Note highlights and opens a sticky card to write on. A
 note shows as a small numbered dot where its highlight ends. Click a highlight or dot to
 edit, recolour or remove it. All of them are listed under **Notes** in the contents
 drawer, in reading order, with *Copy all as Markdown*. Choosing one turns to it and makes it
 blink for two seconds; a topic chosen from the contents blinks the same way.
+
+**Say it instead of writing it.** **Say** on the selection bar highlights the words and
+starts recording at once; the microphone at the bottom of an open note does the same for a
+note you already have. *Stop* keeps it, and the note then plays it back where it sits. The
+first recording asks for the microphone, which macOS grants to Obsidian itself in System
+Settings → Privacy & Security → Microphone. Recordings are kept as files in
+`.studybook/audio/` beside the plugin's own data, and are deleted with the highlight they
+belong to. Nothing is written into the note's own text. Desktop and mobile both, wherever
+the microphone can be reached.
 
 **Revise mode.** The mortarboard in the toolbar, or *R*. The first press closes only the
 sections you have ticked, so the book reads as the list of what it still asks of you; the

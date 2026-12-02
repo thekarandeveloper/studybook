@@ -130,21 +130,42 @@
     </div></div>
   </div></div>`;
 
-  const seg = (items, on) => items.map(([n, h]) =>
-    `<button class="sb-new-segbtn${n === on ? ' is-on' : ''}"><span class="sb-new-segname">${n}</span><span class="sb-new-seghint">${h}</span></button>`).join('');
+  const opt = (name, says, on, icon) => `<button class="sb-new-opt${icon ? ' is-wide' : ''}${on ? ' is-on' : ''}">
+      ${icon ? `<div class="sb-new-opt-i">${icon}</div>` : ''}
+      <div class="sb-new-opt-w"><div class="sb-new-opt-t">${name}</div><div class="sb-new-opt-h">${says}</div></div>
+      ${icon ? '' : `<div class="sb-new-opt-c">${I.check}</div>`}
+    </button>`;
 
-  const newbook = () => `<div class="sheet"><div class="sb-root sb-new" style="width:520px">
-    <div class="sb-new-title">A new book</div>
-    <div class="sb-new-sub">Say what it is about. The chapters come back as a plan before anything is written.</div>
-    <div class="sb-new-field"><textarea class="sb-new-topic" rows="2" placeholder="SwiftUI state — or: everything I need for the iOS interview"></textarea></div>
-    <button class="sb-new-reveal"><span class="sb-new-chev is-still">${I.folder}</span><span>Bring in notes I already have</span></button>
-    <div class="sb-new-row"><div class="sb-new-label">Paper</div><div class="sb-new-seg">${seg([['Notebook','Handwriting, spiral pad'],['Textbook','Serif, sewn spine'],['Plain','The app’s own type']], 'Notebook')}</div></div>
-    <div class="sb-new-check is-on"><div class="sb-new-box">${I.check}</div><div class="sb-new-words"><div class="sb-new-check-t">Write the notes too</div><div class="sb-new-check-h">Each note is drafted. Off, they are made as headings for you to fill in.</div></div></div>
-    <button class="sb-new-reveal"><span class="sb-new-chev">${I.next}</span><span>More</span></button>
-    <div class="sb-new-acts"><button class="sb-new-btn">Make it empty</button><button class="sb-new-btn is-primary">Plan it</button></div>
+  const marks = (n, at) => `<div class="sb-new-marks">${Array.from({ length: n }, (_, i) => `<div class="sb-new-mark${i <= at ? ' is-done' : ''}"></div>`).join('')}</div>`;
+
+  const newbook = () => `<div class="sheet"><div class="sb-root sb-new" style="width:500px">
+    <div class="sb-new-top"></div>
+    <div class="sb-new-page is-in">
+      <div class="sb-new-q">A new book</div>
+      <div class="sb-new-hint">A book is a folder of notes, read two pages at a time.</div>
+      <div class="sb-new-opts">
+        ${opt('Make one for me', 'Say what you want to learn and StudyBook writes the chapters, the notes and the headings in them.', true, I.spark)}
+        ${opt('Start empty', 'A book with nothing in it yet. You write every note yourself.', false, I.filePen)}
+        ${opt('From notes I already have', 'Turn a folder on this computer into a book. Your notes are copied in, never changed.', false, I.folder)}
+      </div>
+    </div>
   </div></div>`;
 
-  const pieces = { ask, palette, newbook, toolbar: bar };
+  const newbook2 = () => `<div class="sheet"><div class="sb-root sb-new" style="width:500px">
+    <div class="sb-new-top"><button class="sb-new-back">${I.chevron}</button>${marks(6, 2)}</div>
+    <div class="sb-new-page is-in">
+      <div class="sb-new-q">What do you need it for?</div>
+      <div class="sb-new-hint">This changes what the notes talk about.</div>
+      <div class="sb-new-opts">
+        ${opt('Just the big picture', 'The shape of the subject and the words it uses.', false)}
+        ${opt('Why it works', 'The reasons under it, and where they stop working.', false)}
+        ${opt('To get through an interview', 'The questions people are asked, and what a good answer has in it.', true)}
+        ${opt('To actually do it', 'The steps, in order, with the mistakes people make.', false)}
+      </div>
+    </div>
+  </div></div>`;
+
+  const pieces = { ask, palette, newbook, newbook2, toolbar: bar };
   document.getElementById('here').innerHTML = (pieces[piece] || ask)();
 </script>
 </body>

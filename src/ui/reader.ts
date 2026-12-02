@@ -300,6 +300,41 @@ export class ReaderView extends ItemView {
 
   // ── the book ────────────────────────────────────────────────────────────
 
+  /** Shown in place of the pages when the book has none: what it is, and the way out. */
+  private showNothing() {
+    this.spreadEl.empty();
+    this.nothingEl?.remove();
+    const whole = !this.root;
+    const any = this.app.vault.getMarkdownFiles().length > 0;
+    const box = this.deskEl.createDiv({ cls: 'sb-nothing' });
+    this.nothingEl = box;
+    const mark = box.createDiv({ cls: 'sb-nothing-i' });
+    setIcon(mark, any ? 'book-open' : 'book-plus');
+    box.createDiv({
+      cls: 'sb-nothing-t',
+      text: !any ? 'Nothing to read yet' : whole ? 'No notes in this vault' : 'This book has no notes yet',
+    });
+    box.createDiv({
+      cls: 'sb-nothing-h',
+      text: !any
+        ? 'A book is a folder of notes. Make one and StudyBook can write the chapters for you, or start it empty and write it yourself.'
+        : whole
+          ? 'Every folder of notes shows up here as a book. Make one to start.'
+          : 'Put a note in this folder, or make a new book and let StudyBook lay the chapters out.',
+    });
+    const acts = box.createDiv({ cls: 'sb-nothing-acts' });
+    const make = acts.createEl('button', { cls: 'sb-nothing-btn is-primary', text: 'Make a book', attr: { type: 'button' } });
+    make.onclick = () => this.plugin.newBook(this.root);
+    if (!whole) {
+      const add = acts.createEl('button', { cls: 'sb-nothing-btn', text: 'Add the first note', attr: { type: 'button' } });
+      add.onclick = () => void this.plugin.addNote(this.root);
+    }
+    const open = acts.createEl('button', { cls: 'sb-nothing-btn', text: 'Open the library', attr: { type: 'button' } });
+    open.onclick = () => void this.plugin.openLibrary();
+  }
+
+  private nothingEl: HTMLElement | null = null;
+
   private async loadBook(keep?: { id: string; local: number }) {
     const gen = ++this.generation;
     // A count of the old book's pages is no use for the new one.
@@ -1793,6 +1828,11 @@ export class ReaderView extends ItemView {
     this.trace('render');
     const g = this.geo;
     if (!g || !this.book) return;
+    // A book with no pages: say so on the desk, rather than leaving somebody looking at an
+    // empty pane wondering whether it is still loading.
+    if (!this.map.total) { this.showNothing(); return; }
+    this.nothingEl?.remove();
+    this.nothingEl = null;
     for (const f of this.flows.values()) if (f.el.parentElement !== this.stashEl) this.stashEl.appendChild(f.el);
     const spread = this.spreadEl;
     // A page part way through turning stays where it is, on top, until it lands: a redraw

@@ -25,6 +25,7 @@ import { handleUri, STATUS_FILE, StudyBookApi } from './ui/api.ts';
 import type { Ink, InkColor, InkStore } from './core/ink.ts';
 import { ASK_DEFAULTS, buildPrompt, cleanGloss, cliArgs, contextFor, GLOSS, GLOSS_SYSTEM, putAsk, readResult, SYSTEM, trailOf, uuid, type Ask, type AskSettings, type Asks } from './core/ask.ts';
 import { cliPath, runClaude } from './core/claude.ts';
+import { spokenPath } from './core/audio.ts';
 import { readText, type Scan } from './core/disk.ts';
 import { arrange, importFiles, type ImportPlan } from './core/import.ts';
 import { dropBookmark, renameBookmarks, toggleBookmark, type Bookmark } from './core/bookmarks.ts';
@@ -553,6 +554,25 @@ export default class StudyBookPlugin extends Plugin {
     return this.app.workspace.getLeavesOfType(LIBRARY_TYPE).map(l => l.view).filter((v): v is LibraryView => v instanceof LibraryView);
   }
 
+  /**
+   * The first note of a book that has none. Made in the book's own folder and opened for
+   * writing, which is the one thing somebody looking at an empty book wants to do next.
+   */
+  async addNote(root: string): Promise<void> {
+    const folder = root.replace(/\/+$/, '');
+    const title = safeName(folder ? folder.slice(folder.lastIndexOf('/') + 1).replace(/^\d+[-_. ]+/, '') : this.app.vault.getName()) || 'Note';
+    let path = `${folder ? `${folder}/` : ''}01-${title}.md`;
+    for (let n = 2; this.app.vault.getAbstractFileByPath(path); n++) {
+      path = `${folder ? `${folder}/` : ''}01-${title} ${n}.md`;
+    }
+    try {
+      const file = await this.app.vault.create(path, `# ${title}\n\n## \n\n`);
+      await this.app.workspace.getLeaf(true).openFile(file);
+    } catch (e) {
+      new Notice(`StudyBook: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
   /** A new book: a folder of notes, planned first and written only when it is agreed. */
   newBook(parent = '') {
     new NewBookModal(this.app, this, parent).open();
@@ -672,7 +692,41 @@ export default class StudyBookPlugin extends Plugin {
     this.annotationsChanged(path);
   }
 
-  updateAnnotation(path: string, id: string, patch: Partial<Pick<Annotation, 'note' | 'color' | 'quote' | 'prefix' | 'suffix'>>) {
+  /**
+   * A recording, kept beside the plugin's own data rather than in the vault's notes: it
+   * belongs to the highlight, not to the note's text, and the note's file is never touched.
+   */
+  async saveSpoken(id: string, data: ArrayBuffer, ext: string): Promise<string> {
+    const dir = `${BACKUP_DIR}/audio`;
+    if (!this.app.vault.getAbstractFileByPath(dir)) {
+      try {
+        await this.app.vault.createFolder(dir);
+      } catch { /* another view made it first */ }
+    }
+    const path = spokenPath(id, ext, dir);
+    const old = this.app.vault.getAbstractFileByPath(path);
+    if (old instanceof TFile) await this.app.vault.modifyBinary(old, data);
+    else await this.app.vault.createBinary(path, data);
+    return path;
+  }
+
+  /** Where a recording can be played from. */
+  spokenSrc(file: string): string {
+    const f = this.app.vault.getAbstractFileByPath(file);
+    return f instanceof TFile ? this.app.vault.getResourcePath(f) : '';
+  }
+
+  /** Thrown away with the highlight it was pinned to, or on its own. */
+  async dropSpoken(file: string): Promise<void> {
+    const f = this.app.vault.getAbstractFileByPath(file);
+    if (f instanceof TFile) {
+      try {
+        await this.app.fileManager.trashFile(f);
+      } catch { /* already gone */ }
+    }
+  }
+
+  updateAnnotation(path: string, id: string, patch: Partial<Pick<Annotation, 'note' | 'color' | 'quote' | 'prefix' | 'suffix' | 'audio'>>) {
     const a = this.data.annotations[path]?.find(x => x.id === id);
     if (!a) return;
     const recolour = (patch.color !== undefined && patch.color !== a.color) || (patch.quote !== undefined && patch.quote !== a.quote);
@@ -690,6 +744,9 @@ export default class StudyBookPlugin extends Plugin {
   deleteAnnotation(path: string, id: string) {
     const list = this.data.annotations[path];
     if (!list) return;
+    // The recording goes with it: a file nothing points at is a file nobody can find.
+    const spoken = list.find(x => x.id === id)?.audio;
+    if (spoken) void this.dropSpoken(spoken.file);
     this.track('annotations', [path], 'Highlight', () => {
       this.data.annotations[path] = list.filter(x => x.id !== id);
       if (this.data.annotations[path].length === 0) delete this.data.annotations[path];

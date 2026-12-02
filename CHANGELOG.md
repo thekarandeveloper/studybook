@@ -5,6 +5,23 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+
+- **Say it instead of writing it.** A highlight's sticky note can hold a recording: *Say*
+  on the selection bar highlights the words and starts listening, and the microphone on an
+  open note records into it. Recordings are kept in the plugin's own folder, play back in
+  the note itself, and go when the highlight does. The note's file is never touched.
+- **A new book, one question to a page.** The window asks what kind of book it is, then one
+  thing at a time — what you want to study, what you need it for, how much, how it should
+  read — and choosing an answer turns the page by itself. Three ways in: StudyBook writes
+  it, you write it, or it is made from notes you already have.
+- **Empty states.** A shelf with no books on it, and a book with no notes in it, now say
+  what they are for and offer the way out of them.
+
+### Changed
+
+- New book is a plus on the library's own *Books* heading, not a dashed button under it.
+
 ## [1.0.0]
 
 First public release.

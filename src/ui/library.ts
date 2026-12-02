@@ -87,6 +87,24 @@ export class LibraryView extends ItemView {
     const books = all.filter(n => !put.has(n.path));
     const archived = all.filter(n => put.has(n.path));
 
+    // A shelf with nothing on it says so, and says what to do about it: an empty list with
+    // a heading over it looks like something that failed to load.
+    if (!books.length && !archived.length) {
+      const none = el.createDiv({ cls: 'sb-lib-none' });
+      const mark = none.createDiv({ cls: 'sb-lib-none-i' });
+      setIcon(mark, 'book-plus');
+      none.createDiv({ cls: 'sb-lib-none-t', text: 'No books yet' });
+      none.createDiv({
+        cls: 'sb-lib-none-h',
+        text: 'A book is a folder of notes, read two pages at a time. Make one and StudyBook can write the chapters for you, bring in notes you already have, or start it empty.',
+      });
+      const go = none.createEl('button', { cls: 'sb-lib-none-btn', attr: { type: 'button' } });
+      setIcon(go.createSpan({ cls: 'sb-lib-none-btn-i' }), 'plus');
+      go.createSpan({ text: 'Make your first book' });
+      go.onclick = () => this.plugin.newBook();
+      return;
+    }
+
     const head = el.createDiv({ cls: 'sb-lib-head' });
     head.createDiv({ cls: 'sb-lib-kicker', text: 'Library' });
     head.createDiv({ cls: 'sb-lib-vault', text: shelf.title });
@@ -94,13 +112,16 @@ export class LibraryView extends ItemView {
     this.bar(head, total, 'sb-lib-total');
     head.createDiv({ cls: 'sb-lib-sub', text: `${this.pct(total)}% studied · ${books.length} books` });
 
-    // Making a book belongs here, where the books are, not in a palette somewhere.
-    const make = el.createEl('button', { cls: 'sb-lib-new', attr: { type: 'button' } });
-    setIcon(make.createSpan({ cls: 'sb-lib-new-i' }), 'plus');
-    make.createSpan({ cls: 'sb-lib-new-t', text: 'New book' });
+    // Making a book belongs here, where the books are: a plus on the shelf's own heading,
+    // which is where somebody looking at their books would reach for it.
+    const label = el.createDiv({ cls: 'sb-lib-label' });
+    label.createSpan({ text: 'Books' });
+    const make = label.createEl('button', {
+      cls: 'sb-lib-new',
+      attr: { type: 'button', 'aria-label': 'New book' },
+    });
+    setIcon(make, 'plus');
     make.onclick = () => this.plugin.newBook();
-
-    el.createDiv({ cls: 'sb-lib-label', text: 'Books' });
     const list = el.createDiv({ cls: 'sb-lib-list' });
     books.forEach(n => this.book(list, n, 0, books));
 

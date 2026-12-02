@@ -13,8 +13,9 @@
 // What is stored is the words and a little context (core/anchors.ts), in the plugin's
 // data. The note's file is never touched.
 
-import { setIcon } from 'obsidian';
+import { Notice, setIcon } from 'obsidian';
 import { COLORS, describe, locate, newId, snapToWords, type Annotation, type Color } from '../core/anchors.ts';
+import { clock, pickFormat, tooShort } from '../core/audio.ts';
 import type { ReaderView } from './reader.ts';
 import { AskBar, sparkIcon } from './ask.ts';
 
@@ -80,6 +81,17 @@ export class Annotator {
   private pending: { path: string; start: number; end: number; body: HTMLElement } | null = null;
   private open: { path: string; id: string } | null = null;
   private saveTimer = 0;
+  /** A recording in progress, which belongs to one note and outlives a redraw of its card. */
+  private rec: {
+    id: string;
+    path: string;
+    recorder: MediaRecorder;
+    stream: MediaStream;
+    chunks: BlobPart[];
+    ext: string;
+    from: number;
+    tick: number;
+  } | null = null;
   private handles: HTMLElement[] = [];
   private adjusting: { path: string; id: string; body: HTMLElement; start: number; end: number } | null = null;
 
@@ -96,6 +108,15 @@ export class Annotator {
     note.createSpan({ text: 'Note' });
     note.onmousedown = e => e.preventDefault();
     note.onclick = () => this.create('yellow', true);
+    // The same note, said instead of written: it highlights, opens the card, and starts
+    // recording in one go.
+    if (this.canRecord()) {
+      const say = this.bar.createEl('button', { cls: 'sb-selbar-note sb-selbar-say', attr: { type: 'button', 'aria-label': 'Record a note about this' } });
+      setIcon(say.createSpan(), 'mic');
+      say.createSpan({ text: 'Say' });
+      say.onmousedown = e => e.preventDefault();
+      say.onclick = () => this.create('yellow', true, true);
+    }
     // Ask: the same selection, put to Claude instead of to the page. Only where a CLI can
     // be run at all, so the bar on a phone stays the bar it always was.
     if (AskBar.possible()) {
@@ -373,7 +394,7 @@ export class Annotator {
     this.pending = null;
   }
 
-  private create(color: Color, withNote: boolean) {
+  private create(color: Color, withNote: boolean, speak = false) {
     const p = this.pending;
     if (!p) return;
     const text = bodyText(p.body);
@@ -404,7 +425,11 @@ export class Annotator {
     if (withNote) {
       window.setTimeout(() => {
         const mark = this.view.contentEl.querySelector<HTMLElement>(`.sb-viewport mark.sb-hl[data-ann="${CSS.escape(a.id)}"]`);
-        if (mark) this.openCard(p.path, a.id, mark, true);
+        if (!mark) return;
+        this.openCard(p.path, a.id, mark, !speak);
+        // Said rather than written: the card opens already listening, so the thought can
+        // go straight in without a second click.
+        if (speak) void this.startRec(p.path, a.id);
       }, 30);
     }
   }
@@ -434,6 +459,9 @@ export class Annotator {
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); this.closeCard(); }
     });
 
+    const voice = card.createDiv({ cls: 'sb-sticky-voice' });
+    this.drawVoice(voice, path, a);
+
     const foot = card.createDiv({ cls: 'sb-sticky-foot' });
     for (const c of COLORS) {
       const dot = foot.createEl('button', { cls: `sb-sticky-color sb-c-${c}${c === a.color ? ' is-current' : ''}`, attr: { type: 'button', 'aria-label': c } });
@@ -444,6 +472,11 @@ export class Annotator {
       };
     }
     foot.createDiv({ cls: 'sb-sticky-date', text: new Date(a.updated).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) });
+    if (!a.audio && !this.recording(id) && this.canRecord()) {
+      const mic = foot.createEl('button', { cls: 'sb-sticky-mic clickable-icon', attr: { type: 'button', 'aria-label': 'Say it instead' } });
+      setIcon(mic, 'mic');
+      mic.onclick = () => void this.startRec(path, id);
+    }
     const del = foot.createEl('button', { cls: 'sb-sticky-delete clickable-icon', attr: { type: 'button', 'aria-label': 'Remove highlight and note' } });
     setIcon(del, 'trash-2');
     del.onclick = () => { this.open = null; card.removeClass('is-shown'); this.view.plugin.deleteAnnotation(path, id); };
@@ -463,8 +496,151 @@ export class Annotator {
     if (focus || !a.note) window.setTimeout(() => area.focus(), 20);
   }
 
+  // ── saying it instead of writing it ─────────────────────────────────────
+
+  /** Whether this machine can record at all. */
+  private canRecord(): boolean {
+    return typeof MediaRecorder !== 'undefined'
+      && !!navigator.mediaDevices?.getUserMedia
+      && !!pickFormat(m => MediaRecorder.isTypeSupported(m));
+  }
+
+  private recording(id: string): boolean {
+    return this.rec?.id === id;
+  }
+
+  /** The row under the words: what is being recorded, or what was. */
+  private drawVoice(el: HTMLElement, path: string, a: Annotation) {
+    el.empty();
+    const live = this.recording(a.id);
+    if (live) {
+      el.addClass('is-live');
+      el.createDiv({ cls: 'sb-sticky-dot' });
+      const time = el.createDiv({ cls: 'sb-sticky-time', text: '0:00' });
+      const stop = el.createEl('button', { cls: 'sb-sticky-stop', attr: { type: 'button' } });
+      setIcon(stop.createSpan({ cls: 'sb-sticky-stop-i' }), 'square');
+      stop.createSpan({ text: 'Stop' });
+      stop.onclick = () => void this.stopRec();
+      const rec = this.rec;
+      if (rec) {
+        window.clearInterval(rec.tick);
+        rec.tick = window.setInterval(() => {
+          if (!time.isConnected) { window.clearInterval(rec.tick); return; }
+          time.setText(clock((Date.now() - rec.from) / 1000));
+        }, 200);
+      }
+      return;
+    }
+    el.removeClass('is-live');
+    const spoken = a.audio;
+    if (!spoken) { el.hide(); return; }
+
+    const src = this.view.plugin.spokenSrc(spoken.file);
+    if (!src) {
+      el.createDiv({ cls: 'sb-sticky-time', text: 'That recording is no longer in the vault.' });
+      return;
+    }
+    const sound = new Audio(src);
+    const play = el.createEl('button', { cls: 'sb-sticky-play', attr: { type: 'button', 'aria-label': 'Play' } });
+    setIcon(play, 'play');
+    const line = el.createDiv({ cls: 'sb-sticky-line' });
+    const run = line.createDiv({ cls: 'sb-sticky-run' });
+    const time = el.createDiv({ cls: 'sb-sticky-time', text: clock(spoken.seconds) });
+    const mark = () => {
+      const len = sound.duration || spoken.seconds || 1;
+      run.style.width = `${Math.min(100, (sound.currentTime / len) * 100)}%`;
+      time.setText(clock(sound.currentTime ? len - sound.currentTime : len));
+    };
+    sound.addEventListener('timeupdate', mark);
+    sound.addEventListener('ended', () => {
+      setIcon(play, 'play');
+      run.style.width = '0%';
+      time.setText(clock(spoken.seconds));
+    });
+    play.onclick = () => {
+      if (sound.paused) { void sound.play(); setIcon(play, 'pause'); }
+      else { sound.pause(); setIcon(play, 'play'); }
+    };
+    const drop = el.createEl('button', { cls: 'sb-sticky-undo clickable-icon', attr: { type: 'button', 'aria-label': 'Delete the recording' } });
+    setIcon(drop, 'trash-2');
+    drop.onclick = () => {
+      sound.pause();
+      void this.view.plugin.dropSpoken(spoken.file);
+      this.view.plugin.updateAnnotation(path, a.id, { audio: undefined });
+      const now = (this.view.plugin.data.annotations[path] || []).find(x => x.id === a.id);
+      if (now) this.drawVoice(el, path, now);
+    };
+    // The card was laid out without this row, and the row has height.
+    el.show();
+  }
+
+  private async startRec(path: string, id: string) {
+    if (this.rec) return;
+    const format = pickFormat(m => MediaRecorder.isTypeSupported(m));
+    if (!format) { new Notice('StudyBook: this machine cannot record audio'); return; }
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      new Notice('StudyBook: the microphone was not allowed. Let Obsidian use it in your system settings.');
+      return;
+    }
+    let recorder: MediaRecorder;
+    try {
+      recorder = new MediaRecorder(stream, { mimeType: format.mime });
+    } catch {
+      stream.getTracks().forEach(t => t.stop());
+      new Notice('StudyBook: this machine cannot record audio');
+      return;
+    }
+    const chunks: BlobPart[] = [];
+    recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    this.rec = { id, path, recorder, stream, chunks, ext: format.ext, from: Date.now(), tick: 0 };
+    recorder.start();
+    this.refreshVoice(path, id);
+  }
+
+  /** Stops, saves what was said, and pins it to the note. */
+  private async stopRec(): Promise<void> {
+    const rec = this.rec;
+    if (!rec) return;
+    window.clearInterval(rec.tick);
+    const seconds = (Date.now() - rec.from) / 1000;
+    const done = new Promise<void>(resolve => { rec.recorder.onstop = () => resolve(); });
+    try {
+      rec.recorder.stop();
+      await done;
+    } finally {
+      rec.stream.getTracks().forEach(t => t.stop());
+      this.rec = null;
+    }
+    if (tooShort(seconds) || !rec.chunks.length) {
+      this.refreshVoice(rec.path, rec.id);
+      new Notice('StudyBook: that was too short to keep');
+      return;
+    }
+    try {
+      const data = await new Blob(rec.chunks, { type: rec.recorder.mimeType }).arrayBuffer();
+      const file = await this.view.plugin.saveSpoken(rec.id, data, rec.ext);
+      this.view.plugin.updateAnnotation(rec.path, rec.id, {
+        audio: { file, seconds: Math.round(seconds * 10) / 10, made: Date.now() },
+      });
+    } catch (e) {
+      new Notice(`StudyBook: the recording could not be saved: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    this.refreshVoice(rec.path, rec.id);
+  }
+
+  /** The card again, with whatever the recording left on it. */
+  private refreshVoice(path: string, id: string) {
+    if (this.open?.path !== path || this.open?.id !== id) return;
+    const anchor = this.view.contentEl.querySelector<HTMLElement>(`.sb-viewport mark.sb-hl[data-ann="${CSS.escape(id)}"]`);
+    if (anchor) this.openCard(path, id, anchor);
+  }
+
   /** Returns whether a card was open. */
   closeCard(): boolean {
+    if (this.rec) void this.stopRec();
     if (!this.open) { const was = this.card.hasClass('is-shown'); this.card.removeClass('is-shown'); return was; }
     const area = this.card.querySelector('textarea');
     const { path, id } = this.open;
