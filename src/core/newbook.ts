@@ -256,3 +256,9 @@ export function planFiles(plan: BookPlan, parent = '', name = ''): PlannedFile[]
 export function bookFolder(plan: BookPlan, parent = '', name = ''): string {
   return [parent, safeName(name) || safeName(plan.title)].filter(Boolean).join('/');
 }
+
+/**
+ * How a long job says where it has got to: what it is doing, and, where the work can be
+ * counted, which one of how many. The window turns that into a line and a bar.
+ */
+export type Telling = (said: string, at?: number, of?: number) => void;

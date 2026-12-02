@@ -14,7 +14,7 @@ import { AskBar } from './ui/ask.ts';
 import { NewBookModal } from './ui/newbook.ts';
 import { StudyBookSettingTab } from './ui/settings.ts';
 import { LIBRARY_TYPE, LibraryView } from './ui/library.ts';
-import { buildNotePrompt, buildOutlinePrompt, KIND_LOOK, NOTE_SYSTEM, OUTLINE_SYSTEM, parseOutline, planFiles, safeName, bookFolder, type BookKind, type BookPlan, type BookWish } from './core/newbook.ts';
+import { buildNotePrompt, buildOutlinePrompt, KIND_LOOK, NOTE_SYSTEM, OUTLINE_SYSTEM, parseOutline, planFiles, safeName, bookFolder, type BookKind, type BookPlan, type BookWish, type Telling } from './core/newbook.ts';
 import { PALETTE } from './ui/colors.ts';
 import { TEXT_SIZES } from './ui/geometry.ts';
 import { RenameModal } from './ui/rename.ts';
@@ -904,6 +904,9 @@ export default class StudyBookPlugin extends Plugin {
 
   // ── a new book ──────────────────────────────────────────────────────────
   //
+  // Making a book takes long enough to watch, so each step says what it is, and the ones
+  // that can be counted say how far along they are.
+  //
   // The only place in StudyBook that creates files. Every path here is new: a folder that
   // exists is never written into, and a note that exists is never overwritten.
 
@@ -948,7 +951,7 @@ export default class StudyBookPlugin extends Plugin {
    * copied in exactly as it was written: nothing here asks the model for anything, and
    * nothing is ever written back to where it came from.
    */
-  async importBook(from: string, scan: Scan, name: string, parent: string, kind: BookKind, step: (said: string) => void): Promise<string> {
+  async importBook(from: string, scan: Scan, name: string, parent: string, kind: BookKind, step: Telling): Promise<string> {
     const folder = from.replace(/\/+$/, '');
     const plan: ImportPlan = arrange(scan.files, name.trim() || folder.slice(folder.lastIndexOf('/') + 1));
     const root = [parent, safeName(name) || safeName(plan.title)].filter(Boolean).join('/');
@@ -988,7 +991,7 @@ export default class StudyBookPlugin extends Plugin {
    * The plan, made real: the folders, then the notes, each written as it arrives so the
    * book can be opened while the rest is still coming.
    */
-  async createBook(plan: BookPlan, parent: string, wish: BookWish, step: (said: string) => void): Promise<string> {
+  async createBook(plan: BookPlan, parent: string, wish: BookWish, step: Telling): Promise<string> {
     const root = bookFolder(plan, parent, wish.name);
     if (this.app.vault.getAbstractFileByPath(root)) throw new Error(`${root} already exists`);
     const files = planFiles(plan, parent, wish.name);
@@ -1015,7 +1018,7 @@ export default class StudyBookPlugin extends Plugin {
         const f = files[i];
         if (!f.at) continue;
         const title = plan.chapters[f.at.chapter]?.notes[f.at.note]?.title || f.path;
-        step(`Writing ${title}  (${i + 1} of ${files.length})`);
+        step(`Writing ${title}`, i + 1, files.length);
         let body = '';
         try {
           body = await this.runNoteBody(plan, f.at.chapter, f.at.note, wish);

@@ -19,14 +19,14 @@ import type StudyBookPlugin from '../main.ts';
 /** How the book is going to be made. */
 type Way = 'guided' | 'blank' | 'files';
 
-type Step = 'start' | 'topic' | 'purpose' | 'size' | 'reads' | 'folder' | 'finish' | 'plan' | 'making';
+type Step = 'start' | 'topic' | 'purpose' | 'size' | 'reads' | 'look' | 'folder' | 'finish' | 'plan' | 'making';
 
 /** What the button under a page says, and what it does. */
 type Act = [string, () => void];
 
 /** The questions each way asks, in order, which is also what the progress marks count. */
 const WALK: Record<Way, Step[]> = {
-  guided: ['start', 'topic', 'purpose', 'size', 'reads', 'plan'],
+  guided: ['start', 'topic', 'purpose', 'size', 'reads', 'look', 'plan'],
   blank: ['start', 'finish'],
   files: ['start', 'folder', 'finish'],
 };
@@ -76,7 +76,13 @@ export class NewBookModal extends Modal {
   private plan: BookPlan | null = null;
   private busy = false;
   private madeAt: string | null = null;
+  /** What is finished, what is happening now, and how far through it is. */
   private steps: string[] = [];
+  private now = '';
+  private at = 0;
+  private of = 0;
+  /** Why there is no plan, when the CLI could not give one. */
+  private failed: string | null = null;
   private from = '';
   private scan: Scan | null = null;
   private typing = false;
@@ -135,7 +141,10 @@ export class NewBookModal extends Modal {
         on = this.pageChoice(page, 'How much do you want?', 'You can always make another book later.', SIZES, this.wish.length, v => { this.wish.length = v; }, 'reads');
         break;
       case 'reads':
-        on = this.pageChoice(page, 'How should the notes read?', 'Last question. The plan comes next.', READS, this.wish.style, v => { this.wish.style = v; }, 'plan');
+        on = this.pageChoice(page, 'How should the notes read?', 'Short paragraphs or worked examples: the notes are written that way throughout.', READS, this.wish.style, v => { this.wish.style = v; }, 'look');
+        break;
+      case 'look':
+        on = this.pageChoice(page, 'What should it look like?', 'Last question. Only this book, and you can change it later.', PAPERS, this.wish.kind, v => { this.wish.kind = v; }, 'plan');
         break;
       case 'folder':
         on = this.pageFolder(page);
@@ -145,7 +154,7 @@ export class NewBookModal extends Modal {
         break;
       case 'plan':
         on = this.pagePlan(page);
-        also = ['Ask again', () => { this.plan = null; this.trail = ['start', 'topic', 'purpose', 'size', 'reads']; this.draw(); }];
+        also = ['Plan again', () => { this.plan = null; this.trail = ['start', 'topic', 'purpose', 'size', 'reads', 'look']; this.draw(); }];
         break;
       case 'making':
         on = this.pageMaking(page);
@@ -379,28 +388,48 @@ export class NewBookModal extends Modal {
 
   // -- the plan that came back -------------------------------------------------
 
+  /** One step on: what was happening is finished, and this is happening now. */
+  private said(text: string, at = 0, of = 0) {
+    if (this.now) this.steps.push(this.now);
+    this.now = text;
+    this.at = at;
+    this.of = of;
+    this.draw();
+  }
+
+  /** Nothing is happening yet: the start of a making page. */
+  private clearSteps() {
+    this.steps = [];
+    this.now = '';
+    this.at = 0;
+    this.of = 0;
+    this.failed = null;
+  }
+
   private async askForPlan() {
     if (this.busy) return;
     if (!this.wish.topic.trim()) { new Notice('StudyBook: say what the book is about first'); return; }
     this.busy = true;
-    this.steps = this.wish.web ? ['Looking it up…'] : ['Working out the chapters…'];
+    this.clearSteps();
+    this.now = this.wish.web ? 'Looking the subject up' : 'Working out the chapters';
     this.trail.push('making');
     this.draw();
     try {
       const plan = await this.plugin.runOutline(this.wish);
-      this.trail.pop();
       this.busy = false;
       if (!plan) {
-        this.steps = ['That did not come back as a plan. Try saying the subject differently.'];
-        this.trail.push('making');
+        this.failed = 'That did not come back as a plan. Saying the subject a different way usually fixes it.';
+        this.now = '';
         this.draw();
         return;
       }
+      this.trail.pop();
       this.plan = plan;
       this.go('plan');
     } catch (e) {
       this.busy = false;
-      this.steps = [`It could not be planned: ${e instanceof Error ? e.message : String(e)}`];
+      this.now = '';
+      this.failed = whyNot(e instanceof Error ? e.message : String(e));
       this.draw();
     }
   }
@@ -423,20 +452,27 @@ export class NewBookModal extends Modal {
       }
     });
 
+    el.createDiv({ cls: 'sb-new-label', text: 'What to call it' });
     const name = el.createEl('input', {
       cls: 'sb-new-text',
       attr: { type: 'text', placeholder: plan.title, spellcheck: 'false' },
     });
     name.value = this.wish.name;
-    name.addEventListener('input', () => { this.wish.name = name.value; });
-    el.createDiv({
-      cls: 'sb-new-hint',
-      text: `It is made in ${bookFolder(plan, this.parent, this.wish.name)}, all new. Nothing you already have is touched.`,
-    });
+    const where = el.createDiv({ cls: 'sb-new-hint' });
+    const told = () => {
+      where.setText(`Made in ${bookFolder(plan, this.parent, this.wish.name)}. Nothing you already have is touched.`);
+    };
+    told();
+    name.addEventListener('input', () => { this.wish.name = name.value; told(); });
 
-    this.paper(el);
-    this.switch(el, 'Write the notes too', 'Each note is drafted now. Off, they are made as headings for you to fill in.', this.wish.write, v => { this.wish.write = v; });
-    return [this.wish.write ? `Make it and write ${n} notes` : `Make it, ${n} notes to fill in`, () => void this.make()];
+    // The one thing left to decide. Without the CLI there is nothing to decide: the book
+    // is laid out either way, and the page says so rather than offering a dead switch.
+    if (this.plugin.canAsk()) {
+      this.switch(el, 'Write the notes too', `All ${n} notes drafted now, the way you chose. Off, each one is laid out as its headings for you to fill in.`, this.wish.write, v => { this.wish.write = v; });
+    } else {
+      el.createDiv({ cls: 'sb-new-hint', text: `All ${n} notes are laid out as their headings, for you to fill in.` });
+    }
+    return ['Make the book', () => void this.make()];
   }
 
   // -- the making --------------------------------------------------------------
@@ -461,16 +497,15 @@ export class NewBookModal extends Modal {
     const scan = this.scan;
     if (!scan || this.busy) return;
     this.busy = true;
-    this.steps = [];
+    this.clearSteps();
     this.trail.push('making');
     this.draw();
     try {
-      this.madeAt = await this.plugin.importBook(this.from, scan, this.wish.name, this.parent, this.wish.kind, step => {
-        this.steps.push(step);
-        this.draw();
-      });
+      this.madeAt = await this.plugin.importBook(this.from, scan, this.wish.name, this.parent, this.wish.kind,
+        (text, at, of) => this.said(text, at, of));
+      this.said('');
     } catch (e) {
-      this.steps.push(`It stopped: ${e instanceof Error ? e.message : String(e)}`);
+      this.failed = `It stopped: ${e instanceof Error ? e.message : String(e)}`;
     } finally {
       this.busy = false;
       this.draw();
@@ -481,38 +516,106 @@ export class NewBookModal extends Modal {
     const plan = this.plan;
     if (!plan || this.busy) return;
     this.busy = true;
-    this.steps = [];
+    this.clearSteps();
     this.trail.push('making');
     this.draw();
     try {
-      this.madeAt = await this.plugin.createBook(plan, this.parent, this.wish, step => {
-        this.steps.push(step);
-        this.draw();
-      });
+      this.madeAt = await this.plugin.createBook(plan, this.parent, this.wish,
+        (text, at, of) => this.said(text, at, of));
+      this.said('');
     } catch (e) {
-      this.steps.push(`It stopped: ${e instanceof Error ? e.message : String(e)}`);
+      this.failed = `It stopped: ${e instanceof Error ? e.message : String(e)}`;
     } finally {
       this.busy = false;
       this.draw();
     }
   }
 
+  /** What the book is called before it exists, which is what this page is headed with. */
+  private bookName(): string {
+    return this.wish.name.trim() || this.plan?.title || (this.from ? baseName(this.from) : '') || 'A new book';
+  }
+
   private pageMaking(el: HTMLElement): Act | null {
-    el.createDiv({ cls: 'sb-new-q', text: this.plan?.title || (this.from ? baseName(this.from) : this.wish.name || 'A new book') });
-    const list = el.createDiv({ cls: 'sb-new-steps' });
-    for (const s of this.steps) list.createDiv({ cls: 'sb-new-step', text: s });
-    if (this.busy) {
-      const wait = list.createDiv({ cls: 'sb-new-step is-waiting' });
-      wait.createSpan({ text: this.plan ? 'Writing' : 'Thinking' });
-      const dots = wait.createSpan({ cls: 'sb-ask-dots' });
-      dots.createSpan(); dots.createSpan(); dots.createSpan();
-      return null;
+    if (this.failed) return this.pageFailed(el);
+    this.ask(el, this.bookName(), this.madeAt
+      ? 'Made. It is in your library.'
+      : this.plan ? 'Nothing you already have is touched.' : 'This takes a few seconds.');
+
+    // How far along, as a bar: filling where the work can be counted, and sweeping while
+    // the CLI is thinking, which cannot be.
+    const bar = el.createDiv({ cls: 'sb-new-bar' + (this.busy && !this.of ? ' is-guessing' : '') });
+    const run = bar.createDiv({ cls: 'sb-new-bar-run' });
+    const through = this.madeAt ? 1 : this.of ? this.at / this.of : 0;
+    if (!this.busy || this.of) run.style.setProperty('--sb-through', `${Math.round(through * 100)}%`);
+
+    if (this.now) {
+      const line = el.createDiv({ cls: 'sb-new-now' });
+      line.createSpan({ cls: 'sb-new-now-t', text: this.now });
+      if (this.of) line.createSpan({ cls: 'sb-new-now-n', text: `${this.at} of ${this.of}` });
+      else {
+        const dots = line.createSpan({ cls: 'sb-ask-dots' });
+        dots.createSpan(); dots.createSpan(); dots.createSpan();
+      }
     }
-    if (!this.madeAt) return null;
+
+    // What is already done, newest first, so the thing just finished is under the line
+    // that says what is happening.
+    if (this.steps.length) {
+      const list = el.createDiv({ cls: 'sb-new-steps' });
+      for (const text of [...this.steps].reverse()) {
+        const row = list.createDiv({ cls: 'sb-new-step' });
+        setIcon(row.createSpan({ cls: 'sb-new-step-i' }), 'check');
+        row.createSpan({ text });
+      }
+    }
+
+    if (this.busy || !this.madeAt) return null;
     return ['Open the book', () => {
       const root = this.madeAt as string;
       this.close();
       void this.plugin.openBook(root);
     }];
   }
+
+  /**
+   * The CLI could not give a plan: most often because Claude Code is not signed in on this
+   * machine. The book can still be made the way it was asked for, with every chapter and
+   * note laid out as headings, so the answers already given are not thrown away.
+   */
+  private pageFailed(el: HTMLElement): Act | null {
+    this.ask(el, 'Claude could not plan it', this.failed || '');
+    const sign = el.createDiv({ cls: 'sb-new-note' });
+    setIcon(sign.createSpan({ cls: 'sb-new-note-i' }), 'book-open');
+    const words = sign.createDiv({ cls: 'sb-new-note-w' });
+    words.createDiv({ cls: 'sb-new-note-t', text: 'You can still start the book' });
+    words.createDiv({
+      cls: 'sb-new-note-h',
+      text: `“${this.bookName()}” is made as ${PAPERS.find(p => p[0] === this.wish.kind)?.[1].toLowerCase() || 'a notebook'}, empty, for you to write in. The chapters can be asked for again once Claude Code is signed in.`,
+    });
+    return ['Start it empty', () => void this.makeEmpty()];
+  }
+}
+
+
+/**
+ * What to tell somebody when the CLI would not answer. Not being signed in is by far the
+ * commonest, and it reads as a failure of the book rather than of an account unless it is
+ * named, so it is named.
+ */
+function whyNot(message: string): string {
+  const m = message.toLowerCase();
+  if (/log ?in|login|sign ?in|unauthor|authent|api key|credential|oauth|token/.test(m)) {
+    return 'Claude Code is not signed in on this machine. Run “claude” once in a terminal and sign in, then ask again.';
+  }
+  if (/credit|quota|rate limit|usage limit|balance/.test(m)) {
+    return `That account cannot answer right now: ${message}`;
+  }
+  if (/no claude cli|could not start|enoent/.test(m)) {
+    return 'The Claude CLI could not be started. Settings has a box for where it is, if it is somewhere unusual.';
+  }
+  if (/took too long/.test(m)) {
+    return 'The CLI took too long to answer. A smaller book, or the same one again, usually comes back.';
+  }
+  return `It could not be planned: ${message}`;
 }

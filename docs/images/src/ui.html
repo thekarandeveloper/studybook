@@ -59,6 +59,7 @@
     cap: icon('<path d="M3 9l9-4 9 4-9 4z"/><path d="M7 11v5c0 1 2 2 5 2s5-1 5-2v-5"/>'),
     more: icon('<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'),
     full: icon('<path d="M4 9V4h5M20 15v5h-5M20 9V4h-5M4 15v5h5"/>'),
+    book: icon('<path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 19a2 2 0 012-2h13"/>'),
     check: icon('<path d="M20 6L9 17l-5-5"/>'),
     filePen: icon('<path d="M14 3H6v18h12V7z"/><path d="M12 17l5-5"/>'),
     folder: icon('<path d="M3 7h6l2 2h10v10H3z"/>'),
@@ -141,10 +142,10 @@
       <div class="sb-new-way-h">${says}</div>
     </button>`;
 
-  const foot = (n, at, next, back) => `<div class="sb-new-foot">
+  const foot = (n, at, next, back, also) => `<div class="sb-new-foot">
     ${back ? `<button class="sb-new-back">${I.chevron}<span>Back</span></button>` : ''}
-    <div class="sb-new-marks">${Array.from({ length: n }, (_, i) => `<div class="sb-new-mark${i <= at ? ' is-done' : ''}"></div>`).join('')}</div>
-    <div class="sb-new-acts"><button class="sb-new-btn is-primary">${next}</button></div>
+    ${n ? `<div class="sb-new-marks">${Array.from({ length: n }, (_, i) => `<div class="sb-new-mark${i <= at ? ' is-done' : ''}"></div>`).join('')}</div>` : ''}
+    <div class="sb-new-acts">${also ? `<button class="sb-new-btn">${also}</button>` : ''}<button class="sb-new-btn is-primary">${next}</button></div>
   </div>`;
 
   const newbook = () => `<div class="sheet"><div class="sb-root sb-new" style="width:500px">
@@ -164,7 +165,7 @@
         <span class="sb-new-import-c">${I.next}</span>
       </button>
     </div>
-    ${foot(6, 0, 'Next', false)}
+    ${foot(7, 0, 'Next', false)}
   </div></div>`;
 
   const newbook2 = () => `<div class="sheet"><div class="sb-root sb-new" style="width:500px">
@@ -178,10 +179,72 @@
         ${opt('To actually do it', 'The steps, in order, with the mistakes people make.', false)}
       </div>
     </div>
-    ${foot(6, 2, 'Next', true)}
+    ${foot(7, 2, 'Next', true)}
   </div></div>`;
 
-  const pieces = { ask, palette, newbook, newbook2, toolbar: bar };
+  // The plan, and the making: the two pages a long book spends its time on.
+  const ch = (n, title, notes) => `<div class="sb-new-ch">
+      <span class="sb-new-ch-n">${n}</span><span class="sb-new-ch-t">${title}</span>
+    </div>` + notes.map(([t, h]) => `<div class="sb-new-note-row">
+      <span class="sb-new-note-t">${t}</span><span class="sb-new-note-h">${h} headings</span>
+    </div>`).join('');
+
+  const newbook3 = () => `<div class="sheet"><div class="sb-root sb-new" style="width:500px;max-height:560px">
+    <div class="sb-new-page is-in">
+      <div class="sb-new-q">Here is the plan</div>
+      <div class="sb-new-hint">9 chapters, 27 notes. Nothing is written until you say so.</div>
+      <div class="sb-new-list">
+        ${ch('01', 'Foundations of Databases', [['Why databases exist', 6], ['Designing relations with normalization', 4], ['Modelling with entity relationship diagrams', 4]])}
+        ${ch('02', 'Querying with SQL', [['Core SELECT and filtering', 4], ['Joins', 4], ['Aggregation, subqueries and window functions', 4]])}
+        ${ch('03', 'How MySQL Is Built', [['Layers of the MySQL server', 5], ['Pages, rows and the buffer pool', 4], ['Redo log, undo log and binary log', 5]])}
+      </div>
+      <div class="sb-new-label">What to call it</div>
+      <input class="sb-new-text" value="Databases and MySQL for Interviews">
+      <div class="sb-new-hint">Made in Databases and MySQL for Interviews. Nothing you already have is touched.</div>
+      <div class="sb-new-check is-on">
+        <div class="sb-new-box">${I.check}</div>
+        <div class="sb-new-words">
+          <div class="sb-new-check-t">Write the notes too</div>
+          <div class="sb-new-check-h">All 27 notes drafted now, the way you chose. Off, each one is laid out as its headings for you to fill in.</div>
+        </div>
+      </div>
+    </div>
+    ${foot(7, 6, 'Make the book', true, 'Plan again')}
+  </div></div>`;
+
+  const newbook4 = () => `<div class="sheet"><div class="sb-root sb-new" style="width:500px">
+    <div class="sb-new-page is-in">
+      <div class="sb-new-q">Databases and MySQL for Interviews</div>
+      <div class="sb-new-hint">Nothing you already have is touched.</div>
+      <div class="sb-new-bar"><div class="sb-new-bar-run" style="--sb-through:41%"></div></div>
+      <div class="sb-new-now">
+        <span class="sb-new-now-t">Writing Pages, rows and the buffer pool</span>
+        <span class="sb-new-now-n">11 of 27</span>
+      </div>
+      <div class="sb-new-steps">
+        <div class="sb-new-step"><span class="sb-new-step-i">${I.check}</span><span>27 notes laid out.</span></div>
+        <div class="sb-new-step"><span class="sb-new-step-i">${I.check}</span><span>Databases and MySQL for Interviews made.</span></div>
+      </div>
+    </div>
+    ${foot(0, 0, 'Open the book', false)}
+  </div></div>`;
+
+  const newbook5 = () => `<div class="sheet"><div class="sb-root sb-new" style="width:500px">
+    <div class="sb-new-page is-in">
+      <div class="sb-new-q">Claude could not plan it</div>
+      <div class="sb-new-hint">Claude Code is not signed in on this machine. Run “claude” once in a terminal and sign in, then ask again.</div>
+      <div class="sb-new-note">
+        <span class="sb-new-note-i">${I.book}</span>
+        <div class="sb-new-note-w">
+          <div class="sb-new-note-t">You can still start the book</div>
+          <div class="sb-new-note-h">“Databases and MySQL for Interviews” is made as a notebook, empty, for you to write in. The chapters can be asked for again once Claude Code is signed in.</div>
+        </div>
+      </div>
+    </div>
+    ${foot(0, 0, 'Start it empty', true)}
+  </div></div>`;
+
+  const pieces = { ask, palette, newbook, newbook2, newbook3, newbook4, newbook5, toolbar: bar };
   document.getElementById('here').innerHTML = (pieces[piece] || ask)();
 </script>
 </body>

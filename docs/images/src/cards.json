@@ -24,6 +24,21 @@
       "piece": "newbook2",
       "w": 620,
       "h": 580
+    },
+    {
+      "piece": "newbook3",
+      "w": 620,
+      "h": 660
+    },
+    {
+      "piece": "newbook4",
+      "w": 620,
+      "h": 380
+    },
+    {
+      "piece": "newbook5",
+      "w": 620,
+      "h": 360
     }
   ],
   "cards": [
