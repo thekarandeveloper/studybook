@@ -2517,7 +2517,16 @@ export class ReaderView extends ItemView {
   private fsMoving = false;
   private folded: Array<{ collapse(): void; expand(): void }> = [];
 
+  /** What the last request asked for, so the same request twice does not start a second
+   *  movement. Leaving full screen is one press heard two or three ways: the key handler,
+   *  the window telling us it has left, the menu. The second of them used to abandon the
+   *  first movement half way through, and the book was left laid out for a room it no
+   *  longer had, with nothing that would lay it out again. */
+  private fsWant: boolean | null = null;
+
   setFullscreen(on: boolean) {
+    if (this.fsWant === on) return;
+    this.fsWant = on;
     if (!on) { this.presenting = false; this.unfloat(); }
     const token = ++this.fsToken;
     const motion = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -2525,17 +2534,26 @@ export class ReaderView extends ItemView {
     const body = activeDocument.body;
     body.addClass('sb-fs-anim');
     void (on ? this.fsEnter(token) : this.fsLeave(token)).finally(() => {
-      if (token === this.fsToken) {
-        // Whatever happened on the way, the book ends the movement dressed for the state
-        // it was asked for. A step that threw, or that was waiting on the window when it
-        // gave up, used to leave it in the other one with no way back.
-        body.removeClass('sb-fs-fade', 'sb-fs-fold');
-        // A movement that gave up part way would otherwise leave the book pinned: while
-        // this is set it refuses to lay itself out for the room it has.
-        this.fsMoving = false;
-        if (this.isFullscreen() !== on) { this.fsSwitch(on); this.relayout(); }
-      }
-      window.setTimeout(() => { if (token === this.fsToken) body.removeClass('sb-fs-anim'); }, 700);
+      if (token !== this.fsToken) return;
+      // Whatever happened on the way, the book ends the movement dressed for the state it
+      // was asked for, and free to lay itself out again.
+      body.removeClass('sb-fs-fade', 'sb-fs-fold');
+      this.fsMoving = false;
+      if (this.isFullscreen() !== on) this.fsSwitch(on);
+      window.setTimeout(() => {
+        if (token !== this.fsToken) return;
+        body.removeClass('sb-fs-anim');
+        // The window finishes moving in its own time, and whatever the movement thought the
+        // room was, this is the last word on it: wait for the desk to hold still, drop
+        // anything left over from the growth, and lay the book out for what is really there.
+        void this.settle().then(() => {
+          if (token !== this.fsToken) return;
+          this.deskEl.removeClass('is-growing');
+          this.deskEl.style.removeProperty('transform');
+          this.deskEl.style.removeProperty('transform-origin');
+          this.relayout();
+        });
+      }, 700);
     });
   }
 
@@ -2621,6 +2639,7 @@ export class ReaderView extends ItemView {
   /** Out of full screen at once, with nothing to animate: the book is closing. */
   private leaveNow() {
     this.fsToken++;
+    this.fsWant = false;
     this.fsMoving = false;
     this.presenting = false;
     this.unfloat();
