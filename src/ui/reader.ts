@@ -2525,6 +2525,16 @@ export class ReaderView extends ItemView {
     const body = activeDocument.body;
     body.addClass('sb-fs-anim');
     void (on ? this.fsEnter(token) : this.fsLeave(token)).finally(() => {
+      if (token === this.fsToken) {
+        // Whatever happened on the way, the book ends the movement dressed for the state
+        // it was asked for. A step that threw, or that was waiting on the window when it
+        // gave up, used to leave it in the other one with no way back.
+        body.removeClass('sb-fs-fade', 'sb-fs-fold');
+        // A movement that gave up part way would otherwise leave the book pinned: while
+        // this is set it refuses to lay itself out for the room it has.
+        this.fsMoving = false;
+        if (this.isFullscreen() !== on) { this.fsSwitch(on); this.relayout(); }
+      }
       window.setTimeout(() => { if (token === this.fsToken) body.removeClass('sb-fs-anim'); }, 700);
     });
   }
@@ -2574,7 +2584,7 @@ export class ReaderView extends ItemView {
     if (token !== this.fsToken) return;
     await this.move(token, async () => {
       this.fsSwitch(true);
-      await this.fsWindow(true);
+      await this.fsWindowSoon(true);
     });
     body.removeClass('sb-fs-fade');
   }
@@ -2585,8 +2595,11 @@ export class ReaderView extends ItemView {
     //    book, and the book shrinks once into the pane it started in.
     body.addClass('sb-fs-fade');
     const ok = await this.move(token, async () => {
-      await this.fsWindow(false);
+      // The book takes off its full-screen dress first and the window gives the screen
+      // back after. The other way round, the book was left in full screen on a window
+      // that had already left it whenever Electron failed to settle the promise.
       this.fsSwitch(false);
+      await this.fsWindowSoon(false);
     });
     body.removeClass('sb-fs-fade');
     if (!ok) return;
@@ -2615,7 +2628,7 @@ export class ReaderView extends ItemView {
     void this.fsWindow(false);
     for (const side of this.folded) side.expand();
     this.folded = [];
-    activeDocument.body.removeClass('sb-fs-fade', 'sb-fs-anim');
+    activeDocument.body.removeClass('sb-fs-fade', 'sb-fs-fold', 'sb-fs-anim');
   }
 
   private markFsPath(on: boolean) {
@@ -2634,6 +2647,13 @@ export class ReaderView extends ItemView {
     activeDocument.body.toggleClass('sb-fs', on);
     this.containerEl.toggleClass('sb-fs-leaf', on);
     if (this.geo) this.updateChrome(this.map.spreadStart(this.pos, this.geo.double), this.geo.double ? 2 : 1);
+  }
+
+  /** The window's full screen, waited for, but never for longer than a movement: Electron
+   *  does not always settle the promise it hands back, and a step that waits on it for
+   *  ever leaves the book in a state nothing will take it out of. */
+  private async fsWindowSoon(on: boolean) {
+    await Promise.race([this.fsWindow(on), wait(900)]);
   }
 
   /** The window: the whole screen, or back. */
