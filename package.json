@@ -1,6 +1,6 @@
 {
   "name": "studybook",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Read a folder of Markdown notes as a two-page book in Obsidian, and tick off every heading as you study.",
   "license": "MIT",
