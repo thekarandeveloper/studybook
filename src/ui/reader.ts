@@ -1517,6 +1517,9 @@ export class ReaderView extends ItemView {
       if (dir < 0 && this.side === 1) { this.side = 0; this.placeSide(440); return; }
     }
     this.travelToken++;
+    // A turn still owing its new pages settles them first: where this one goes is read
+    // from where the book is, and the one before it may not have got there yet.
+    this.layNow();
     const g = this.geo;
     let next = this.map.step(this.pos, dir, !!g?.double);
     // Folding a note leaves the pages at its end with nothing on them, until the quiet
@@ -1548,9 +1551,7 @@ export class ReaderView extends ItemView {
     this.finishTurn();
     const before = this.snapSpread();
     const oldStart = this.map.spreadStart(this.pos, g.double);
-    this.show(next);
-    const after = this.snapSpread();
-    void this.playTurn(dir, before, after, g, oldStart);
+    void this.playTurn(dir, before, () => { this.show(next); return this.snapSpread(); }, g, oldStart);
     this.followTurn(dir);
   }
 
@@ -1607,8 +1608,23 @@ export class ReaderView extends ItemView {
   private turnFrame = 0;
   private turnDone: (() => void) | null = null;
 
+  /**
+   * A turn that has not yet drawn the pages it is turning to, because it draws them a
+   * frame after it starts. Whoever ends the turn runs this first, so the book is on the
+   * page it was turning to even if nobody ever saw the paper land. Without it a second
+   * turn pressed straight after the first would read the old position and go nowhere.
+   */
+  private layPending: (() => void) | null = null;
+
+  private layNow() {
+    const lay = this.layPending;
+    this.layPending = null;
+    lay?.();
+  }
+
   private finishTurn() {
     window.cancelAnimationFrame(this.turnFrame);
+    this.layNow();
     this.turnLayer?.remove();
     this.turnLayer = null;
     const done = this.turnDone;
@@ -1682,9 +1698,7 @@ export class ReaderView extends ItemView {
     this.finishTurn();
     const before = this.snapSpread();
     const oldStart = this.map.spreadStart(this.pos, g.double);
-    this.show(next);
-    const after = this.snapSpread();
-    return this.playTurn(dir, before, after, g, oldStart, ms);
+    return this.playTurn(dir, before, () => { this.show(next); return this.snapSpread(); }, g, oldStart, ms);
   }
 
   private half(snap: HTMLElement, side: number, g: Geometry, cls = ''): HTMLElement {
@@ -1705,14 +1719,21 @@ export class ReaderView extends ItemView {
   // The page is a row of narrow strips, each hinged to the one before it, so it can bend.
   // As it turns, its free edge leads and the paper curls over the spine; each strip is lit
   // by its own angle, so the curve shows in light and shade, the way real paper does.
-  private playTurn(dir: number, before: HTMLElement, after: HTMLElement, g: Geometry, oldStart: number, duration?: number): Promise<void> {
+  /**
+   * `lay` draws the pages being turned to and gives back a picture of them. It is work of
+   * the same order as a whole spread, so it is not done before the turn starts: the front
+   * of a turning page is the page that was already there, and what is on its back cannot
+   * be seen until it has passed upright, a tenth of a second in. Doing it first was most
+   * of the wait between pressing a key and the paper moving.
+   */
+  private playTurn(dir: number, before: HTMLElement, lay: () => HTMLElement, g: Geometry, oldStart: number, duration?: number): Promise<void> {
     const layer = this.turnLayer = this.spreadEl.createDiv({ cls: 'sb-turn-layer' });
     const done = new Promise<void>(resolve => { this.turnDone = resolve; });
     const fwd = dir > 0;
     const double = g.double;
     // Each strip carries a whole page drawn again; a phone turns with four, which still
     // bends, and does not stall the first frame the way six did.
-    const N = activeDocument.body.hasClass('is-phone') ? 4 : activeDocument.body.hasClass('is-mobile') ? 6 : 8;
+    const N = activeDocument.body.hasClass('is-phone') ? 4 : 6;
     const sw = g.pageW / N;
     // Which page turns, and what is on its back.
     const frontSide = double ? (fwd ? 1 : 0) : 0;
@@ -1721,6 +1742,16 @@ export class ReaderView extends ItemView {
     // A single page turning forward lifts from its left edge; turning back, it comes down.
     const hingeLeft = double ? fwd : true;
     const leafLeft = double ? (fwd ? g.pageW : 0) : 0;
+    // Turning back on a single page brings the new page down over the old one, so that
+    // one page has to exist before the first frame. Every other turn shows the page that
+    // was already there first, and can draw the new one while it moves.
+    let after: HTMLElement | null = !double && !fwd ? lay() : null;
+    if (!after) {
+      this.layPending = () => {
+        this.layPending = null;
+        after = lay();
+      };
+    }
 
     if (double) {
       const side = fwd ? 0 : 1;
@@ -1788,26 +1819,32 @@ export class ReaderView extends ItemView {
       el.style.transformOrigin = hingeLeft ? 'left center' : 'right center';
       if (i === 0) el.style.left = `${hingeLeft ? leafLeft : leafLeft + g.pageW - sw}px`;
       else el.style.left = `${hingeLeft ? sw : -sw}px`;
-      // Strip i lies i strips out from the hinge, on the front page; on the back page it
-      // lands the same distance from the spine, on the other side.
+      // Strip i lies i strips out from the hinge, on the front page.
       const frontX = hingeLeft ? i * sw : g.pageW - (i + 1) * sw;
-      const backX = hingeLeft ? g.pageW - (i + 1) * sw : i * sw;
       // On one page, turning back brings the new page down over the old one.
-      const front = face(double || fwd ? before : after, frontSide, frontX, 'is-front');
+      const front = face(double || fwd ? before : (after as HTMLElement), frontSide, frontX, 'is-front');
       el.appendChild(front);
       const frontShade = front.createDiv({ cls: 'sb-strip-shade' });
-      let backShade = frontShade;
-      let back: HTMLElement | null = null;
-      if (double) {
-        // Which side shows is the back face turning away, which the compositor does on
-        // its own: setting visibility per frame only made every frame recalculate styles.
-        back = face(after, backSide, backX, 'is-back');
-        el.appendChild(back);
-        backShade = back.createDiv({ cls: 'sb-strip-shade' });
-      }
-      strips.push({ el, front, back, frontShade, backShade });
+      strips.push({ el, front, back: null, frontShade, backShade: frontShade });
       parent = el;
     }
+
+    /**
+     * The other side of the turning page, put on once the pages it shows have been drawn.
+     * Which side shows is the back face turning away, which the compositor does on its
+     * own: setting visibility per frame only made every frame recalculate styles.
+     */
+    const backs = () => {
+      if (!double || !after) return;
+      strips.forEach((s, i) => {
+        // On the back page a strip lands the same distance from the spine, other side.
+        const backX = hingeLeft ? g.pageW - (i + 1) * sw : i * sw;
+        const back = face(after as HTMLElement, backSide, backX, 'is-back');
+        s.el.appendChild(back);
+        s.back = back;
+        s.backShade = back.createDiv({ cls: 'sb-strip-shade' });
+      });
+    };
 
     // A page flicks over: it leaves quickly and settles, rather than easing out of rest.
     // Three quarters of a second is how long a page takes to turn in a film; in the hand
@@ -1839,6 +1876,12 @@ export class ReaderView extends ItemView {
         start = now;
         this.turnFrame = window.requestAnimationFrame(frame);
         return;
+      }
+      // The paper is moving: now draw what is under it, and put it on the back of the
+      // page before any strip has turned far enough to show it.
+      if (this.layPending) {
+        this.layNow();
+        backs();
       }
       // A frame's clock can read a hair before the turn began; it starts at zero.
       const raw = Math.max(0, Math.min(1, (now - start) / ms));
