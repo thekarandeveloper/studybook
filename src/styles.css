@@ -2067,8 +2067,14 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
   left: 0;
   overflow: hidden;
   background: var(--sb-paper);
+  /* A face turning away is hidden by the compositor, which is why the turn sets no
+     visibility of its own. */
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
+  /* A whole page is copied into each face and all but one strip's width clipped away.
+     Containment keeps that page's layout and paint inside the face, so it is rasterised
+     once and the frames after only move it. */
+  contain: layout paint;
 }
 .sb-strip-face.is-back { transform: rotateY(180deg); }
 .sb-strip-shade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }

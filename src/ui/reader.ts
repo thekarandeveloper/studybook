@@ -1799,8 +1799,9 @@ export class ReaderView extends ItemView {
       let backShade = frontShade;
       let back: HTMLElement | null = null;
       if (double) {
+        // Which side shows is the back face turning away, which the compositor does on
+        // its own: setting visibility per frame only made every frame recalculate styles.
         back = face(after, backSide, backX, 'is-back');
-        back.addClass('sb-hidden');
         el.appendChild(back);
         backShade = back.createDiv({ cls: 'sb-strip-shade' });
       }
@@ -1814,12 +1815,31 @@ export class ReaderView extends ItemView {
     const ms = duration ?? (double ? 470 : 380);
     const ease = (t: number) => 1 - Math.pow(1 - t, 4);
     const sign = hingeLeft ? -1 : 1;
-    const start = performance.now();
+    // Laying out and rasterising eight copies of a page costs more than a frame. The
+    // clock cannot start before that: it would already read a tenth of a second by the
+    // time anything was on screen, and the page would appear a quarter turned. So the
+    // first frame only puts the flat page up, and the turn is timed from the one after,
+    // by which time there is nothing left to rasterise.
+    let start = 0;
     // Turning back on one page is the same motion played in reverse.
     const reverse = !double && !fwd;
     const endAngle = double ? 180 : 165;
+    // Writing a style that is already set still costs a style resolve, and at eight
+    // strips a frame that is most of the work. Each one is kept and written on change.
+    // NaN until written, so the first frame always writes whatever it reads.
+    const was = new Float32Array(N * 3 + 2).fill(NaN);
+    const put = (i: number, v: number, set: (s: string) => void) => {
+      if (Math.abs(was[i] - v) < 0.002) return;
+      was[i] = v;
+      set(v.toFixed(3));
+    };
     const frame = (now: number) => {
       if (this.turnLayer !== layer) return;
+      if (!start) {
+        start = now;
+        this.turnFrame = window.requestAnimationFrame(frame);
+        return;
+      }
       // A frame's clock can read a hair before the turn began; it starts at zero.
       const raw = Math.max(0, Math.min(1, (now - start) / ms));
       const t = ease(reverse ? 1 - raw : raw);
@@ -1830,20 +1850,20 @@ export class ReaderView extends ItemView {
       strips.forEach((s, i) => {
         const along = i / (N - 1);
         const a = Math.max(0, Math.min(endAngle, theta + lead * (along - 0.35)));
-        s.el.style.transform = `rotateY(${sign * (a - prev)}deg)`;
+        const turned = sign * (a - prev);
         prev = a;
+        put(i * 3, turned, v => { s.el.style.transform = `rotateY(${v}deg)`; });
         // Paper turning away from the light darkens gently, most as it stands on edge.
         const tilt = Math.sin((a * Math.PI) / 180);
         const shade = tilt * tilt * 0.2;
-        s.frontShade.style.opacity = String(a < 90 ? shade : 0);
-        s.backShade.style.opacity = String(a > 90 ? shade : 0);
-        // Each side shows only while it faces the reader: never the new page before its
-        // strip has passed upright.
-        s.front.style.visibility = a <= 90 ? 'visible' : 'hidden';
-        if (s.back) s.back.style.visibility = a > 90 ? 'visible' : 'hidden';
+        put(i * 3 + 1, a < 90 ? shade : 0, v => { s.frontShade.style.opacity = v; });
+        put(i * 3 + 2, a > 90 ? shade : 0, v => { s.backShade.style.opacity = v; });
       });
-      cast.style.opacity = String((double ? 0.55 : 0.4) * (1 - t));
-      if (!double) layer.style.opacity = String(raw > 0.75 && !reverse ? 1 - (raw - 0.75) * 4 : reverse && raw < 0.2 ? raw * 5 : 1);
+      put(N * 3, (double ? 0.55 : 0.4) * (1 - t), v => { cast.style.opacity = v; });
+      if (!double) {
+        put(N * 3 + 1, raw > 0.75 && !reverse ? 1 - (raw - 0.75) * 4 : reverse && raw < 0.2 ? raw * 5 : 1,
+          v => { layer.style.opacity = v; });
+      }
       if (raw < 1) this.turnFrame = window.requestAnimationFrame(frame);
       else this.finishTurn();
     };
