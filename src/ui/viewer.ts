@@ -4,6 +4,39 @@
 // page shows a picture that fits the page; this is where its small print gets read.
 
 import { Modal, setIcon, type App } from 'obsidian';
+import { sparkIcon } from './ask.ts';
+import { fitPicture } from '../core/fit.ts';
+
+export interface ViewerOptions {
+  /** Where the picture sits on the page, so it grows out of there. */
+  from?: DOMRect | null;
+  /** Where it is on the page *now*, asked again when it closes: the page may have been
+   *  turned, and a drawing cut across two pages shows only the piece that is still up. */
+  back?: () => DOMRect | null;
+  /** The same picture drawn another way (Obsidian's own look), offered beside the book's. */
+  plain?: HTMLElement | null;
+  /** How far past its own size fitting may enlarge it; a photo goes soft long before a drawing. */
+  maxFit?: number;
+  /** Asking about one part of the drawing: given what that part says. */
+  onAsk?: (text: string) => void;
+}
+
+const NS = 'http://www.w3.org/2000/svg';
+
+/** The box a click landed in: a drawing is made of groups, and one of them is a node. */
+function pickable(target: Element | null): SVGGElement | null {
+  const named = target?.closest?.('g.node, g.cluster, g.statediagram-state, g.label-container, g[id^="flowchart-"]');
+  if (named) return named as SVGGElement;
+  for (let n: Element | null = target; n && n.localName !== 'svg'; n = n.parentElement) {
+    if (n.localName === 'g' && n.querySelector('rect, polygon, circle, ellipse') && (n.textContent || '').trim()) {
+      return n as SVGGElement;
+    }
+  }
+  return null;
+}
+
+const FLY_MS = 420;
+const OUT_MS = 240;
 
 export class Viewer extends Modal {
   private scale = 1;
@@ -12,13 +45,18 @@ export class Viewer extends Modal {
   private stage!: HTMLElement;
   private inner!: HTMLElement;
   private zoomLabel!: HTMLElement;
+  private leaving = false;
+  private picked: SVGGElement | null = null;
+  private askBtn: HTMLElement | null = null;
 
-  constructor(app: App, private content: HTMLElement, private natural: { w: number; h: number }, private title: string) {
+  constructor(app: App, private content: HTMLElement, private natural: { w: number; h: number }, private title: string,
+    private opts: ViewerOptions = {}) {
     super(app);
   }
 
   onOpen() {
     this.modalEl.addClass('sb-viewer');
+    this.containerEl.addClass('sb-viewer-shell');
     this.contentEl.empty();
     this.stage = this.contentEl.createDiv({ cls: 'sb-viewer-stage' });
     this.inner = this.stage.createDiv({ cls: 'sb-viewer-inner' });
@@ -41,7 +79,43 @@ export class Viewer extends Modal {
     this.zoomLabel.onclick = () => this.zoomTo(1);
     tool('plus', 'Zoom in (+)', () => this.zoomBy(1.25));
     bar.createDiv({ cls: 'sb-viewer-sep' });
-    tool('scan', 'Fit (0)', () => this.fit());
+    tool('scan', 'Fit (0)', () => this.fit(true));
+    const plain = this.opts.plain;
+    if (plain) {
+      // The book's drawing, or the one Obsidian makes everywhere else.
+      bar.createDiv({ cls: 'sb-viewer-sep' });
+      const seg = bar.createDiv({ cls: 'sb-viewer-seg', attr: { role: 'group', 'aria-label': 'Look' } });
+      const looks: Array<[string, HTMLElement]> = [['Book', this.content], ['Default', plain]];
+      const buttons = looks.map(([label, el]) => {
+        const b = seg.createEl('button', { cls: 'sb-viewer-segbtn', text: label, attr: { type: 'button' } });
+        b.onclick = () => {
+          if (this.inner.firstElementChild === el) return;
+          buttons.forEach(x => x.toggleClass('is-on', x === b));
+          this.inner.addClass('is-swapping');
+          window.setTimeout(() => {
+            this.inner.empty();
+            this.inner.appendChild(el);
+            this.inner.removeClass('is-swapping');
+          }, 120);
+        };
+        return b;
+      });
+      buttons[0].addClass('is-on');
+    }
+    if (this.opts.onAsk) {
+      bar.createDiv({ cls: 'sb-viewer-sep sb-viewer-asksep' });
+      const ask = bar.createEl('button', { cls: 'sb-viewer-ask', attr: { type: 'button' } });
+      sparkIcon(ask.createSpan({ cls: 'sb-viewer-ask-i' }));
+      ask.createSpan({ cls: 'sb-viewer-ask-t', text: 'Ask about this' });
+      ask.onclick = () => {
+        const text = (this.picked?.textContent || '').replace(/\s+/g, ' ').trim();
+        if (!text) return;
+        this.opts.onAsk?.(text);
+        this.close();
+      };
+      this.askBtn = ask;
+    }
+    bar.createDiv({ cls: 'sb-viewer-sep' });
     tool('x', 'Close (Esc)', () => this.close());
 
     this.scope.register([], '=', () => { this.zoomBy(1.25); return false; });
@@ -85,31 +159,121 @@ export class Viewer extends Modal {
     const up = (e: PointerEvent) => { pointers.delete(e.pointerId); if (pointers.size < 2) pinch = 0; };
     this.stage.addEventListener('pointerup', up);
     this.stage.addEventListener('pointercancel', up);
-    this.stage.addEventListener('dblclick', () => this.fit());
+    this.stage.addEventListener('dblclick', () => this.fit(true));
     // A click on a card that was really the end of a drag is not a click.
     this.stage.addEventListener('click', e => { if (moved) { e.stopPropagation(); e.preventDefault(); } }, true);
+    this.stage.addEventListener('click', e => {
+      if (moved) return;
+      const t = e.target as HTMLElement;
+      if (t.closest('.sb-viewer-bar')) return;
+      // Outside the picture itself: that is a click away from it, and it goes.
+      if (!this.inner.contains(t)) { this.close(); return; }
+      this.pick(pickable(t as unknown as Element));
+    });
 
-    window.requestAnimationFrame(() => this.fit());
+    // It grows out of the page: drawn first exactly over the picture on the page, then
+    // eased to fit while the room darkens behind it.
+    const from = this.opts.from;
+    const motion = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (from && from.width > 0 && motion) {
+      // The stage has no size until the modal has been laid out: measured any earlier,
+      // the picture is placed against nothing and the first frame throws it across the
+      // screen. So it is held invisible for one frame, placed over the page's own copy
+      // once there is something to measure, and only then let go.
+      this.containerEl.addClass('is-flying');
+      this.inner.style.opacity = '0';
+      window.requestAnimationFrame(() => {
+        this.placeOver(from);
+        this.inner.style.opacity = '';
+        window.requestAnimationFrame(() => {
+          this.containerEl.addClass('is-open');
+          this.fit(true);
+          window.setTimeout(() => this.containerEl.removeClass('is-flying'), FLY_MS + 40);
+        });
+      });
+    } else {
+      this.containerEl.addClass('is-open');
+      window.requestAnimationFrame(() => this.fit());
+    }
+  }
+
+  /** One box of the drawing, ringed, and the bar offering to ask about it. */
+  private pick(g: SVGGElement | null) {
+    if (this.picked === g) g = null;
+    this.picked?.querySelector('.sb-pick-ring')?.remove();
+    this.picked = null;
+    if (g) {
+      let box: DOMRect | null = null;
+      try {
+        box = (g as unknown as SVGGraphicsElement).getBBox() as unknown as DOMRect;
+      } catch {
+        box = null;
+      }
+      if (box && box.width > 1) {
+        const ring = document.createElementNS(NS, 'rect');
+        ring.setAttribute('class', 'sb-pick-ring');
+        ring.setAttribute('x', String(box.x - 5));
+        ring.setAttribute('y', String(box.y - 5));
+        ring.setAttribute('width', String(box.width + 10));
+        ring.setAttribute('height', String(box.height + 10));
+        ring.setAttribute('rx', '9');
+        ring.setAttribute('fill', 'none');
+        ring.setAttribute('stroke', 'currentColor');
+        ring.setAttribute('stroke-width', '2.5');
+        g.appendChild(ring);
+        this.picked = g;
+      }
+    }
+    const text = (this.picked?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    this.askBtn?.toggleClass('is-shown', !!this.picked);
+    this.askBtn?.querySelector('.sb-viewer-ask-t')?.setText(text ? `Ask about “${text}”` : 'Ask about this');
+    this.contentEl.toggleClass('has-pick', !!this.picked);
+  }
+
+  // It goes back into the drawing it came out of. The page is asked where that drawing is
+  // now, not where it was: turned to another page, or cut so that only a piece of it is
+  // up, there may be nothing to go back into, and then it simply fades.
+  close() {
+    if (this.leaving) return;
+    if (!this.stage || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      super.close();
+      return;
+    }
+    this.leaving = true;
+    const to = this.opts.back?.() || null;
+    if (!to || to.width < 4) {
+      this.containerEl.addClass('is-leaving');
+      window.setTimeout(() => super.close(), OUT_MS);
+      return;
+    }
+    this.containerEl.addClass('is-flying');
+    this.containerEl.removeClass('is-open');
+    this.placeOver(to, true);
+    window.setTimeout(() => super.close(), FLY_MS);
   }
 
   onClose() {
     this.contentEl.empty();
   }
 
-  private fit() {
+  /** Puts the picture exactly where it is on the page. */
+  private placeOver(from: DOMRect, animate = false) {
     const r = this.stage.getBoundingClientRect();
-    // Room is left at the bottom for the bar.
-    const s = Math.min((r.width - 64) / this.natural.w, (r.height - 120) / this.natural.h, 2);
-    this.scale = Math.max(0.02, s);
-    // A very tall map fits its width and starts at the top, rather than becoming a sliver.
-    if (this.natural.h * this.scale < r.height * 0.25 || this.natural.h / this.natural.w > 3) {
-      this.scale = Math.min(2, (r.width - 64) / this.natural.w);
-      this.x = (r.width - this.natural.w * this.scale) / 2;
-      this.y = 24;
-    } else {
-      this.x = (r.width - this.natural.w * this.scale) / 2;
-      this.y = Math.max(24, (r.height - 70 - this.natural.h * this.scale) / 2);
-    }
+    this.inner.toggleClass('is-easing', animate);
+    this.scale = from.width / this.natural.w;
+    this.x = from.left - r.left;
+    this.y = from.top - r.top;
+    this.apply();
+  }
+
+  private fit(animate = false) {
+    const r = this.stage.getBoundingClientRect();
+    this.inner.toggleClass('is-easing', animate);
+    if (animate) window.setTimeout(() => this.inner.removeClass('is-easing'), FLY_MS + 20);
+    const at = fitPicture(this.natural, { w: r.width, h: r.height }, this.opts.maxFit ?? 2);
+    this.scale = at.scale;
+    this.x = at.x;
+    this.y = at.y;
     this.apply();
   }
 
@@ -119,10 +283,11 @@ export class Viewer extends Modal {
 
   private zoomBy(f: number) {
     const r = this.stage.getBoundingClientRect();
-    this.zoomAt(f, r.left + r.width / 2, r.top + r.height / 2);
+    this.zoomAt(f, r.left + r.width / 2, r.top + r.height / 2, true);
   }
 
-  private zoomAt(f: number, cx: number, cy: number) {
+  private zoomAt(f: number, cx: number, cy: number, ease = false) {
+    this.inner.toggleClass('is-easing', ease);
     const r = this.stage.getBoundingClientRect();
     const next = Math.max(0.02, Math.min(6, this.scale * f));
     const k = next / this.scale;

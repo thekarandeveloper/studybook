@@ -1,0 +1,11 @@
+{
+  "tool": "design-book/vector (headless Chrome)",
+  "made": "2026-12-02",
+  "from": "docs/images/src/card.html",
+  "screen": null,
+  "note": "Frame only: no screenshot in place yet.",
+  "words": "Your notes, read as a book.",
+  "size": "1280x640 at 2x",
+  "commit": "a9a8cb7",
+  "licence": "MIT, with Kalam under the SIL Open Font License 1.1"
+}

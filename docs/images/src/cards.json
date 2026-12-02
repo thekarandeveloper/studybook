@@ -1,0 +1,76 @@
+{
+  "shots": [
+    {
+      "piece": "toolbar",
+      "w": 820,
+      "h": 110
+    },
+    {
+      "piece": "palette",
+      "w": 380,
+      "h": 150
+    },
+    {
+      "piece": "ask",
+      "w": 730,
+      "h": 430
+    },
+    {
+      "piece": "newbook",
+      "w": 600,
+      "h": 540
+    }
+  ],
+  "cards": [
+    {
+      "name": "hero",
+      "kind": "hero",
+      "w": 1280,
+      "h": 640,
+      "line": "Your notes, read as a book.",
+      "screen": "shots/spread.png"
+    },
+    {
+      "name": "ticks",
+      "title": "A tick on every heading",
+      "line": "What you have studied, and what is left, on the page itself.",
+      "screen": "shots/revise.png"
+    },
+    {
+      "name": "library",
+      "title": "Every folder, a book",
+      "line": "The shelf, with how much of each one you have read.",
+      "screen": "shots/library.png"
+    },
+    {
+      "name": "marks",
+      "title": "Mark it up",
+      "line": "A highlighter, a pen and an eraser for both.",
+      "screen": "shots/palette.png",
+      "h": 532,
+      "bare": true,
+      "w": 1100,
+      "shotw": 760
+    },
+    {
+      "name": "ask",
+      "title": "Ask about the page",
+      "line": "Answered by the Claude CLI on your own machine. Nothing leaves it until you press Ask.",
+      "screen": "shots/ask.png",
+      "bare": true,
+      "h": 700,
+      "w": 1080,
+      "shotw": 1000
+    },
+    {
+      "name": "newbook",
+      "title": "Start a new book",
+      "line": "Say what it is about and how you want to study it.",
+      "screen": "shots/newbook.png",
+      "h": 720,
+      "bare": true,
+      "w": 1080,
+      "shotw": 800
+    }
+  ]
+}

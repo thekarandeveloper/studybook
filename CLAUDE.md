@@ -12,3 +12,6 @@ docs/DESIGN.md says why.
 - `npm run check` before calling anything done. `npm run install-vault` installs into
   the Study vault in iCloud (copied, not linked: iCloud does not sync symlinks).
 - Do not relaunch or drive the user's Obsidian; ask them to reload it.
+- Other plugins, scripts and agents talk to StudyBook through `plugin.api`, the
+  `obsidian://studybook?action=…` URL, and the `.studybook/status.json` report. That
+  surface is documented in `docs/API.md`; keep the two in step when you change it.

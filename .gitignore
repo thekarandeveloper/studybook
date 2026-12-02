@@ -3,3 +3,5 @@ main.js
 release/
 .DS_Store
 /styles.css
+# copied in by scripts/graphics.mjs from assets/fonts
+docs/images/src/kalam-700.woff2

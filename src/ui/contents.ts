@@ -13,10 +13,12 @@
 
 import { Menu, setIcon } from 'obsidian';
 import { moveInOrder, resetOrder, type BookNode } from '../core/book.ts';
+import { titleEcho } from '../core/headings.ts';
 import { isDone } from '../core/progress.ts';
+import { sortBookmarks } from '../core/bookmarks.ts';
 import type { ReaderView } from './reader.ts';
 
-type Tab = 'contents' | 'notes';
+type Tab = 'contents' | 'notes' | 'marks';
 
 /** Below this width the contents slide over the book rather than sitting beside it. */
 const DOCK_FROM = 980;
@@ -31,9 +33,15 @@ export class Contents {
   private headEl: HTMLElement;
   private search: HTMLInputElement;
   private expanded = new Set<string>();
+  /** Headings opened out in this list, by `path#key`. A heading that has headings under
+   *  it starts folded: a note opens as its own short list of chapters, and the reader
+   *  opens the ones they want. */
+  private unfolded = new Set<string>();
   /** The note or folder being dragged to a new place in the book. */
   private dragging: BookNode | null = null;
   private timer = 0;
+  /** Which text search is the current one. */
+  private finding = 0;
 
   constructor(private view: ReaderView, host: HTMLElement) {
     const backdrop = host.createDiv({ cls: 'sb-contents-backdrop' });
@@ -45,7 +53,7 @@ export class Contents {
     setIcon(close, 'x');
     close.onclick = () => (this.docked ? this.toggle() : this.close());
     this.tabsEl = this.el.createDiv({ cls: 'sb-contents-tabs' });
-    for (const [t, label] of [['contents', 'Contents'], ['notes', 'Notes']] as const) {
+    for (const [t, label] of [['contents', 'Contents'], ['notes', 'Notes'], ['marks', 'Bookmarks']] as const) {
       const b = this.tabsEl.createEl('button', { cls: 'sb-contents-tab', attr: { type: 'button' } });
       b.dataset.tab = t;
       b.setText(label);
@@ -70,6 +78,17 @@ export class Contents {
     if (want) this.open();
     else this.close(true);
     return true;
+  }
+
+  /** From the toolbar's one Find button: the panel, with the cursor in its field. The
+   *  contents, the notes, the bookmarks and the book's own words are all searched from
+   *  there, so there is one place to look things up rather than two. */
+  openSearch() {
+    if (this.isOpen && document.activeElement === this.search) { this.close(); return; }
+    if (!this.isOpen) this.open();
+    this.tab = 'contents';
+    this.rebuild();
+    window.setTimeout(() => { this.search.focus(); this.search.select(); }, 60);
   }
 
   toggle() {
@@ -127,7 +146,7 @@ export class Contents {
 
   private expandCurrent() {
     const id = this.view.currentId();
-    if (!id || id === 'cover') return;
+    if (!id || id === 'cover' || id === 'back') return;
     const path = id.replace(/^folder:/, '');
     const parts = path.split('/');
     for (let i = 1; i <= parts.length; i++) this.expanded.add(parts.slice(0, i).join('/'));
@@ -152,9 +171,68 @@ export class Contents {
     this.listEl.empty();
     const q = this.search.value.trim().toLowerCase();
     if (this.tab === 'notes') this.drawNotes(book.files, q);
-    else if (q) this.drawMatches(book.files, q);
+    else if (this.tab === 'marks') this.drawMarks(book.files, q);
+    else if (q) { this.drawMatches(book.files, q); void this.drawPlaces(q); }
     else this.drawNodes(book.nodes, 0);
     this.markCurrent();
+  }
+
+  /** The book's own words, under the chapters and headings that matched: the same
+   *  search the find bar does, in the panel, so looking something up is one place and
+   *  not two. It arrives late, because a long book is read in bites; a token keeps a
+   *  slow answer from landing under a later question. */
+  private async drawPlaces(q: string) {
+    const mine = ++this.finding;
+    const hits = await this.view.find.places(q);
+    if (mine !== this.finding || !this.isOpen) return;
+    const body = hits.filter(h => h.kind === 'body' || h.kind === 'code');
+    if (!body.length) return;
+    this.listEl.createDiv({ cls: 'sb-notes-head', text: `In the text · ${body.length}` });
+    for (const hit of body) {
+      const row = this.listEl.createDiv({ cls: 'sb-place' });
+      const top = row.createDiv({ cls: 'sb-place-top' });
+      top.createSpan({ cls: 'sb-place-note', text: hit.title });
+      const page = this.view.pageNumberOf(hit.path);
+      if (page !== null) top.createSpan({ cls: 'sb-toc-page', text: String(page) });
+      if (hit.heading) top.createSpan({ cls: 'sb-place-head', text: hit.heading });
+      row.createDiv({ cls: 'sb-place-line', text: hit.text });
+      row.onclick = () => {
+        void this.view.goToHit(hit);
+        if (this.isOverlay && this.view.geo && this.view.geo.colW < 420) this.close();
+      };
+    }
+  }
+
+  // Every bookmark in the book, under its note, in reading order: a page, a line or a
+  // picture, with the page it is on. A click goes there; the cross lets it go.
+  private drawMarks(files: BookNode[], q: string) {
+    const order = new Map(files.map((f, i) => [f.path, i]));
+    const list = sortBookmarks(this.view.plugin.data.bookmarks, order, q);
+    if (!list.length) {
+      const empty = this.listEl.createDiv({ cls: 'sb-contents-empty' });
+      empty.createDiv({ cls: 'sb-notes-empty-title', text: q ? 'No bookmark matches.' : 'No bookmarks yet' });
+      if (!q) empty.createDiv({ text: 'Point at a line or a picture and press the bookmark on its right, or right-click a page to keep it.' });
+      return;
+    }
+    let lastPath = '';
+    for (const b of list) {
+      if (b.path !== lastPath) {
+        lastPath = b.path;
+        const f = files.find(x => x.path === b.path);
+        const head = this.listEl.createDiv({ cls: 'sb-notes-head' });
+        if (f?.num) head.createSpan({ cls: 'sb-toc-num', text: f.num });
+        head.createSpan({ text: f?.title || b.path });
+      }
+      const row = this.listEl.createDiv({ cls: `sb-mark-row is-${b.kind}` });
+      setIcon(row.createSpan({ cls: 'sb-mark-row-i' }), b.kind === 'page' ? 'file' : b.kind === 'image' ? 'image' : 'bookmark');
+      row.createSpan({ cls: 'sb-mark-row-t', text: b.label });
+      const start = this.view.pageNumberOf(b.path);
+      if (start !== null) row.createSpan({ cls: 'sb-toc-page', text: String(start + (b.local ?? 0)) });
+      const x = row.createEl('button', { cls: 'sb-mark-row-x clickable-icon', attr: { type: 'button', 'aria-label': 'Remove bookmark' } });
+      setIcon(x, 'x');
+      x.onclick = e => { e.stopPropagation(); this.view.plugin.dropBookmark(b.id); };
+      row.onclick = () => { void this.view.goToBookmark(b.id); if (this.isOverlay && this.view.geo && this.view.geo.colW < 420) this.close(); };
+    }
   }
 
   // Every highlight and note, grouped under its note, in the order the book reads.
@@ -194,7 +272,11 @@ export class Contents {
       const id = n.kind === 'file' ? n.path : 'folder:' + n.path;
       const open = this.expanded.has(n.path);
       const headings = n.kind === 'file' ? this.view.headingsOf(n.path) : [];
-      const expandable = n.kind === 'folder' ? n.children.length > 0 : headings.length > 0;
+      // A first heading that only repeats the note's own name is left out, so the list
+      // does not say "Proton Clone" twice over.
+      const echo = n.kind === 'file' ? titleEcho(headings, n.title) : null;
+      const shown = headings.filter((_, i) => i !== echo);
+      const expandable = n.kind === 'folder' ? n.children.length > 0 : shown.length > 0;
       const row = this.row(depth, id, n.num, n.title, n.kind === 'folder' ? 'folder' : 'file');
       row.addClass(this.view.accentOf(n));
       if (n.depth === 1 && n.kind === 'folder') row.addClass('is-chapter');
@@ -216,8 +298,15 @@ export class Contents {
       if (!open) continue;
       if (n.kind === 'folder') this.drawNodes(n.children, depth + 1);
       else {
-        const top = Math.min(...headings.map(h => h.level));
+        const top = Math.min(...shown.map(h => h.level));
+        // A heading with headings under it folds them away, the way the note itself does.
+        // Everything deeper than a folded one is passed over until the list comes back up
+        // to its level, which is all the nesting this needs: the headings are in order.
+        let hideBelow = Infinity;
         headings.forEach((h, i) => {
+          if (i === echo) return;
+          if (h.level > hideBelow) return;
+          hideBelow = Infinity;
           const hr = this.row(depth + 1 + (h.level - top), `${n.path}#${i}`, '', h.text, 'heading');
           hr.addClass(this.view.accentOf(n));
           const done = isDone(this.view.plugin.data.progress, n.path, h.key);
@@ -226,6 +315,20 @@ export class Contents {
           hr.querySelector('.sb-toc-page')!.setText(p ? String(p) : '');
           hr.onclick = () => void this.view.goToHeading(n.path, i);
           hr.oncontextmenu = e => this.topicMenu(e, n.path, i);
+
+          const kids = !!headings[i + 1] && headings[i + 1].level > h.level;
+          if (!kids) return;
+          const key = `${n.path}#${h.key}`;
+          const folded = !this.unfolded.has(key);
+          const tw = hr.querySelector<HTMLElement>('.sb-toc-twist')!;
+          setIcon(tw, 'chevron-right');
+          tw.toggleClass('is-open', !folded);
+          tw.onclick = e => {
+            e.stopPropagation();
+            folded ? this.unfolded.add(key) : this.unfolded.delete(key);
+            this.rebuild();
+          };
+          if (folded) hideBelow = h.level;
         });
       }
     }

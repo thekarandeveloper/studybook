@@ -2,6 +2,7 @@
 
 import { PluginSettingTab, Setting, type App } from 'obsidian';
 import type StudyBookPlugin from '../main.ts';
+import { AskBar } from './ask.ts';
 
 export class StudyBookSettingTab extends PluginSettingTab {
   constructor(app: App, private plugin: StudyBookPlugin) {
@@ -21,6 +22,13 @@ export class StudyBookSettingTab extends PluginSettingTab {
       .setName('Size')
       .setDesc('How large the pages are shown, over fitting the pane. The book is laid out once, so its pages and page numbers never change.')
       .addSlider(sl => sl.setLimits(60, 250, 10).setValue(Math.round((s.zoom ?? 1) * 100)).setDynamicTooltip().onChange(v => p.setZoom(v / 100)));
+    new Setting(containerEl)
+      .setName('On a phone')
+      .setDesc('The same book shows every heading and line where it is on the desktop, two pages at a time: pinch or double-tap a page to read it. A phone page sets the text again to the phone\'s width, which moves everything and counts the pages again.')
+      .addDropdown(d => d
+        .addOptions({ book: 'The same book, two pages', reflow: 'A page of its own' })
+        .setValue(s.phone ?? 'book')
+        .onChange(v => { s.phone = v as 'book' | 'reflow'; reload(); }));
     new Setting(containerEl)
       .setName('Typeface')
       .setDesc('Default is Apple’s system face, as in the course books. Handwriting is Kalam. Changing it sets the text again, so pages are counted again.')
@@ -73,6 +81,40 @@ export class StudyBookSettingTab extends PluginSettingTab {
           t.inputEl.rows = Math.min(8, Math.max(2, b.exclude.length + 1));
         })
         .addExtraButton(btn => btn.setIcon('arrow-down-a-z').setTooltip('Forget the custom order').onClick(() => { b.order = []; reload(); }));
+    }
+
+    // ── asking Claude ─────────────────────────────────────────────────────
+    if (AskBar.possible()) {
+      const a = s.ask;
+      new Setting(containerEl).setName('Ask Claude').setHeading();
+      new Setting(containerEl)
+        .setName('Ask about a passage')
+        .setDesc('Select words, or right-click a block, and ask the Claude CLI this machine is already signed in to. Every question spends that account. Off by default.')
+        .addToggle(t => t.setValue(a.enabled).onChange(v => { a.enabled = v; p.save(); this.display(); }));
+      if (a.enabled) {
+        new Setting(containerEl)
+          .setName('Model')
+          .setDesc('Haiku answers a word in a couple of seconds for about half a rupee. Opus is for the ones worth paying for.')
+          .addDropdown(d => d
+            .addOptions({ haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus' })
+            .setValue(a.model)
+            .onChange(v => { a.model = v as typeof a.model; p.save(); }));
+        new Setting(containerEl)
+          .setName('Send a picture of the passage')
+          .setDesc('A photograph of that part of the page goes with the question, so a diagram is asked about as it is drawn, not as its source.')
+          .addToggle(t => t.setValue(a.screenshot).onChange(v => { a.screenshot = v; p.save(); }));
+        new Setting(containerEl)
+          .setName('Where the CLI is')
+          .setDesc('Left empty, the usual places are tried and then the PATH.')
+          .addText(t => t.setPlaceholder('claude').setValue(a.cli).onChange(v => { a.cli = v.trim(); p.save(); }));
+        const threads = Object.values(p.data.asks).reduce((n, l) => n + l.length, 0);
+        if (threads) {
+          new Setting(containerEl)
+            .setName('Threads')
+            .setDesc(`${threads} passage${threads === 1 ? '' : 's'} asked about. Each one carries on where it left off.`)
+            .addButton(b => b.setButtonText('Forget them all').setWarning().onClick(() => { p.data.asks = {}; p.save(); this.display(); }));
+        }
+      }
     }
 
     new Setting(containerEl).setName('Progress and notes').setHeading();

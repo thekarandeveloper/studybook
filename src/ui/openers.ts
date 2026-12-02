@@ -93,6 +93,18 @@ export function buildCover(el: HTMLElement, m: CoverModel) {
   el.createDiv({ cls: 'sb-end' });
 }
 
+// The back cover: plain, the book's colour and nothing else but, small at its foot, the
+// book's name and how much of it has been studied.
+export function buildBackCover(el: HTMLElement, m: CoverModel) {
+  el.empty();
+  const page = el.createDiv({ cls: 'sb-cover-page sb-back-page' });
+  const foot = page.createDiv({ cls: 'sb-back-foot' });
+  foot.createDiv({ cls: 'sb-back-title', text: m.title });
+  foot.createDiv({ cls: 'sb-back-rule' });
+  foot.createDiv({ cls: 'sb-back-meta', text: `${m.kicker} · ${pct(m.done, m.total)}% studied` });
+  el.createDiv({ cls: 'sb-end' });
+}
+
 const NS = 'http://www.w3.org/2000/svg';
 // The shapes at the foot of the cover: a switch, a few cards and bars, a burst of strokes.
 // All white, all faint, so they sit in the colour rather than on it.

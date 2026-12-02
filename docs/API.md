@@ -1,0 +1,142 @@
+# Talking to StudyBook
+
+StudyBook keeps what it knows in the plugin's `data.json`, with a copy in the vault at
+`.studybook/data.json`. This page is about asking it things, and telling it to do things,
+from outside the reader.
+
+There are three doors onto the same facts. Pick by where the caller runs.
+
+| Caller | Door |
+|---|---|
+| Another Obsidian plugin, Templater, DataviewJS | `app.plugins.plugins.studybook.api` |
+| A script, a shell, an agent that can open a URL | `obsidian://studybook?action=…` |
+| Anything that can only read files, Obsidian open or not | `.studybook/status.json` |
+
+Nothing here writes to a note. StudyBook never edits your Markdown; ticks, highlights and
+drawings live in its own data. Every call that changes something goes through the same
+undo history a person's clicks do, so `Ctrl/Cmd+Z` in the reader undoes it.
+
+---
+
+## 1. The api object
+
+```js
+const sb = app.plugins.plugins.studybook.api;
+sb.version;                       // 1
+```
+
+### Reading
+
+```js
+sb.books()
+// [{ root: "2. DSA", title: "DSA", notes: 16, topics: 243, done: 71, archived: false }, …]
+
+sb.notes("2. DSA")
+// [{ path: "2. DSA/901-The Pattern List.md", title: "The Pattern List", done: 3, topics: 19 }, …]
+
+sb.topics("2. DSA/905-Binary Search.md")
+// [{ heading: "The three templates", level: 2, done: true }, …]
+
+sb.where()
+// { root: "1. Swift", note: "1. Swift/014-Optionals.md", page: 37, total: 288,
+//   counting: false, revise: true }
+// null when no book is open.
+
+sb.status()
+// { version: 1, written: "…", reading: <where()>, books: [<books()>] }
+```
+
+`topics` are headings: one tick each. `done` counts the ticked ones. A note with no
+headings counts as a single topic, the note itself.
+
+`counting: true` means the page count is still being worked out in the background, so
+`total` is an estimate. The reader shows `≈` while that is true.
+
+### Doing
+
+```js
+await sb.open("2. DSA");                                  // open a book
+await sb.open("2. DSA", "2. DSA/905-Binary Search.md");   // at a note
+await sb.open("2. DSA", "2. DSA/905-Binary Search.md", 4) // at its 5th heading
+
+await sb.mark("1. Swift/014-Optionals.md", true);         // tick the whole note
+await sb.mark("1. Swift/014-Optionals.md", true, 2);      // tick its 3rd heading only
+
+sb.revise();        // revise mode on or off, returns whether it is on now
+sb.revise(true);    // make sure it is on
+sb.turn(1);         // next page; -1 for back
+```
+
+Heading numbers are positions in the note, from 0, in the order they appear. `sb.topics()`
+returns them in that same order, so index 2 there is index 2 here.
+
+---
+
+## 2. The URL
+
+For anything that cannot run JavaScript inside Obsidian. On macOS:
+
+```bash
+open "obsidian://studybook?action=open&root=2.%20DSA"
+open "obsidian://studybook?action=open&root=2.%20DSA&path=2.%20DSA/905-Binary%20Search.md&heading=4"
+open "obsidian://studybook?action=mark&path=1.%20Swift/014-Optionals.md&done=true&heading=2"
+open "obsidian://studybook?action=revise&on=true"
+open "obsidian://studybook?action=turn&by=1"
+open "obsidian://studybook?action=status"
+```
+
+On Linux use `xdg-open`, on Windows `start`.
+
+| action | takes | does |
+|---|---|---|
+| `open` | `root`, optional `path`, optional `heading` | opens a book, at a note, at a heading |
+| `mark` | `path`, `done` (default true), optional `heading` | ticks or unticks |
+| `revise` | optional `on` | revise mode on, off, or toggled |
+| `turn` | optional `by` (default 1) | turns pages |
+| `status` | nothing | rewrites `.studybook/status.json` |
+
+A URL cannot hand anything back, so **every action rewrites `.studybook/status.json`**.
+Read that file for the result. Obsidian must be running for a URL to do anything.
+
+Remember to percent-encode: spaces become `%20`, and folder names here usually have one.
+
+---
+
+## 3. The status file
+
+`.studybook/status.json`, in the vault, next to the notes:
+
+```json
+{
+  "version": 1,
+  "written": "2026-11-26T11:20:05.412Z",
+  "reading": { "root": "1. Swift", "note": "1. Swift/014-Optionals.md",
+               "page": 37, "total": 288, "counting": false, "revise": true },
+  "books": [ { "root": "1. Swift", "title": "Swift", "notes": 105,
+               "topics": 892, "done": 311, "archived": false } ]
+}
+```
+
+Rewritten when progress changes, when the plugin loads, and on any URL action. It is a
+**report, not a source of truth**: delete it and nothing is lost, it comes back. Never
+write to it, and never write to `data.json` while Obsidian is running, because the plugin
+keeps its own copy in memory and will overwrite yours.
+
+If you want to read the full picture rather than the summary, read
+`.studybook/data.json`. Its shape is `Data` in `src/main.ts`.
+
+---
+
+## Notes for agents working in a vault
+
+- **Moving notes.** Move them with Obsidian open if you can, because StudyBook follows a
+  rename it is told about. If you move them with a script while Obsidian is shut, the
+  plugin repairs what it can on next load: a stranded note whose file name points at
+  exactly one note in the vault is matched back to it, and anything ambiguous is left
+  alone. You will see a notice saying how many came back.
+- **Renaming a heading** keeps its tick: headings are matched by normalised text, and
+  small edits survive.
+- **Paths are vault-relative**, with `/`, and no leading slash. The root `""` means the
+  whole vault read as one book.
+- **Ask before ticking.** `done` is a record of what a person has studied. Writing to it
+  on their behalf, without being asked to, makes their own progress a lie.

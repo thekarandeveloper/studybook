@@ -16,6 +16,7 @@
 import { setIcon } from 'obsidian';
 import { COLORS, describe, locate, newId, snapToWords, type Annotation, type Color } from '../core/anchors.ts';
 import type { ReaderView } from './reader.ts';
+import { AskBar, sparkIcon } from './ask.ts';
 
 const SKIP = 'svg, .mermaid, button, .sb-check, .copy-code-button, .sb-note-dot, .sb-ph, .math, .sb-ink';
 
@@ -48,7 +49,7 @@ function rangeOffsets(body: HTMLElement, range: Range): { start: number; end: nu
   return start >= 0 && end > start ? { start, end } : null;
 }
 
-function wrap(body: HTMLElement, start: number, end: number, make: () => HTMLElement): HTMLElement[] {
+export function wrap(body: HTMLElement, start: number, end: number, make: () => HTMLElement): HTMLElement[] {
   const segs: Array<[Text, number, number]> = [];
   let pos = 0;
   for (const n of textNodes(body)) {
@@ -95,6 +96,30 @@ export class Annotator {
     note.createSpan({ text: 'Note' });
     note.onmousedown = e => e.preventDefault();
     note.onclick = () => this.create('yellow', true);
+    // Ask: the same selection, put to Claude instead of to the page. Only where a CLI can
+    // be run at all, so the bar on a phone stays the bar it always was.
+    if (AskBar.possible()) {
+      const ask = this.bar.createEl('button', { cls: 'sb-selbar-note sb-selbar-ask', attr: { type: 'button' } });
+      sparkIcon(ask.createSpan());
+      ask.createSpan({ text: 'Ask' });
+      ask.onmousedown = e => e.preventDefault();
+      ask.onclick = () => {
+        const p = this.pending;
+        if (!p) return;
+        // Where the words are on the glass, caught before the selection is let go: the
+        // bar grows out of exactly that.
+        const sel = document.getSelection();
+        const range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+        const rect = range ? range.getBoundingClientRect() : null;
+        // The line it was selected in: the list item, the paragraph, the table cell.
+        const at = range?.startContainer;
+        const node = (at && at.nodeType === 1 ? at : at?.parentElement) as HTMLElement | null;
+        const line = node?.closest<HTMLElement>('li, p, td, th, h1, h2, h3, h4, h5, h6, pre, dd, dt, figcaption, blockquote') ?? null;
+        this.hideBar();
+        sel?.removeAllRanges();
+        this.view.askbar.askSelection(p.path, p.body, p.start, p.end, rect, line);
+      };
+    }
 
     this.card = host.createDiv({ cls: 'sb-sticky' });
 

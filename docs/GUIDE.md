@@ -1,0 +1,223 @@
+# The guide
+
+Everything StudyBook does, in the order you meet it. The front page is
+[README.md](../README.md); this is the manual.
+
+## Use
+
+**The library.** The book icon in the ribbon opens the library in the left sidebar: every
+folder of the vault as a book with its own colour, its notes, and how much of it is
+studied. The book you are reading has a ribbon on its cover and *Reading* beside its count. Folders inside a folder open under
+it. Click a book to read it. Drag books up and down to arrange the shelf, or right-click a
+book for *Move up*, *Move down*, *Move to top*, *Back to name order* and *Colour…*.
+*Archive* takes a book off the shelf without touching its folder, notes or progress; it
+waits, folded away, under **Archived** at the bottom, where right-click → *Unarchive*
+brings it back.
+
+**A new book.** *New book* at the top of the library. Say what it is about and press *Plan
+it*: the chapters, the notes in each and the headings inside them come back as a plan, and
+nothing is created until that plan is on the screen and you agree with it. *Make it empty*
+skips all of it and makes a folder with one note to write yourself. **Paper** is what the
+book is read on — *Notebook* (handwriting on a spiral pad), *Textbook* (serif, sewn spine)
+or *Plain* — and belongs to that book alone. Under **More**: what it is called, how much of
+the subject, what it is for, how it reads, and whether Claude looks it up first.
+
+**Bring in notes you already have.** In the same window: choose a folder on this machine —
+a repo with a README, a docs folder, notes written somewhere else — and the book is made
+from the Markdown in it. Subfolders become chapters, a README is read first, and the text
+is copied in exactly as it was written. Nothing in the folder you chose is changed, and
+only `.md`, `.markdown`, `.mdx` and `.txt` are taken; `node_modules`, `.git` and the rest
+are passed over. Desktop only, because a phone has no folder to read.
+
+**Open a book.** From the library, or right-click any folder: **Open as StudyBook** (the
+vault root is the whole vault). Right-click a note:
+**Open in StudyBook** opens its book at that note. Command palette: *StudyBook: Open a
+folder as a book…*, *Continue reading*, *Open this note in StudyBook*.
+
+**What is in a book.** Every `.md` note under the folder, at any depth. Left out: hidden
+folders (`.trash`, `.obsidian`), file names in *Always leave out* (default `CLAUDE.md`,
+`AGENTS.md`), and anything you leave out from the contents (right-click → *Leave out of
+this book*) or list in settings.
+
+**How it is arranged.** By depth below the book's folder:
+
+| In the vault | In the book |
+|---|---|
+| a folder directly inside the book | a **chapter**, with an opening page and its own colour |
+| a folder inside that | a **section**, with a smaller opening page |
+| a note | read as pages; it starts on a fresh page |
+| a heading in a note | a **topic**, with its own tick |
+| a canvas whose note cards point into a chapter | that chapter's **map**, right after its opener |
+
+**Order.** Natural name order, so `2.` comes before `10.` and `5.1.1` before `501.`. A note
+named like its folder, or `index`/`README`, opens its folder. Filesystem order is never
+used. To change it, right-click in the contents: **Move up**, **Move down**, **Back to name
+order here**. Those choices are stored as a list; a new note nobody placed lands in its
+natural place after the placed ones.
+
+**Search.** ⌘F (or */*, the magnifier in the toolbar, or *Search this book* in the command
+palette) opens one box in the middle of the desk. It searches every page of the book: note
+titles, headings and the words and code on the pages. Each result says the line it found and
+the note and topic it is in; ↑ ↓ move, ⏎ turns the pages to it and pulses the line, Esc
+closes. The notes are read once and kept until they change, so typing is instant.
+
+**The toolbar.** A frosted bar floats under the book, in dark glass in every theme:
+**Find**, **Bookmarks** and **Ask** on the left; **Mark up** next; previous and next with
+*343 of 842* and a progress line in the middle; full screen, revise mode and ⋯ on the
+right. Each button is one thing, and anything further in is one press away under it. While
+the book is still being counted the page shows *≈*; counting happens quietly in the
+background and is remembered.
+
+**Find.** One panel answers every "where is that": the contents, the notes, the bookmarks,
+and the words on the pages, with the cursor already in its field.
+
+**Turning pages.** Next and previous turn the page over like paper: the page bends as it
+goes, its edge leading and the paper curling over the spine, lit by its own curve; with one
+page it lifts away. Jumps (contents, scrubber, links) go
+straight there. *Turn pages* in settings, or the system's reduced motion, switches the
+animation off. Keys: ← → or Page Up/Down or Space, the toolbar, a trackpad swipe or the
+scroll wheel (one turn per gesture), a swipe on a phone, or drag the thin scrubber on the
+right edge.
+
+**One page or two.** Two facing pages when the pane is wide enough for two readable
+ones, otherwise one, shown as a spiral-bound pad (a phone always gets one). The cover is a
+right-hand page on its own; every chapter then opens a fresh spread on its left-hand page,
+with a blank page before it when needed (one at most). In a folder read as a book each
+note counts as a chapter; *Every note opens a fresh spread* in settings turns that off.
+
+**Fixed pages.** The book is laid out once on a page of fixed size and never reflows:
+resizing the pane, switching one page or two, or making it bigger or smaller only changes
+how large the pages are shown, so page numbers and the learning order never move. Bigger
+and smaller (⋯ menu, or *Size* in settings) zoom the pages; zoomed past the pane, scroll
+to move around and turn with the arrows or the toolbar.
+
+**Contents sidebar.** In a wide pane the contents are docked as a sidebar beside the
+book and stay there; its button or × puts it away and brings it back. In full screen
+or a narrow pane it slides over the book instead.
+
+**Full screen.** *F*, or the toolbar. It happens in three movements, so the eye can follow
+it: the sidebars slide away, the book grows into the pane they leave, and then the window
+takes the screen and the book grows again into that. Leaving runs the same three
+backwards. Only the book is left in it: sidebars, tabs, ribbon and status bar are hidden
+until you leave (*F* or Esc).
+
+**Ticks.** Every heading has a faint circle in the margin. Tick it and a red pen tick is
+drawn over it, each leaning its own way, so what is done stands out at a glance. Ticking
+a heading ticks the headings under it too, and the note's own title stands for the whole
+note. In the contents a chapter or
+note shows full, partly done, or empty, and its circle ticks everything inside it. The
+cover, chapter openers and maps show progress as you go; map cards fill in as their notes
+are done.
+
+**Mark up.** *H*, or the marker in the toolbar, picks up a yellow highlighter, and every
+selection is highlighted the moment you let go, with a pen-like sweep. Press it again with
+something in hand and the pencil case opens: the highlighter, the pen, an arrow and text on
+one row, the eraser and undo beside them, and under it the colours of whatever is in hand —
+five for the highlighter, five inks for the pen. *H*, Esc, or *Put everything down* in that
+case clears the lot.
+
+**Drawing on the page.** From the same case: **Pen** draws freehand, **Arrow** draws an
+arrow by dragging, or with a click where it starts and a click where it points, then opens
+a box at its tip for a label, **Text** writes words where you click
+(click them again to edit, Enter to finish), **Eraser** removes what it touches. Four ink
+colours, and ⌘Z or the undo button takes back the last thing drawn. Drawings are pinned
+to the paragraph they start on, so they move with it when the text reflows. Esc puts the
+pen down.
+
+**Highlights and sticky notes.** Without the highlighter, select any text. A bar appears with five colours and
+**Note**. A colour highlights; Note highlights and opens a sticky card to write on. A
+note shows as a small numbered dot where its highlight ends. Click a highlight or dot to
+edit, recolour or remove it. All of them are listed under **Notes** in the contents
+drawer, in reading order, with *Copy all as Markdown*. Choosing one turns to it and makes it
+blink for two seconds; a topic chosen from the contents blinks the same way.
+
+**Revise mode.** The mortarboard in the toolbar, or *R*. The first press closes only the
+sections you have ticked, so the book reads as the list of what it still asks of you; the
+second closes every heading in it; the third puts them all back. Any heading can still be
+opened by hand without leaving the mode.
+
+**Bookmarks.** Right-click a line, a picture, a diagram or a page to keep it, and give it a
+name there and then. The bookmark button opens the list, each row with a small picture of
+the thing itself; choose one and that piece is shown large where you are reading, without
+turning a single page. Close it and the list is still there. *Turn the book to this* goes to
+it properly.
+
+**Ask.** Desktop only, and only with the `claude` CLI installed: see
+[Asking Claude](#asking-claude) for what it sends. Press **Ask** and the toolbar becomes the
+window, grown out of the button. Ask about the chapter you are on, or select words, or
+right-click a block and ask about that — the passage, the note, and where you are in the
+book go with the question, so there is nothing to explain twice. The chevron in its head
+folds it back into the toolbar with the thread kept; the cross puts it away. **Edit** turns
+the field into a request to change the note: the answer comes back as the note would read,
+alongside what is there now, and is written only when you press the button that applies it.
+
+**Diagrams, images and maps.** Mermaid diagrams render as Obsidian draws them, fitted to
+the page. Click any diagram, image or chapter map to open it full screen. Drag to move,
+pinch or ⌘-scroll to zoom, double-click or *0* to fit, *+* and *−* to zoom, Esc to close; the
+bar at the bottom does the same. In a full-screen map each note card lists
+its topics with their ticks; click a card to read that note.
+
+**Back to the source.** The pencil in the view header opens the current note beside the
+book for editing; the page icon opens it in a tab. Links between notes in the book turn
+to the linked note (and heading); anything else opens in a new tab. Hover shows Obsidian's
+page preview. Edits redraw the page within a moment and keep your place.
+
+**Cover and contents.** A book opens on its cover, the whole page in its colour with its
+number and title, and then a contents page set like a printed one: numbers in the book's
+colour, dotted leaders to page numbers, and a red tick on what is finished.
+
+**Book colours.** Every book has a colour: its cover in the library, the band across the
+top of its pages, its title and top headings (H1, H2). Headings inside them are black. In
+the whole vault each chapter keeps its own folder's colour. Choose one with ⋯ → *Book
+colour…* in the reader, or right-click the book in the library.
+
+**Look.** The toolbar's ⋯ menu holds the look of the book: typeface (*Default*, Apple's
+system face; *Serif*; *Handwriting*, Kalam, chosen for reading at length and bundled, so it
+works offline), binding (*Spiral*, the default: rings down the spine, or *Normal*, a sewn
+fold), one page or two or fit, size, and the book's colour. A new typeface sets the text
+again, so the book is counted again for it; nothing else ever moves the pages.
+
+The typeface and the binding belong to **the book you are in**, not to the app: the menu
+says *Type and paper, this book*, and a book that has never been told stays on whatever the
+settings say. A new book is given its paper when it is made (*Notebook*, *Textbook* or
+*Plain*), which is the same two values set together.
+
+**Moving what you added.** Double-click a drawing or written words to pick them up, and
+drag them anywhere; Esc or a click elsewhere puts them down. Double-click a highlight for a
+handle at each end, and drag them to lay it over other words.
+
+**Settings.** Size, typeface, binding, one page / two / fit, justified text, whether every
+note opens a fresh spread, page turning, and what is left out of each book.
+
+## Where your data is
+
+Everything StudyBook stores is in `<vault>/.obsidian/plugins/studybook/data.json`, which
+travels with the vault through iCloud:
+
+```json
+{
+  "version": 1,
+  "settings": { "fontSize": 18, "font": "book", "layout": "auto", "justify": false, "alwaysSkip": ["CLAUDE.md", "AGENTS.md"] },
+  "books": { "": { "exclude": [], "order": [], "position": { "id": "5. SwiftUI/5.1.1 Local State.md", "local": 2 } } },
+  "progress": { "5. SwiftUI/5.1.1 Local State.md": { "@state": { "t": 1795850000000, "o": 2 } } },
+  "annotations": { "1. Concurrency/101-GCD.md": [ { "id": "…", "quote": "the system picks the workers", "prefix": "…", "suffix": "…", "color": "green", "note": "", "created": 0, "updated": 0 } ] },
+  "ink": { "5. SwiftUI/5.1.1 Local State.md": [ { "id": "…", "kind": "arrow", "color": "red", "block": { "i": 4, "q": "Definition: @State stores my value outside" }, "pts": [3.1, 0.4, 0.2, -0.3], "created": 0 } ] },
+  "colors": { "5. SwiftUI": "#7448b0" },
+  "shelf": ["1. Concurrency", "5. SwiftUI"]
+}
+```
+
+Page counts are a cache kept on each device (Obsidian's local storage), never in the vault.
+
+**How progress survives changes**
+
+| You… | What happens |
+|---|---|
+| rename or move a note in Obsidian | its ticks and notes follow it immediately |
+| rename it outside Obsidian (Finder, git, Claude, another device) | the next time the book opens, they are given to the one note with the same file name or mostly the same headings |
+| reorder notes | nothing: ticks are keyed by note and heading, not position |
+| renumber a heading (`501.` → `505.`) | nothing: numbering is not part of the key |
+| reword a heading | the tick moves to the heading now in its place, when that is certain; otherwise it waits |
+| delete a note | its ticks and notes are kept, in case it comes back |
+| edit text around a highlight | it finds its words again from the words and their surroundings; if the words are gone, the Notes list says so |
+

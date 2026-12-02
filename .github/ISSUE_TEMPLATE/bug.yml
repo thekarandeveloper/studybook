@@ -1,0 +1,31 @@
+name: Something is wrong
+description: A page that will not lay out, a tick that will not stick, anything that misbehaves.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what the book did instead.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: StudyBook and Obsidian versions
+      placeholder: "StudyBook 0.1.0, Obsidian 1.8.7, macOS 15"
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: The notes it happened on
+      description: >
+        The shape of them, not the contents: how many, how long, whether they have tables,
+        diagrams, canvases or pictures. Never paste anything private.
+  - type: textarea
+    id: console
+    attributes:
+      label: Anything in the console
+      description: "Obsidian: Command palette → Open developer tools → Console."
+      render: text

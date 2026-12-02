@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<!--
+  One card, drawn by scripts/graphics.mjs: a backdrop, a product shot floating on it, and
+  as few words as a thing can be introduced with. The shot is whatever ?screen points at,
+  so a render today and a real screenshot tomorrow produce the same card.
+
+  ?screen=…  the picture to frame        ?title=…  two or three words
+  ?line=…    one short line              ?kind=hero|feature
+  ?shotw=…   how wide the shot sits, so the product's own 11px type stays legible
+  ?w,?h      the card's size in px       ?tint=…   the accent
+-->
+<style>
+  @font-face {
+    font-family: 'StudyBook Kalam';
+    font-weight: 700;
+    src: url('kalam-700.woff2') format('woff2');
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    /* The desk the book lies on, not a white page: GitHub shows a card on both themes. */
+    background:
+      radial-gradient(120% 90% at 50% -10%, #fdfbf8 0%, #efeae2 55%, #e4ded5 100%);
+  }
+  .card::after {
+    /* A breath of the accent, so a row of cards is one family and not five pictures. */
+    content: '';
+    position: absolute;
+    inset: auto -20% -45% -20%;
+    height: 70%;
+    background: radial-gradient(60% 100% at 50% 100%, color-mix(in srgb, var(--tint) 16%, transparent), transparent 70%);
+    pointer-events: none;
+  }
+  .words { position: relative; z-index: 2; text-align: center; }
+  .mark {
+    font-family: 'StudyBook Kalam', ui-rounded, system-ui;
+    font-weight: 700;
+    color: #1c1b1a;
+    letter-spacing: -0.01em;
+  }
+  .title { font-weight: 640; color: #1c1b1a; letter-spacing: -0.02em; }
+  .line { color: #6b6761; font-weight: 450; letter-spacing: -0.01em; }
+  .stage { position: relative; z-index: 1; flex: 1; display: flex; align-items: flex-end; justify-content: center; min-height: 0; }
+  /* A piece of chrome drawn on nothing carries its own shadow; the card must not draw a
+     second one round the picture's edges, which on a transparent PNG is a pale rectangle. */
+  .stage.bare { align-items: center; padding-bottom: 46px; }
+  .shot.bare { border-radius: 0; box-shadow: none; }
+  .shot {
+    max-width: 100%;
+    max-height: 100%;
+    border-radius: 14px;
+    /* One light, high and soft, the way a thing on a desk is lit. */
+    box-shadow:
+      0 1px 1px rgba(28, 27, 26, 0.04),
+      0 10px 24px rgba(28, 27, 26, 0.08),
+      0 40px 80px rgba(28, 27, 26, 0.14);
+  }
+  .empty {
+    display: grid;
+    place-items: center;
+    width: 76%;
+    aspect-ratio: 16 / 10;
+    border-radius: 14px;
+    border: 1.5px dashed rgba(28, 27, 26, 0.18);
+    color: #9a948b;
+    font-size: 15px;
+  }
+
+  /* The hero: the name, one line, and the thing itself under them. */
+  .card.hero { padding: 64px 72px 0; }
+  .card.hero .mark { font-size: 54px; line-height: 1; }
+  .card.hero .line { margin-top: 14px; font-size: 21px; }
+  .card.hero .stage { margin-top: 40px; }
+  .card.hero .shot { border-radius: 12px 12px 0 0; }
+
+  /* A feature: the words small and above, so the picture is the argument. */
+  .card.feature { padding: 52px 64px 0; }
+  .card.feature .title { font-size: 30px; line-height: 1.1; }
+  .card.feature .line { margin-top: 10px; font-size: 19px; }
+  .card.feature .stage { margin-top: 34px; }
+</style>
+<body>
+<div class="card" id="card">
+  <div class="words">
+    <div class="mark" id="mark" hidden>StudyBook</div>
+    <div class="title" id="title" hidden></div>
+    <div class="line" id="line" hidden></div>
+  </div>
+  <div class="stage" id="stage"></div>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const card = document.getElementById('card');
+  const kind = q.get('kind') || 'feature';
+  card.classList.add(kind);
+  card.style.width = `${q.get('w') || 1280}px`;
+  card.style.height = `${q.get('h') || 720}px`;
+  card.style.setProperty('--tint', q.get('tint') || '#7448b0');
+
+  const title = q.get('title') || '';
+  const line = q.get('line') || '';
+  if (kind === 'hero') {
+    document.getElementById('mark').hidden = false;
+  } else if (title) {
+    const t = document.getElementById('title');
+    t.textContent = title;
+    t.hidden = false;
+  }
+  if (line) {
+    const l = document.getElementById('line');
+    l.textContent = line;
+    l.hidden = false;
+  }
+
+  const stage = document.getElementById('stage');
+  const screen = q.get('screen');
+  const bare = q.get('bare') === '1';
+  if (bare) stage.classList.add('bare');
+  if (screen) {
+    const img = new Image();
+    img.className = 'shot' + (bare ? ' bare' : '');
+    img.src = screen;
+    // A shot shrunk to fit a wide card takes the product's small type below reading size.
+    const sw = q.get('shotw');
+    if (sw) img.style.width = `${sw}px`;
+    img.alt = '';
+    img.onerror = () => { stage.innerHTML = '<div class="empty">screenshot goes here</div>'; };
+    stage.appendChild(img);
+  } else {
+    stage.innerHTML = '<div class="empty">screenshot goes here</div>';
+  }
+</script>
+</body>
+</html>

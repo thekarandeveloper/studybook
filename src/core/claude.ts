@@ -1,0 +1,106 @@
+// Running the Claude CLI, the one the machine is already signed in to.
+//
+// No API key and no account of our own: the plugin spawns `claude` exactly as a terminal
+// would, so whatever that CLI is signed in to is what answers. Desktop only, because a
+// phone has no process to spawn; everything here asks first and gives up quietly.
+
+const TIMEOUT = 180_000;
+
+type Spawn = (cmd: string, args: string[], opts: Record<string, unknown>) => {
+  stdout: { on(e: 'data', f: (b: unknown) => void): void };
+  stderr: { on(e: 'data', f: (b: unknown) => void): void };
+  on(e: 'error' | 'close', f: (a: unknown) => void): void;
+  kill(): void;
+};
+
+function node<T>(mod: string): T | null {
+  const req = (window as unknown as { require?: (m: string) => unknown }).require;
+  if (typeof req !== 'function') return null;
+  try {
+    return req(mod) as T;
+  } catch {
+    return null;
+  }
+}
+
+export function onDesktop(): boolean {
+  return !!node('child_process');
+}
+
+export function tempDir(): string | null {
+  const os = node<{ tmpdir(): string }>('os');
+  return os ? os.tmpdir() : null;
+}
+
+export function writeFile(path: string, data: Uint8Array): boolean {
+  const fs = node<{ writeFileSync(p: string, d: Uint8Array): void; mkdirSync(p: string, o: object): void }>('fs');
+  const pathMod = node<{ dirname(p: string): string }>('path');
+  if (!fs || !pathMod) return false;
+  try {
+    fs.mkdirSync(pathMod.dirname(path), { recursive: true });
+    fs.writeFileSync(path, data);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function joinPath(...parts: string[]): string {
+  const p = node<{ join(...a: string[]): string }>('path');
+  return p ? p.join(...parts) : parts.join('/');
+}
+
+/** Where the CLI is: what the settings say, else the usual places, else the PATH. */
+export function cliPath(setting: string): string {
+  if (setting.trim()) return setting.trim();
+  const fs = node<{ existsSync(p: string): boolean }>('fs');
+  const env = node<{ env: Record<string, string | undefined> }>('process')?.env || {};
+  const home = env.HOME || env.USERPROFILE || '';
+  if (fs && home) {
+    for (const p of [`${home}/.local/bin/claude`, `${home}/.claude/local/claude`, '/opt/homebrew/bin/claude', '/usr/local/bin/claude']) {
+      if (fs.existsSync(p)) return p;
+    }
+  }
+  return 'claude';
+}
+
+export class ClaudeError extends Error {}
+
+/** Runs the CLI and gives back everything it printed. */
+export function runClaude(cmd: string, args: string[], cwd: string): Promise<string> {
+  const spawn = node<{ spawn: Spawn }>('child_process')?.spawn;
+  if (!spawn) return Promise.reject(new ClaudeError('this only works in the desktop app'));
+  return new Promise((resolve, reject) => {
+    let out = '', err = '', done = false;
+    const env = node<{ env: Record<string, string | undefined> }>('process')?.env || {};
+    let child: ReturnType<Spawn>;
+    try {
+      child = spawn(cmd, args, { cwd, env: { ...env, CLAUDE_CODE_ENTRYPOINT: 'studybook' } });
+    } catch (e) {
+      reject(new ClaudeError(`could not start ${cmd}: ${(e as Error).message}`));
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (done) return;
+      done = true;
+      try { child.kill(); } catch { /* already gone */ }
+      reject(new ClaudeError('the CLI took too long to answer'));
+    }, TIMEOUT);
+    child.stdout.on('data', b => { out += String(b); });
+    child.stderr.on('data', b => { err += String(b); });
+    child.on('error', e => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      const m = (e as Error).message || String(e);
+      reject(new ClaudeError(m.includes('ENOENT') ? `no Claude CLI at ${cmd}` : m));
+    });
+    child.on('close', code => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (code === 0 || out.includes('"session_id"')) resolve(out);
+      else reject(new ClaudeError(err.trim().split('\n').pop() || `the CLI stopped with code ${code}`));
+    });
+  });
+}

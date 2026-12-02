@@ -104,6 +104,18 @@ export function baseKey(text: string): string {
   return key || t.trim() || '-';
 }
 
+// A note that opens with its own name gives the contents list two rows saying the same
+// thing: the note, then a heading under it with the same words. The second one is the
+// echo, and the list leaves it out. Only when it is the note's single top-level heading,
+// because then nothing moves: everything under it simply sits one step higher.
+export function titleEcho(headings: Heading[], title: string): number | null {
+  if (!headings.length) return null;
+  const top = Math.min(...headings.map(h => h.level));
+  if (headings[0].level !== top) return null;
+  if (headings.filter(h => h.level === top).length !== 1) return null;
+  return baseKey(headings[0].text) === baseKey(title) ? 0 : null;
+}
+
 export function keyHeadings(headings: Heading[]): KeyedHeading[] {
   const seen = new Map<string, number>();
   return headings.map((h, ordinal) => {

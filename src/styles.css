@@ -62,6 +62,9 @@
 
 /* Inside the book the colour is the deep end of the cover's gradient: headings, links,
    ticks and the band across each page. On dark paper the text takes the lighter tone. */
+/* Outside a page there may be no book colour to take: the app's own accent stands in, so
+   nothing is ever left without one. */
+.sb-root, .sb-viewer { --sb-accent: var(--interactive-accent); }
 .sb-root [class*='sb-a'], .sb-viewer [class*='sb-a'] {
   --sb-a-deep: color-mix(in srgb, var(--sb-a-light) 80%, #000);
   --sb-accent: var(--sb-a-deep);
@@ -100,6 +103,12 @@
   overflow: hidden;
   touch-action: pan-y;
 }
+/* The glass the book is read through on a phone: pinched, moved, double-tapped. It only
+   ever scales what is already laid out. */
+.sb-lens { position: absolute; inset: 0; transform-origin: 0 0; will-change: transform; }
+.sb-lens.is-easing { transition: transform 300ms cubic-bezier(0.22, 0.86, 0.22, 1); }
+/* Magnified, every finger on the book belongs to the glass. */
+.sb-desk.is-lensed { touch-action: none; }
 
 .sb-stash {
   position: absolute;
@@ -124,6 +133,36 @@
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.07), 0 6px 16px rgba(0, 0, 0, 0.07), 0 22px 60px rgba(0, 0, 0, 0.13);
 }
 .theme-dark .sb-sheet { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 18px 50px rgba(0, 0, 0, 0.55); }
+
+/* The book's fore-edge: the paper of every other page, seen edge on. Lines for the pages,
+   the page's own shadow where it lies over the stack, and the far edge a little darker. */
+.sb-edge {
+  position: absolute;
+  pointer-events: none;
+  background-color: var(--sb-paper);
+  background-image: repeating-linear-gradient(90deg,
+    color-mix(in srgb, var(--sb-ink) 22%, transparent) 0 0.75px,
+    var(--sb-paper) 0.75px 3px);
+}
+.sb-edge::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.13), rgba(0, 0, 0, 0) 7%, rgba(0, 0, 0, 0) 93%, rgba(0, 0, 0, 0.13)),
+    linear-gradient(var(--sb-edge-out), rgba(0, 0, 0, 0.26), rgba(0, 0, 0, 0.05) 45%, rgba(0, 0, 0, 0.13));
+}
+.sb-edge.is-left {
+  --sb-edge-out: 270deg;
+  border-radius: 2px 0 0 2px;
+}
+.sb-edge.is-right {
+  --sb-edge-out: 90deg;
+  border-radius: 0 2px 2px 0;
+}
+.theme-dark .sb-edge { background-image: repeating-linear-gradient(90deg,
+  rgba(255, 255, 255, 0.16) 0 0.75px, var(--sb-paper) 0.75px 3px); }
 
 .sb-page {
   position: absolute;
@@ -245,9 +284,9 @@
   letter-spacing: -0.022em;
   color: var(--sb-ink);
 }
-/* The headings that open something in the book's colour; every heading inside them in black. */
+/* Only the top heading in the book's colour; every heading under it in black. */
 .sb-flow h1 { font-size: 1.55em; color: var(--sb-accent); }
-.sb-flow h2 { font-size: 1.32em; color: var(--sb-accent); }
+.sb-flow h2 { font-size: 1.32em; color: var(--sb-ink); }
 .sb-flow h3 { font-size: 1.2em; color: var(--sb-ink); }
 .sb-flow h4 { font-size: 1.1em; color: var(--sb-ink); }
 .sb-flow h5 { font-size: 1.02em; color: var(--sb-ink); }
@@ -328,7 +367,38 @@
   color: var(--sb-ink-2);
   break-inside: avoid;
 }
-.sb-flow .callout { break-inside: avoid; margin: 0 0 0.8em; }
+/* A callout: its mark set to the size of its title, not to a fixed number of pixels, so
+   the two balance in every typeface; the handwriting face draws larger, and takes a
+   larger mark with it. */
+.sb-flow .callout {
+  break-inside: avoid;
+  margin: 0.2em 0 1em;
+  padding: 0.85em 1.1em 0.9em;
+  border-radius: 10px;
+}
+/* The title: its mark light and a little under the size of the letters, centred on them,
+   with room between the two and room below before the text begins. */
+.sb-flow .callout-title { gap: 0.5em; align-items: center; line-height: 1.3; margin-bottom: 0.35em; }
+/* Centred on the letters, not on the line: the middle a reader sees sits a hair below the
+   line's middle in the book's own face and above it in the handwriting (its tall ascenders
+   and deep descenders pull the line box down). Measured, not guessed. */
+.sb-flow .callout-icon { margin: 0; transform: translateY(0.04em); }
+.sb-font-hand .sb-flow .callout-icon { transform: translateY(-0.055em); }
+.sb-flow .callout-icon svg {
+  width: 0.95em;
+  height: 0.95em;
+  stroke-width: 2.4;
+}
+.sb-font-hand .sb-flow .callout-icon svg { width: 1.05em; height: 1.05em; stroke-width: 2.5; }
+.sb-flow .callout-title-inner { font-weight: 650; letter-spacing: 0.005em; }
+.sb-flow .callout-content { padding: 0; line-height: 1.45; }
+.sb-flow .callout-content > :first-child { margin-top: 0; }
+.sb-flow .callout-content > :last-child { margin-bottom: 0; }
+/* A table reads the same wherever it stands, inside a callout as much as on its own: a
+   grey heading row and grey rules. A heading row in the callout's own colour read as a
+   warning about the table rather than as the head of one. */
+.sb-flow .callout th { background: none; color: var(--sb-ink); }
+.sb-flow .callout :is(th, td) { border-color: var(--sb-rule); }
 
 /* Code, set the way Xcode sets it. */
 .sb-flow code { font-family: var(--sb-mono); font-size: 0.92em; letter-spacing: 0; }
@@ -352,6 +422,19 @@
   color: var(--sb-ink);
 }
 .sb-flow pre > code { font-size: 1em; white-space: pre-wrap; color: inherit; background: none; }
+/* A code block may be cut across pages. Kept whole, a long listing is moved to the next
+   page entire and leaves the page before it half empty, which is worse than a listing that
+   carries on overleaf. At least two lines stay together on each side of the cut, so no
+   page ends or opens on one lonely line of code.
+
+   `overflow: visible` is the line that actually does it. Obsidian sets `overflow-x: auto`
+   on `.markdown-rendered pre`, and a scrolling box is monolithic: the browser will not
+   split it across columns whatever `break-inside` says, so the whole listing jumps to the
+   next page. Nothing here needs to scroll, because the lines wrap (`pre-wrap` plus
+   `overflow-wrap: anywhere`). The doubled class outranks the app's own rule. */
+.sb-flow.sb-flow pre,
+.sb-flow.sb-flow pre > code { break-inside: auto; overflow: visible; }
+.sb-flow.sb-flow pre { orphans: 2; widows: 2; min-height: 0; }
 .sb-flow pre .copy-code-button { font-size: 0.65em; opacity: 0; transition: opacity 120ms ease; }
 .sb-flow pre:hover .copy-code-button { opacity: 1; }
 .sb-flow .token.keyword, .sb-flow .token.boolean, .sb-flow .token.important { color: #9b2393; font-weight: 700; }
@@ -374,17 +457,35 @@
 .theme-dark .sb-flow .token.property, .theme-dark .sb-flow .token.variable { color: #67b7a4; }
 
 .sb-flow table {
-  display: block;
-  max-width: 100%;
-  overflow-x: auto;
+  /* A table is as wide as the text it sits among, whatever is in it; a cell too narrow for
+     its words wraps them rather than running off the page. */
+  width: 100%;
+  table-layout: auto;
   border-collapse: collapse;
   font-size: 0.86em;
   line-height: 1.38;
   margin: 0.2em 0 0.9em;
   text-align: left;
 }
-.sb-flow th, .sb-flow td { padding: 0.35em 0.65em; border: 1px solid var(--sb-rule); vertical-align: top; }
-.sb-flow th { background: var(--sb-code-bg); font-weight: 650; }
+.sb-flow tr { break-inside: avoid; }
+/* The heading row never stands at the foot of a page on its own: it is kept with the rows
+   under it, and a table too long for a page is cut on a row by the renderer, which gives
+   each piece the heading row again. */
+.sb-flow thead { break-inside: avoid; break-after: avoid; }
+.sb-flow tbody tr:first-child, .sb-flow tbody tr:nth-child(2) { break-before: avoid; }
+.sb-flow table.sb-table-on { margin-top: 0.1em; }
+.sb-flow th, .sb-flow td {
+  padding: 0.35em 0.65em;
+  border: 1px solid var(--sb-rule);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+/* The heading row is painted as a row, not cell by cell: one shade straight across,
+   whatever each cell turns out to be. And it is a tint of the ink rather than a fixed
+   grey, so on paper it reads as light grey and inside a callout as that callout's own
+   colour, a shade darker. */
+.sb-flow thead tr { background: color-mix(in srgb, var(--sb-ink) 6%, transparent); }
+.sb-flow th { background: none; font-weight: 650; }
 
 /* Pictures centred, with the hairline border the course books draw round screenshots. */
 .sb-flow img {
@@ -559,6 +660,137 @@
   stroke-dasharray: 1;
   animation: sb-draw 360ms cubic-bezier(0.35, 0.6, 0.3, 1) both;
 }
+
+/* Any other block on the page: a callout, a table, a paragraph, a listing. The same ring
+   as a list line, out in the margin beside the block's first line, shown only while the
+   pointer is on that block, and the tick kept once it is made. Where the margin is too
+   narrow to hang anything in it (the phone layout), the ring sits against the block's own
+   left edge on a patch of paper, so it never covers a word for good. */
+.sb-flow .sb-blk { position: relative; }
+.sb-root .sb-flow button.sb-blk-check {
+  position: absolute;
+  /* The heading's ring exactly: same size, same place in the margin, so one tick runs
+     down the page whatever it is ticking. */
+  left: calc(var(--sb-font) * -1.5);
+  top: 0.22em;
+  width: calc(var(--sb-font) * 0.82);
+  height: calc(var(--sb-font) * 0.82);
+  margin: 0;
+  opacity: 0;
+  transition: opacity 120ms ease, border-color 160ms ease;
+  cursor: pointer;
+  z-index: 3;
+}
+.sb-root .sb-flow button.sb-blk-check::after {
+  content: ''; position: absolute; inset: -7px; border-radius: 50%; cursor: pointer;
+}
+/* A table cannot hold a button, but it can hold a caption, and a caption can hold one.
+   It spans the table so the tick hangs off its left edge and the thread's dot off its
+   right, exactly as they do on every other block. */
+.sb-flow caption.sb-blk-cap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 0;
+  padding: 0;
+  overflow: visible;
+  text-align: left;
+}
+.sb-flow .sb-blk:hover > button.sb-blk-check,
+.sb-flow .sb-blk:hover > caption.sb-blk-cap > button.sb-blk-check,
+.sb-flow .sb-blk > button.sb-blk-check:focus-visible,
+.sb-flow .sb-blk > caption.sb-blk-cap > button.sb-blk-check:focus-visible,
+.sb-flow .sb-blk.is-done > button.sb-blk-check,
+.sb-flow .sb-blk.is-done > caption.sb-blk-cap > button.sb-blk-check { opacity: 1; }
+.sb-flow .sb-blk.is-done > button.sb-blk-check,
+.sb-flow .sb-blk.is-done > caption.sb-blk-cap > button.sb-blk-check { border-color: transparent; }
+.sb-flow .sb-blk.is-done > button.sb-blk-check .sb-tick,
+.sb-flow .sb-blk.is-done > caption.sb-blk-cap > button.sb-blk-check .sb-tick { opacity: 1; }
+.sb-flow .sb-blk.is-done > button.sb-blk-check.sb-tick-new .sb-tick path,
+.sb-flow .sb-blk.is-done > caption.sb-blk-cap > button.sb-blk-check.sb-tick-new .sb-tick path {
+  stroke-dasharray: 1;
+  animation: sb-draw 360ms cubic-bezier(0.35, 0.6, 0.3, 1) both;
+}
+/* No room in the margin: the ring comes inside, on its own patch of paper. */
+.sb-root:not(.sb-hang) .sb-flow button.sb-blk-check {
+  left: -0.15em;
+  top: 0.08em;
+  background: var(--sb-paper);
+  box-shadow: 0 0 0 3px var(--sb-paper);
+}
+
+/* The bookmark: the tick's mirror. In the right margin, beside the line, the picture or
+   the heading, shown while the pointer is on it and kept once it is made. A thread's dot,
+   when there is one, sits under it, so the two never land on each other. */
+.sb-flow .sb-markable { position: relative; }
+.sb-root .sb-flow button.sb-mark {
+  all: unset;
+  position: absolute;
+  right: calc(var(--sb-font) * -1.5);
+  top: 0.18em;
+  width: calc(var(--sb-font) * 0.82);
+  height: calc(var(--sb-font) * 0.9);
+  display: grid;
+  place-items: center;
+  color: var(--sb-ink-3);
+  opacity: 0;
+  cursor: pointer;
+  z-index: 3;
+  transition: opacity 120ms ease, color 140ms ease, transform 160ms ease;
+}
+.sb-root .sb-flow button.sb-mark::after { content: ''; position: absolute; inset: -6px; }
+.sb-flow .sb-mark-i { width: 100%; height: 100%; overflow: visible; }
+.sb-flow .sb-mark-i path { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.sb-flow .sb-markable:hover:not(:has(.sb-markable:hover)) > button.sb-mark,
+.sb-flow .sb-markable:hover:not(:has(.sb-markable:hover)) > caption > button.sb-mark,
+.sb-flow .sb-markable > button.sb-mark:focus-visible,
+.sb-flow .sb-markable.is-marked > button.sb-mark,
+.sb-flow .sb-markable.is-marked > caption > button.sb-mark { opacity: 1; }
+.sb-root .sb-flow button.sb-mark:hover { color: var(--sb-accent); }
+.sb-flow .sb-markable.is-marked > button.sb-mark,
+.sb-flow .sb-markable.is-marked > caption > button.sb-mark { color: var(--sb-accent); }
+.sb-flow .sb-markable.is-marked > button.sb-mark .sb-mark-i path,
+.sb-flow .sb-markable.is-marked > caption > button.sb-mark .sb-mark-i path { fill: currentColor; }
+.sb-flow .sb-markable.sb-mark-new > button.sb-mark,
+.sb-flow .sb-markable.sb-mark-new > caption > button.sb-mark { animation: sb-mark-drop 420ms cubic-bezier(0.25, 0.9, 0.3, 1.2); }
+@keyframes sb-mark-drop { 0% { transform: translateY(-5px) scale(0.85); } 100% { transform: none; } }
+/* Where the margin is too narrow to hang it, it comes inside on its own patch of paper. */
+.sb-root:not(.sb-hang) .sb-flow button.sb-mark { right: -0.1em; background: var(--sb-paper); box-shadow: 0 0 0 3px var(--sb-paper); }
+
+/* A page that is kept wears a ribbon at its top edge. */
+.sb-ribbon {
+  position: absolute;
+  top: -3px;
+  width: 18px;
+  height: 46px;
+  z-index: 4;
+  background: var(--sb-accent);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
+  animation: sb-ribbon-in 360ms cubic-bezier(0.25, 0.9, 0.3, 1);
+}
+@keyframes sb-ribbon-in { from { transform: translateY(-14px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* The list of them, in the contents. */
+.sb-mark-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--text-normal);
+  cursor: pointer;
+}
+.sb-mark-row:hover { background: var(--background-modifier-hover); }
+.sb-mark-row-i { display: grid; place-items: center; color: var(--text-faint); flex: none; }
+.sb-mark-row-i .svg-icon { width: 13px; height: 13px; }
+.sb-mark-row.is-page .sb-mark-row-i { color: var(--interactive-accent); }
+.sb-mark-row-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-mark-row-x { opacity: 0; flex: none; }
+.sb-mark-row:hover .sb-mark-row-x { opacity: 1; }
 
 /* The same tick, small, wherever something is shown as done. */
 .sb-toc-check.is-done::after,
@@ -848,10 +1080,16 @@ button.sb-viewer-btn:hover, button.sb-viewer-zoom:hover { background: color-mix(
 
 /* The toolbar: frosted glass floating under the book. */
 .sb-root { container-type: inline-size; container-name: sb; }
+/* On a phone the toolbar keeps what reading needs: contents, search, ask, the page and
+   the menu. The pen, the highlighter, full screen and revise are all in that menu, and a
+   bar wider than the phone had them cut off at both ends anyway. */
+body.is-phone .sb-bar .sb-bar-wide { display: none !important; }
+body.is-phone .sb-bar { max-width: calc(100% - 16px); }
 .sb-bar {
   position: absolute;
   left: 50%;
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  /* On a phone the app's own bar lies over the bottom of the view; this one sits above it. */
+  bottom: calc(16px + var(--sb-nav-h, 0px) + env(safe-area-inset-bottom, 0px));
   z-index: 8;
   display: flex;
   align-items: center;
@@ -867,7 +1105,7 @@ button.sb-viewer-btn:hover, button.sb-viewer-zoom:hover { background: color-mix(
   font-family: var(--sb-face);
   color: var(--text-normal);
   user-select: none;
-  transition: box-shadow 160ms ease;
+  transition: box-shadow 160ms ease, opacity 220ms ease 90ms, transform 380ms cubic-bezier(0.18, 0.88, 0.22, 1) 60ms;
 }
 .theme-dark .sb-bar { background: color-mix(in srgb, #2c2c2e 70%, transparent); box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.06), 0 12px 36px rgba(0, 0, 0, 0.5); }
 .sb-bar-group { display: flex; align-items: center; gap: 2px; }
@@ -913,6 +1151,8 @@ button.sb-viewer-btn:hover, button.sb-viewer-zoom:hover { background: color-mix(
   .sb-bar-wide-only { display: none !important; }
   .sb-bar-where { min-width: 84px; }
   .sb-root button.sb-bar-btn { width: 32px; height: 32px; }
+  .sb-root button.sb-bar-btn.sb-ask-btn { width: auto; padding: 0 9px 0 7px; }
+  .sb-ask-btn-t { display: none; }
 }
 
 .sb-scrub {
@@ -1068,6 +1308,24 @@ button.sb-viewer-btn:hover, button.sb-viewer-zoom:hover { background: color-mix(
   background: var(--interactive-accent);
 }
 
+/* A place in the book's own words, found from the panel's search. */
+.sb-place { margin: 2px 4px; padding: 7px 9px; border-radius: 8px; cursor: pointer; }
+.sb-place:hover { background: var(--background-modifier-hover); }
+.sb-place-top { display: flex; align-items: baseline; gap: 6px; font-size: 11.5px; color: var(--text-muted); }
+.sb-place-note { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-place-head { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); }
+.sb-place-top .sb-toc-page { margin-left: auto; }
+.sb-place-line {
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-normal);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 .sb-notes-head { display: flex; gap: 6px; padding: 14px 8px 6px; font-size: 12px; font-weight: 700; color: var(--text-muted); letter-spacing: 0.01em; }
 .sb-notes-item {
   position: relative;
@@ -1117,6 +1375,76 @@ body.sb-fs .sb-fs-path {
 }
 body.sb-fs .sb-fs-path,
 body.sb-fs .workspace { background: var(--background-secondary) !important; }
+
+/* A note open for editing in full screen: Obsidian's own pane, floating over the book. The
+   panes between it and the book's are let through without taking room or showing. */
+body.sb-fs .sb-fs-carrier.sb-fs-carrier.sb-fs-carrier { display: contents !important; }
+body.sb-fs .workspace-leaf.sb-fs-float.sb-fs-float {
+  display: flex !important;
+  flex-direction: column;
+  position: fixed !important;
+  top: 48px;
+  right: 32px;
+  width: min(560px, 44vw) !important;
+  height: calc(100vh - 150px) !important;
+  z-index: 40;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--background-primary) !important;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 24px 70px rgba(0, 0, 0, 0.55);
+  contain: none !important;
+}
+body.sb-fs .workspace-leaf.sb-fs-float > .view-header { display: flex !important; cursor: grab; padding-right: 40px; }
+body.sb-fs .workspace-leaf.sb-fs-float > .view-header:active { cursor: grabbing; }
+.workspace-leaf:not(.sb-fs-float) > .sb-float-close { display: none; }
+body.sb-fs .sb-fs-float > .sb-float-close {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 2;
+}
+
+/* In full screen the book lies on black and everything round it is dark glass. A white
+   panel edge to edge belonged to the pane it used to live in, not to this: here it
+   floats, inset from the corner, in the same glass as the toolbar. */
+body.sb-fs .sb-contents {
+  top: 14px;
+  bottom: 14px;
+  left: 14px;
+  border-radius: 18px;
+  border: 0.5px solid rgba(255, 255, 255, 0.1);
+  background: rgba(44, 44, 46, 0.82);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  color: #fff;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  /* Away, it slides right off the corner it sits in, inset and all. */
+  transform: translateX(calc(-100% - 20px));
+}
+body.sb-fs .sb-contents-open .sb-contents,
+body.sb-fs.sb-contents-open .sb-contents { transform: none; }
+body.sb-fs .sb-docked .sb-contents { transform: none; }
+body.sb-fs .sb-contents :is(.sb-contents-title, .sb-toc-title, .sb-place-line, .sb-notes-empty-title, .sb-mark-row-t) { color: #fff; }
+body.sb-fs .sb-contents :is(.sb-contents-meta, .sb-toc-num, .sb-toc-page, .sb-notes-head, .sb-contents-empty,
+  .sb-place-top, .sb-place-head, .sb-toc-twist, .sb-mark-row-i) { color: rgba(255, 255, 255, 0.5); }
+body.sb-fs .sb-contents .sb-toc-row.is-heading { color: rgba(255, 255, 255, 0.72); }
+body.sb-fs .sb-contents :is(.sb-toc-row, .sb-place, .sb-mark-row):hover { background: rgba(255, 255, 255, 0.1); }
+body.sb-fs .sb-contents .sb-toc-row.is-current { background: rgba(255, 255, 255, 0.16); }
+body.sb-fs .sb-contents-tabs { background: rgba(255, 255, 255, 0.08); }
+body.sb-fs .sb-root button.sb-contents-tab, body.sb-fs button.sb-contents-tab { color: rgba(255, 255, 255, 0.55); }
+body.sb-fs .sb-root button.sb-contents-tab.is-active, body.sb-fs button.sb-contents-tab.is-active {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  box-shadow: none;
+}
+body.sb-fs .sb-contents input.sb-contents-search {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+body.sb-fs .sb-contents .sb-contents-close { color: rgba(255, 255, 255, 0.6); }
+body.sb-fs .sb-contents .sb-progress-bar { background: rgba(255, 255, 255, 0.16); }
 
 /* ── the docked sidebar ──────────────────────────────────────────────────── */
 
@@ -1426,8 +1754,22 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
 .theme-dark .sb-toolmenu, body.sb-fs .sb-toolmenu { background: rgba(44, 44, 46, 0.8); color: #fff; }
 .sb-toolmenu.is-shown { display: flex; animation: sb-pop 140ms ease-out both; }
 @keyframes sb-pop { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-.sb-tm-row { display: flex; align-items: center; gap: 4px; }
-.sb-tm-sep { width: 1px; height: 20px; margin: 0 4px; background: color-mix(in srgb, var(--text-normal) 12%, transparent); }
+.sb-tm-row { display: flex; align-items: center; gap: 2px; }
+.sb-tm-sep { width: 1px; height: 18px; margin: 0 6px; background: color-mix(in srgb, var(--text-normal) 12%, transparent); }
+/* Tools on top, then the colours of whatever is in hand, with a hairline between. */
+.sb-tm-swatches {
+  gap: 10px;
+  padding: 9px 4px 2px;
+  margin-top: 3px;
+  border-top: 0.5px solid color-mix(in srgb, var(--text-normal) 11%, transparent);
+}
+.sb-tm-what {
+  margin-left: auto;
+  padding-left: 10px;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: var(--text-faint);
+}
 .sb-root button.sb-tm-btn {
   all: unset;
   box-sizing: border-box;
@@ -1446,16 +1788,15 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
 .sb-root button.sb-tm-dot {
   all: unset;
   box-sizing: border-box;
-  width: 20px;
-  height: 20px;
-  margin: 0 3px;
+  width: 19px;
+  height: 19px;
   border-radius: 50%;
   background: var(--hl-dot);
   cursor: pointer;
   transition: transform 100ms ease;
 }
 .sb-root button.sb-tm-dot[class*='sb-ink-'] { background: var(--ink); }
-.sb-root button.sb-tm-dot:hover { transform: scale(1.1); }
+.sb-root button.sb-tm-dot:hover { transform: scale(1.12); }
 .sb-root button.sb-tm-dot.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 3.5px var(--hl-dot, var(--ink)); }
 .sb-root button.sb-tm-dot[class*='sb-ink-'].is-current { box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 3.5px var(--ink); }
 
@@ -1464,6 +1805,15 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
 .sb-flow .mermaid > div:has(> button[aria-label='Reset zoom']) { display: none !important; }
 .sb-flow .mermaid { overflow: visible !important; }
 .sb-flow .mermaid.sb-fitted svg { display: block; margin: 0 auto; }
+/* The page shows its own copy of a diagram; Obsidian's live one stays, out of sight. */
+.sb-flow .mermaid.sb-own > :not(.sb-diagram) { display: none !important; }
+.sb-flow .mermaid.sb-own > .sb-diagram { display: flex; justify-content: center; width: 100%; }
+/* A diagram cut into strips flows like text: a plain block the page may end inside, each
+   strip kept whole and centred. */
+.sb-flow .mermaid.is-sliced { display: block; break-inside: auto; }
+.sb-flow .mermaid.is-sliced > .sb-diagram { display: block; }
+.sb-flow .sb-diagram > .sb-dstrip { position: static; margin: 0 auto; overflow: hidden; break-inside: avoid; }
+.sb-flow .sb-diagram > .sb-dstrip > svg { display: block; margin-left: 0; margin-right: 0; }
 
 /* ── the cover ───────────────────────────────────────────────────────────────
  *
@@ -1508,15 +1858,16 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
   letter-spacing: -0.035em;
   max-width: 82%;
 }
-.sb-cover-series { color: #fff; }
+/* The series is the quieter line, so the book's own name is the one that is read. */
+.sb-cover-series { color: #fff; opacity: 0.5; }
 /* The book's own name: the deep end of its colour, darker still so it reads on the page. */
-.sb-flow.sb-cover .sb-cover-title { color: color-mix(in srgb, var(--sb-a-light) 34%, #0b0d1a); margin-top: 0.05em; }
+.sb-flow.sb-cover .sb-cover-title { color: var(--sb-cover-ink, color-mix(in srgb, var(--sb-a-light) 34%, #0b0d1a)); margin-top: 0.05em; }
 .sb-cover-meta {
   margin-top: 0.9em;
   font-size: 1.25em;
   font-weight: 500;
   letter-spacing: -0.01em;
-  color: color-mix(in srgb, var(--sb-a-light) 34%, #0b0d1a);
+  color: var(--sb-cover-ink, color-mix(in srgb, var(--sb-a-light) 34%, #0b0d1a));
 }
 
 /* ── the contents page ───────────────────────────────────────────────────── */
@@ -1580,6 +1931,32 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
 .sb-lib-list.is-archived .sb-lib-book { opacity: 0.6; }
 .sb-lib-list.is-archived .sb-lib-book:hover { opacity: 1; }
 
+/* The page held while its note is laid out again: the spread as it was, over itself,
+   with one light passing across it. It goes by fading, so the new page comes up through
+   the old one rather than the page blinking out and back. */
+.sb-reflow {
+  pointer-events: none;
+  z-index: 6;
+  opacity: 1;
+  transition: opacity 320ms ease;
+}
+.sb-reflow::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg,
+    transparent 38%,
+    color-mix(in srgb, var(--sb-accent) 13%, transparent) 50%,
+    transparent 62%);
+  background-size: 260% 100%;
+  border-radius: 4px;
+  animation: sb-reflow-sweep 1.1s ease-in-out infinite;
+}
+.sb-reflow.is-going { opacity: 0; }
+.sb-reflow.is-going::after { animation-duration: 0.5s; }
+@keyframes sb-reflow-sweep { from { background-position: 160% 0; } to { background-position: -60% 0; } }
+@media (prefers-reduced-motion: reduce) { .sb-reflow::after { animation: none; } }
+
 /* The bending page: strips hinged one to the next, each lit by its own angle. */
 .sb-strip { position: absolute; top: 0; transform-style: preserve-3d; will-change: transform; }
 .sb-strip-face {
@@ -1597,7 +1974,7 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
 /* The book lies on black, in every mode: the toolbar, its menus and the scrubber are dark
  * glass over it. */
 .sb-root .sb-sheet { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 24px 70px rgba(0, 0, 0, 0.6); }
-.sb-root .sb-bar, .sb-root .sb-toolmenu {
+.sb-root .sb-bar, .sb-root .sb-toolmenu, .sb-root .sb-marks, .sb-root .sb-name {
   background: rgba(44, 44, 46, 0.74);
   border-color: rgba(255, 255, 255, 0.1);
   color: #fff;
@@ -1607,9 +1984,119 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
 .sb-root button.sb-bar-btn:hover, .sb-root button.sb-tm-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
 .sb-root button.sb-bar-btn.is-active, .sb-root button.sb-tm-btn.is-active { color: #fff; background: rgba(255, 255, 255, 0.16); }
 .sb-root .sb-bar-sep, .sb-root .sb-tm-sep, .sb-root .sb-bar-track { background: rgba(255, 255, 255, 0.16); }
+.sb-root .sb-tm-swatches { border-top-color: rgba(255, 255, 255, 0.14); }
+.sb-root .sb-tm-what { color: rgba(255, 255, 255, 0.45); }
+/* A hairline so the darkest ink still reads as a dot on dark glass. */
+.sb-root button.sb-tm-dot { box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.22); }
 .sb-root .sb-bar-fill { background: #fff; }
 .sb-root button.sb-tm-dot.is-current { box-shadow: 0 0 0 2px #2c2c2e, 0 0 0 3.5px var(--hl-dot, var(--ink)); }
 .sb-root button.sb-tm-dot[class*='sb-ink-'].is-current { box-shadow: 0 0 0 2px #2c2c2e, 0 0 0 3.5px var(--ink); }
+/* On dark glass: the caret, the scrollbar and the small controls all have to be lit by
+   hand — left to the theme they are drawn in ink, on ink. */
+.sb-root .sb-ask .sb-ask-input { caret-color: #fff; }
+.sb-root .sb-ask :is(.sb-ask-thread, .sb-ask-input, .sb-edit-md) { scrollbar-color: rgba(255, 255, 255, 0.28) transparent; }
+.sb-root .sb-ask :is(.sb-ask-thread, .sb-ask-picks)::-webkit-scrollbar { width: 9px; }
+.sb-root .sb-ask :is(.sb-ask-thread, .sb-ask-picks)::-webkit-scrollbar-track { background: transparent; }
+.sb-root .sb-ask :is(.sb-ask-thread, .sb-ask-picks)::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  border-radius: 6px;
+  background-color: rgba(255, 255, 255, 0.26);
+}
+.sb-root .sb-ask :is(.sb-ask-thread, .sb-ask-picks)::-webkit-scrollbar-thumb:hover { background-color: rgba(255, 255, 255, 0.42); }
+.sb-root .sb-ask button.sb-ask-clip { color: rgba(255, 255, 255, 0.6); }
+.sb-root .sb-ask button.sb-ask-clip:hover { color: #fff; background: rgba(255, 255, 255, 0.12); }
+.sb-root .sb-ask button.sb-ask-send { color: rgba(255, 255, 255, 0.5); background: rgba(255, 255, 255, 0.1); }
+.sb-root .sb-ask.is-ready button.sb-ask-send { color: #fff; background: var(--sb-accent); }
+.sb-root .sb-ask .sb-ask-edit { color: rgba(255, 255, 255, 0.72); border-color: rgba(255, 255, 255, 0.22); }
+.sb-root .sb-ask .sb-ask-edit:hover { color: #fff; border-color: rgba(255, 255, 255, 0.4); }
+
+/* Edit mode on dark glass. A printed diff's dark red and dark green vanish on it, so the
+   change is shown in the lit pair of the same two colours, and the field it is typed in
+   wears the accent so it is plain that what you write now rewrites the note. */
+.sb-root .sb-ask { --sb-out: #ff9b92; --sb-in: #79e0a4; }
+.sb-root .sb-ask .sb-edit-ghost.is-out { color: var(--sb-out); }
+.sb-root .sb-ask .sb-edit-ghost.is-in { color: var(--sb-in); }
+.sb-root .sb-ask .sb-edit-line.is-out { color: var(--sb-out); background: color-mix(in srgb, var(--sb-out) 13%, transparent); }
+.sb-root .sb-ask .sb-edit-line.is-in { color: var(--sb-in); background: color-mix(in srgb, var(--sb-in) 13%, transparent); }
+.sb-root .sb-ask .sb-edit-side.is-out .sb-edit-label { color: var(--sb-out); background: color-mix(in srgb, var(--sb-out) 17%, transparent); }
+.sb-root .sb-ask .sb-edit-side.is-in .sb-edit-label { color: var(--sb-in); background: color-mix(in srgb, var(--sb-in) 17%, transparent); }
+.sb-root .sb-ask .sb-edit-side.is-out .sb-edit-md { color: rgba(255, 255, 255, 0.66); background: color-mix(in srgb, var(--sb-out) 8%, rgba(255, 255, 255, 0.05)); }
+.sb-root .sb-ask .sb-edit-side.is-in .sb-edit-md { background: color-mix(in srgb, var(--sb-in) 9%, rgba(255, 255, 255, 0.05)); }
+.sb-root .sb-ask .sb-edit-md pre { background: rgba(0, 0, 0, 0.3); }
+.sb-root .sb-ask .sb-edit-seg { background: rgba(255, 255, 255, 0.08); }
+.sb-root .sb-ask button.sb-edit-segbtn { color: rgba(255, 255, 255, 0.55); }
+.sb-root .sb-ask button.sb-edit-segbtn.is-on { color: #fff; background: rgba(255, 255, 255, 0.18); box-shadow: none; }
+.sb-root .sb-ask .sb-edit { border-color: rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.04); }
+.sb-root .sb-ask .sb-edit-i { color: color-mix(in srgb, var(--sb-accent) 45%, white); }
+.sb-root .sb-ask.is-editing .sb-ask-input { caret-color: color-mix(in srgb, var(--sb-accent) 55%, white); }
+.sb-root .sb-ask.is-editing .sb-ask-box, .sb-root .sb-ask.is-editing .sb-ask-box:focus-within {
+  border-color: color-mix(in srgb, var(--sb-accent) 55%, white);
+  background: color-mix(in srgb, var(--sb-accent) 10%, rgba(255, 255, 255, 0.07));
+}
+.sb-root .sb-ask .sb-ask-a li::marker { color: color-mix(in srgb, var(--sb-accent) 45%, white); }
+
+/* Ask does not sit above the toolbar: for as long as it is open it IS the toolbar. The bar
+ * folds away and the panel grows out of where it stood, and the chevron in its head folds
+ * it back. */
+.sb-root:has(.sb-ask.is-shown) .sb-bar {
+  opacity: 0;
+  transform: translateX(-50%) scale(0.97);
+  pointer-events: none;
+  transition: opacity 110ms ease, transform 160ms ease;
+}
+/* A thread folded away, not finished: the button it went back into says so, with a dot in
+   its corner. Inside the word it wrapped the label, and a two-line label in a bar of
+   34px buttons breaks the whole bar. */
+.sb-root button.sb-bar-btn.sb-ask-btn.is-kept { color: #fff; }
+.sb-root button.sb-bar-btn.sb-ask-btn.is-kept::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 7px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--sb-accent);
+}
+
+/* Ask is chrome, not a page of the book, so it is dark glass in every theme like the bar
+ * it grows out of. Its insides are written in the theme's own names, so rather than write
+ * every rule twice the panel lends those names dark values for everything inside it. */
+.sb-root .sb-ask {
+  --text-normal: #fff;
+  --text-muted: rgba(255, 255, 255, 0.64);
+  --text-faint: rgba(255, 255, 255, 0.44);
+  --background-primary: #2c2c2e;
+  --background-secondary: rgba(255, 255, 255, 0.08);
+  --background-modifier-hover: rgba(255, 255, 255, 0.1);
+  --background-modifier-border: rgba(255, 255, 255, 0.16);
+  --code-background: rgba(255, 255, 255, 0.07);
+  --blockquote-border-color: rgba(255, 255, 255, 0.22);
+  --hr-color: rgba(255, 255, 255, 0.16);
+  background: rgba(44, 44, 46, 0.82);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3), 0 22px 60px rgba(0, 0, 0, 0.55);
+}
+.sb-root .sb-ask ::selection { background: rgba(255, 255, 255, 0.26); }
+.sb-root .sb-ask textarea::placeholder { color: rgba(255, 255, 255, 0.4); }
+/* The mark: an accent tint at 13% is nothing at all on dark glass, which left a hole
+   between the chevron and the title that read as a gap, not as a mark. */
+.sb-root .sb-ask .sb-ask-spark {
+  background: rgba(255, 255, 255, 0.11);
+  color: color-mix(in srgb, var(--sb-accent) 45%, white);
+}
+
+/* Growing out of the button: the box arrives at once and opens, and what is written in it
+   comes up just after, so it reads as the button becoming the window and not as a picture
+   of the window being blown up. */
+.sb-root .sb-ask { transition: opacity 130ms ease, transform 400ms cubic-bezier(0.2, 0.9, 0.24, 1); }
+.sb-root .sb-ask > * { transition: opacity 190ms ease 110ms; }
+.sb-root .sb-ask.is-flying > * { opacity: 0; transition: none; }
+.sb-root .sb-ask.is-leaving > * { opacity: 0; transition: opacity 120ms ease; }
 .sb-root .sb-scrub-track { background: rgba(255, 255, 255, 0.14); }
 .sb-root .sb-scrub-thumb { background: rgba(255, 255, 255, 0.55); }
 .sb-root .sb-scrub:hover .sb-scrub-thumb { background: #fff; }
@@ -1649,6 +2136,56 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
   28%, 60% { background-color: transparent; }
 }
 .sb-flow mark.sb-hl.sb-flash, .sb-flow .sb-note-dot.sb-flash { animation: sb-blink-mark 2s ease-in-out both; }
+/* ── folding: the chevron on a heading, and what it tucks away ───────────────
+ * It waits at the outer edge of the column and only shows when the heading is under
+ * the pointer, so a page that is only being read looks exactly as it did. Once a
+ * heading is folded the chevron stays, turned, as the one sign that something is
+ * under it. Revise mode folds them all at once.
+ */
+
+.sb-root button.sb-fold {
+  all: unset;
+  box-sizing: border-box;
+  position: absolute;
+  right: calc(var(--sb-font) * -0.1);
+  top: 0.26em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--sb-font) * 0.9);
+  height: calc(var(--sb-font) * 0.9);
+  border-radius: 4px;
+  cursor: pointer;
+  opacity: 0;
+  color: var(--sb-rule);
+  transition: opacity 140ms ease, color 140ms ease, transform 160ms ease;
+}
+.sb-flow .sb-heading:hover > button.sb-fold,
+.sb-flow .sb-heading > button.sb-fold:focus-visible { opacity: 1; }
+.sb-root button.sb-fold:hover { color: var(--sb-accent); }
+.sb-root button.sb-fold:focus-visible { outline: 2px solid var(--sb-accent); outline-offset: 1px; }
+.sb-flow .sb-heading.is-folded > button.sb-fold {
+  opacity: 0.75;
+  transform: rotate(-90deg);
+  color: var(--sb-accent);
+}
+.sb-fold .sb-chev {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+/* Hidden, not removed: the column recounts its pages and unfolding is instant. */
+.sb-flow .sb-body > .sb-away { display: none; }
+
+/* A folded heading says so even without the chevron: the rule under it stops short. */
+.sb-flow .sb-heading.is-folded { opacity: 0.92; }
+
 .sb-flow .sb-heading.sb-flash { border-radius: 5px; box-decoration-break: clone; animation: sb-blink-heading 2s ease-in-out both; }
 
 /* ── note dots, the selection bar, the sticky card ───────────────────────────
@@ -1998,3 +2535,1601 @@ body.sb-fs .sb-turn-bare { background: #000; }
 .sb-root .sb-flow .mermaid .pele-nodes > .pele-node:not(.pele-junction):nth-child(6n+4) { --_s: var(--sb-d4); --_b: var(--sb-d4s); }
 .sb-root .sb-flow .mermaid .pele-nodes > .pele-node:not(.pele-junction):nth-child(6n+5) { --_s: var(--sb-d5); --_b: var(--sb-d5s); }
 .sb-root .sb-flow .mermaid .pele-nodes > .pele-node:not(.pele-junction):nth-child(6n+6) { --_s: var(--sb-d6); --_b: var(--sb-d6s); }
+
+/* ── the back cover ──────────────────────────────────────────────────────
+ * Plain: the book's colour, a little deeper and flatter than the front, its spine edge on
+ * the right, and small at the foot its name and how far it has been studied. */
+.sb-page.is-cover.is-back {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sb-a-light) 92%, #000) 0%, color-mix(in srgb, var(--sb-a-light) 74%, #000) 100%);
+  box-shadow: inset -5px 0 0 rgba(0, 0, 0, 0.1);
+}
+.sb-page.is-cover.is-back.sb-a-none { background: linear-gradient(180deg, #303034, #1d1d1f); }
+.sb-back-page { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; text-align: center; }
+.sb-back-foot { padding-bottom: 1.6em; display: flex; flex-direction: column; align-items: center; }
+.sb-back-title { font-size: 0.95em; font-weight: 600; letter-spacing: 0.01em; color: rgba(255, 255, 255, 0.92); }
+.sb-back-rule { width: 2.2em; height: 1px; margin: 0.7em 0 0.6em; background: rgba(255, 255, 255, 0.4); }
+.sb-back-meta { font-size: 0.72em; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255, 255, 255, 0.62); }
+.sb-root .sb-flow.sb-back { --sb-face: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', Roboto, Arial, sans-serif;
+  --sb-face-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', 'Segoe UI', Roboto, Arial, sans-serif; }
+
+/* Undo and redo on another page point at what they change: drawings pulse, a ticked line
+   glows like a heading does. */
+.sb-flow .sb-ink.sb-flash { animation: sb-blink-ink 0.95s ease-in-out 2; }
+@keyframes sb-blink-ink { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
+.sb-flow li.sb-flash { border-radius: 5px; animation: sb-blink-heading 2s ease-in-out both; }
+
+/* The full-size viewer grows out of the page: the picture flies from where it sat while the
+ * room fades in around it, and goes back the same way. */
+.sb-viewer-shell .modal.sb-viewer { animation: none !important; transition: background-color 300ms ease, box-shadow 300ms ease, border-color 300ms ease; }
+.sb-viewer-shell .modal-bg { animation: none !important; transition: opacity 300ms ease; }
+.sb-viewer-shell .sb-viewer-stage { transition: background-color 420ms ease; }
+/* Obsidian gives its own modals an entrance. While the picture is flying out of the page
+   that entrance is a second animation on top of ours, and the two together read as a
+   lurch, so it is turned off until the picture has landed. */
+/* Leaving: the whole room fades, picture, paper and backdrop together. */
+.sb-viewer-shell.is-leaving {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 240ms ease;
+}
+.sb-viewer-shell.is-leaving .modal.sb-viewer { transition: none; }
+.sb-viewer-shell.is-flying .modal.sb-viewer,
+.sb-viewer-shell.is-flying .modal-bg { animation: none !important; }
+.sb-viewer-shell:not(.is-open) .modal.sb-viewer { transform: none !important; }
+.sb-viewer-shell .sb-viewer-bar { transition: opacity 260ms ease 120ms, transform 380ms cubic-bezier(0.2, 0.8, 0.2, 1) 80ms; }
+.sb-viewer-shell:not(.is-open) .modal-bg { opacity: 0 !important; }
+.sb-viewer-shell:not(.is-open) .modal.sb-viewer { background-color: transparent !important; box-shadow: none !important; border-color: transparent !important; }
+.sb-viewer-shell:not(.is-open) .sb-viewer-stage { background-color: transparent; }
+.sb-viewer-shell:not(.is-open) .sb-viewer-bar { opacity: 0; transform: translateX(-50%) translateY(10px); }
+.sb-viewer-shell.is-flying .modal.sb-viewer { overflow: visible; }
+.sb-viewer-inner { transition: opacity 120ms ease; }
+.sb-viewer-inner.is-easing { transition: transform 420ms cubic-bezier(0.22, 0.86, 0.22, 1), opacity 140ms ease; }
+.sb-viewer-inner.is-swapping { opacity: 0; }
+.sb-viewer-diagram.is-book { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 12px 40px rgba(0, 0, 0, 0.14); }
+.sb-viewer-shell:not(.is-open) .sb-viewer-diagram.is-book { box-shadow: none; }
+.sb-viewer-diagram.is-book { transition: box-shadow 300ms ease; }
+
+/* Book or Default: one small segmented switch in the bar. */
+.sb-viewer-seg { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: color-mix(in srgb, var(--text-normal) 7%, transparent); }
+button.sb-viewer-segbtn {
+  all: unset;
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 11px;
+  display: flex;
+  align-items: center;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+button.sb-viewer-segbtn:hover { color: var(--text-normal); }
+button.sb-viewer-segbtn.is-on { background: var(--background-primary); color: var(--text-normal); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.06); }
+.theme-dark button.sb-viewer-segbtn.is-on { background: rgba(255, 255, 255, 0.16); }
+/* Default: the drawing in Obsidian's own font, not the one it was first drawn in inside the book. */
+.sb-viewer-diagram.is-plain { --pele-font: var(--font-mermaid, var(--font-text)); }
+.sb-viewer-diagram.is-plain svg :is(text, tspan, span, p, div) { font-family: var(--font-mermaid, var(--font-text)) !important; }
+
+/* Full screen, in three movements: the sidebars slide out, the book takes the room, the
+ * window takes the screen. Obsidian folds a sidebar in one frame, which next to a book
+ * that grows over half a second reads as a snap, so the width is animated here first and
+ * its own collapse happens behind the finished movement, where nothing can be seen. */
+body.sb-fs-anim :is(.workspace-split.mod-left-split, .workspace-split.mod-right-split) {
+  transition: width 300ms cubic-bezier(0.22, 0.8, 0.24, 1), min-width 300ms cubic-bezier(0.22, 0.8, 0.24, 1), opacity 220ms ease;
+}
+body.sb-fs-fold :is(.workspace-split.mod-left-split, .workspace-split.mod-right-split) {
+  width: 0 !important;
+  min-width: 0 !important;
+  opacity: 0;
+  overflow: hidden;
+}
+body.sb-fs-fold .workspace-leaf-resize-handle { opacity: 0; }
+
+/* Full screen, in two movements: what surrounds the book fades (and the sidebars fold, as
+ * Obsidian folds them), then the book grows into the screen from where it was. */
+body.sb-fs-anim :is(.workspace-ribbon, .status-bar, .titlebar, .workspace-tab-header-container, .workspace-leaf:not(.sb-fs-path), .sb-fs-leaf > .view-header, .sb-bar, .sb-contents) {
+  transition: opacity 260ms ease;
+}
+body.sb-fs-fade :is(.workspace-ribbon, .status-bar, .titlebar, .workspace-tab-header-container, .workspace-leaf:not(.sb-fs-path), .sb-fs-leaf > .view-header, .sb-bar, .sb-contents) {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+body.sb-fs-anim :is(.sb-fs-path, .workspace, .sb-desk) { transition: background-color 420ms ease; }
+.sb-desk.is-growing { transition: transform 560ms cubic-bezier(0.28, 0.9, 0.26, 1), background-color 420ms ease; }
+@media (prefers-reduced-motion: reduce) { .sb-desk.is-growing { transition: none; } }
+
+/* ── no scrollbar over the book ──────────────────────────────────────────── */
+/* The pages turn, they never scroll, so a scrollbar beside them is only a line that does
+   nothing. The contents sidebar and the library keep theirs, shown on hover. */
+.workspace-leaf-content[data-type='studybook-reader'] .view-content.sb-root,
+.sb-root :is(.sb-desk, .sb-spread, .sb-viewport, .sb-flow, .sb-turn-layer),
+body.sb-fs :is(.sb-fs-path, .workspace, .workspace-split, .workspace-tabs),
+body.sb-fs .sb-fs-float :is(.view-content, .markdown-source-view, .cm-scroller, .markdown-preview-view) {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.workspace-leaf-content[data-type='studybook-reader'] .view-content.sb-root::-webkit-scrollbar,
+.sb-root :is(.sb-desk, .sb-spread, .sb-viewport, .sb-flow, .sb-turn-layer)::-webkit-scrollbar,
+body.sb-fs :is(.sb-fs-path, .workspace, .workspace-split, .workspace-tabs)::-webkit-scrollbar,
+body.sb-fs .sb-fs-float :is(.view-content, .markdown-source-view, .cm-scroller, .markdown-preview-view)::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+/* Nothing beside the book may scroll the window itself while it fills the screen. */
+body.sb-fs :is(.sb-fs-path, .workspace, .workspace-split, .workspace-tabs) { overflow: hidden !important; }
+
+/* ── a callout never scrolls ─────────────────────────────────────────────── */
+/* Obsidian sets `overflow-x: auto` on `.callout-content`, and a box that scrolls on one
+   axis scrolls on the other too: half a pixel of rounding, or a descender hanging past the
+   last line, is enough to lay a grey bar down the side of a quiet note. Nothing in a
+   callout has anywhere to scroll to — its text wraps, its tables are set to the column,
+   its pictures and diagrams are capped at the column's width — so the box is made plain
+   again and the content simply sits inside it. */
+.sb-flow.sb-flow .callout-content,
+.sb-flow.sb-flow .callout :is(pre, pre > code, table, .math-block, .sb-scroll-x) {
+  overflow: visible;
+}
+/* The box itself is left open as well, or it clips the tick that hangs in the margin
+   beside it. Nothing inside reaches past its edge any more, so there is nothing to clip. */
+.sb-flow.sb-flow .callout { overflow: visible; }
+/* Anything a page may still hand a callout wraps rather than slides out of it. */
+.sb-flow .callout :is(p, li, td, th, pre, code) { overflow-wrap: anywhere; }
+.sb-flow .callout table { width: 100%; table-layout: auto; }
+/* Only what a page can hand a callout that is genuinely too wide. Not every svg: the
+   callout's own icon and the tick in the margin are drawn to a size of their own. */
+.sb-flow .callout img { max-width: 100%; height: auto; }
+.sb-flow .callout .mermaid svg { max-width: 100%; }
+/* And if some future block scrolls anyway, it does it without drawing a bar on the page. */
+.sb-flow .callout, .sb-flow .callout * { scrollbar-width: none; -ms-overflow-style: none; }
+.sb-flow .callout::-webkit-scrollbar,
+.sb-flow .callout *::-webkit-scrollbar { width: 0; height: 0; display: none; }
+
+/* ── animated diagrams ───────────────────────────────────────────────────── */
+/* A drawing that explains itself a step at a time. Nothing fades away and nothing is
+   hidden: every box and every line is on the page from the start, in plain grey, and the
+   book's colour moves through them as the explanation reaches them. The line under the
+   drawing says what the step is about; resting on a box says what that box is. */
+.sb-flow .sb-anim {
+  margin: 0.7em 0 1.3em;
+  break-inside: avoid;
+  position: relative;
+  font-family: var(--sb-face);
+}
+.sb-flow .sb-anim-title {
+  font-size: 0.78em;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  color: var(--sb-ink-2);
+  margin-bottom: 0.6em;
+}
+.sb-flow .sb-anim-stage {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--sb-anim-cols, 3), 1fr);
+  /* Room for an arrow to be seen, and for the two or three words that may sit over it. */
+  gap: 40px 72px;
+  padding: 12px 10px 16px;
+  align-items: stretch;
+}
+.sb-flow .sb-anim-stage.has-labels { gap: 42px 104px; }
+.sb-flow .sb-anim-wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.sb-flow .sb-anim-wire {
+  fill: none;
+  stroke: var(--sb-ink-3);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sb-flow .sb-anim-wire.is-lit {
+  stroke: var(--sb-accent);
+  stroke-width: 1.9;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 560ms cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+.sb-flow .sb-anim-head { fill: var(--sb-ink-3); }
+.sb-flow .sb-anim-head.is-lit { fill: var(--sb-accent); }
+.sb-flow .sb-anim-wire.is-lit:not(.is-on) { visibility: hidden; }
+
+.sb-flow .sb-anim-node {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 56px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--sb-rule);
+  background: var(--sb-paper);
+  color: var(--sb-ink);
+  font-size: 0.72em;
+  line-height: 1.32;
+  text-align: center;
+  transition: border-color 420ms ease, background-color 420ms ease, color 420ms ease,
+              box-shadow 420ms ease, transform 420ms cubic-bezier(0.25, 0.9, 0.3, 1);
+}
+/* Part of the explanation now. */
+.sb-flow .sb-anim-node.is-on {
+  color: var(--sb-ink);
+  border-color: color-mix(in srgb, var(--sb-accent) 55%, var(--sb-rule));
+  background: color-mix(in srgb, var(--sb-accent) 5%, var(--sb-paper));
+}
+/* The one this step is about. */
+.sb-flow .sb-anim-node.is-now {
+  border-color: var(--sb-accent);
+  background: var(--sb-accent);
+  color: var(--sb-paper);
+  font-weight: 650;
+  transform: translateY(-1px);
+}
+.sb-flow .sb-anim-node.is-op.is-on { font-weight: 600; }
+.sb-flow .sb-anim-node.is-out.is-on { font-weight: 650; }
+.sb-flow .sb-anim-node.is-note {
+  border-style: dashed;
+  font-size: 0.66em;
+}
+
+.sb-flow .sb-anim-wirelabel {
+  position: absolute;
+  transform: translate(-50%, -128%);
+  padding: 0 3px;
+  color: var(--sb-ink-3);
+  font-size: 0.56em;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+  transition: color 360ms ease;
+  pointer-events: none;
+}
+.sb-flow .sb-anim-wirelabel.is-on { color: var(--sb-ink-2); }
+.sb-flow .sb-anim-wirelabel.is-beside { transform: translate(10px, -50%); text-align: left; }
+/* No room for the words beside the line: the line under the drawing says it in full. */
+.sb-flow .sb-anim-wirelabel.is-cramped { display: none; }
+
+/* What a box is, when the pointer rests on it. */
+.sb-flow .sb-anim-tip {
+  position: absolute;
+  z-index: 4;
+  max-width: 230px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--sb-ink);
+  color: var(--sb-paper);
+  font-size: 0.6em;
+  line-height: 1.4;
+  text-align: left;
+  opacity: 0;
+  transform: translateY(2px);
+  transition: opacity 140ms ease, transform 140ms ease;
+  pointer-events: none;
+}
+.sb-flow .sb-anim-tip.is-shown { opacity: 0.96; transform: none; }
+
+/* Under the drawing: what the step is about, and the controls for it. */
+.sb-flow .sb-anim-foot {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 0.4em;
+}
+.sb-flow .sb-anim-say {
+  flex: 1;
+  min-height: 1.5em;
+  font-size: 0.72em;
+  line-height: 1.45;
+  color: var(--sb-ink-2);
+}
+.sb-flow .sb-anim-say.is-in { animation: sb-anim-say 420ms cubic-bezier(0.25, 0.9, 0.3, 1); }
+@keyframes sb-anim-say {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* The controls are there when you reach for them, and not before: the drawing is the
+   thing, and a reader who is only reading never sees them. */
+.sb-flow .sb-anim-ctrl {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-top: 1px;
+  color: var(--sb-ink-2);
+  opacity: 0;
+  transform: translateY(2px);
+  transition: opacity 180ms ease, transform 180ms ease;
+  pointer-events: none;
+}
+.sb-flow .sb-anim:hover .sb-anim-ctrl,
+.sb-flow .sb-anim:focus-within .sb-anim-ctrl { opacity: 1; transform: none; pointer-events: auto; }
+.sb-root .sb-flow .sb-anim-btn {
+  all: unset;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.sb-root .sb-flow .sb-anim-btn:hover { background: color-mix(in srgb, var(--sb-accent) 12%, transparent); color: var(--sb-accent); }
+.sb-flow .sb-anim-btn .svg-icon { width: 12px; height: 12px; }
+.sb-flow .sb-anim-rail { display: flex; align-items: center; gap: 3px; margin-left: 3px; }
+.sb-root .sb-flow .sb-anim-dot {
+  all: unset;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--sb-ink-3);
+  cursor: pointer;
+  transition: background-color 220ms ease, width 220ms ease;
+}
+.sb-root .sb-flow .sb-anim-dot.is-past { background: color-mix(in srgb, var(--sb-accent) 40%, var(--sb-rule)); }
+.sb-root .sb-flow .sb-anim-dot.is-now { width: 13px; border-radius: 3px; background: var(--sb-accent); }
+
+/* A diagram that will not draw says why, rather than leaving a hole in the page. */
+.sb-flow .sb-anim-bad {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0.5em 0 1em;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px dashed color-mix(in srgb, #b3261e 45%, transparent);
+  background: color-mix(in srgb, #b3261e 6%, transparent);
+  color: #8c1d18;
+  font-family: var(--sb-face);
+  font-size: 0.7em;
+  line-height: 1.4;
+  break-inside: avoid;
+}
+.theme-dark .sb-flow .sb-anim-bad { color: #ff8a80; }
+.sb-flow .sb-anim-bad-i { display: grid; place-items: center; flex: 0 0 auto; }
+.sb-flow .sb-anim-bad .svg-icon { width: 13px; height: 13px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sb-flow .sb-anim-node, .sb-flow .sb-anim-wire, .sb-flow .sb-anim-wirelabel { transition: none; }
+  .sb-flow .sb-anim-say.is-in { animation: none; }
+}
+
+/* Edit: the switch that turns the bar from answering to rewriting. */
+.sb-root .sb-ask-edit {
+  all: unset;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px 0 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--text-normal) 14%, transparent);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.sb-root .sb-ask-edit:hover { color: var(--text-normal); border-color: color-mix(in srgb, var(--sb-accent) 45%, transparent); }
+.sb-ask-edit-i { display: grid; place-items: center; }
+.sb-ask-edit .svg-icon { width: 13px; height: 13px; }
+.sb-root .sb-ask.is-editing .sb-ask-edit { background: var(--sb-accent); border-color: var(--sb-accent); color: #fff; }
+.sb-ask.is-editing .sb-ask-box,
+.sb-ask.is-editing .sb-ask-box:focus-within {
+  border-color: var(--sb-accent);
+  background: color-mix(in srgb, var(--sb-accent) 5%, var(--background-primary));
+}
+
+/* The headings offered when a question starts to name one with #. */
+.sb-ask-picks {
+  display: none;
+  flex-direction: column;
+  max-height: 180px;
+  overflow-y: auto;
+  margin-bottom: 8px;
+  padding: 4px;
+  border-radius: 11px;
+  background: var(--background-secondary);
+  scrollbar-width: thin;
+}
+.sb-ask-picks.is-shown { display: flex; }
+.sb-ask-pick {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.sb-ask-pick.is-on { background: color-mix(in srgb, var(--sb-accent) 14%, transparent); color: var(--text-normal); }
+.sb-ask-pick-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-ask-pick-p { flex: 0 0 auto; font-size: 11px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+
+/* ── the ask bar ──────────────────────────────────────────────────────────── */
+/* It sits along the foot of the book, about as wide as a column of text: the passage
+   named at its top, the thread in the middle, one quiet field to type in at the bottom.
+   A card, not a panel: the page it is asking about stays exactly where it was. */
+.sb-ask {
+  position: absolute;
+  left: 50%;
+  bottom: 72px;
+  transform: translate(-50%, 16px) scale(0.985);
+  width: min(660px, calc(100% - 48px));
+  max-height: min(64%, 580px);
+  display: none;
+  flex-direction: column;
+  background: var(--background-primary);
+  border: 1px solid color-mix(in srgb, var(--text-normal) 10%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06), 0 22px 60px rgba(0, 0, 0, 0.26);
+  z-index: 40;
+  opacity: 0;
+  overflow: hidden;
+  transform-origin: 50% 50%;
+  transition: opacity 180ms ease, transform 420ms cubic-bezier(0.18, 0.88, 0.22, 1);
+  will-change: transform;
+}
+.sb-ask.is-shown { display: flex; opacity: 1; transform: translate(-50%, 0) scale(1); }
+/* Laid over the words it was asked about, with no transition: the next frame lets go and
+   the bar grows out of them. Leaving is the same walk backwards. */
+.sb-ask.is-flying { transition: none; opacity: 0; }
+.sb-ask.is-leaving {
+  opacity: 0;
+  transition: opacity 200ms ease 60ms, transform 300ms cubic-bezier(0.4, 0, 0.7, 0.3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sb-ask, .sb-ask.is-leaving { transition: opacity 120ms ease; transform: translate(-50%, 0) !important; }
+}
+.sb-ask.is-dropping { border-color: var(--sb-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sb-accent) 18%, transparent), 0 22px 60px rgba(0, 0, 0, 0.26); }
+
+/* The head: a mark, the words being asked about, and where in the book they are. */
+.sb-ask-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 12px 12px 15px;
+  border-bottom: 1px solid color-mix(in srgb, var(--text-normal) 7%, transparent);
+}
+/* Nothing asked yet: the head and the field are one piece, not two boxes with a line
+   between them. */
+.sb-ask:not(.has-thread) .sb-ask-head { border-bottom-color: transparent; padding-bottom: 2px; }
+.sb-ask-spark {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--sb-accent) 13%, transparent);
+  color: var(--sb-accent);
+}
+.sb-ask-spark .svg-icon { width: 15px; height: 15px; }
+.sb-ask-names { flex: 1; min-width: 0; }
+.sb-ask-quote {
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: -0.005em;
+  color: var(--text-normal);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sb-ask-where {
+  font-size: 11.5px;
+  color: var(--text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
+}
+.sb-ask-where:empty { display: none; }
+.sb-root .sb-ask-back,
+.sb-root .sb-ask-x {
+  all: unset;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  color: var(--text-faint);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.sb-root .sb-ask-back:hover,
+.sb-root .sb-ask-x:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.sb-ask-x .svg-icon, .sb-ask-back .svg-icon { width: 17px; height: 17px; }
+.sb-ask-head { padding-left: 6px; }
+
+/* The thread. */
+.sb-ask-thread {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 16px 6px;
+  font-size: 13.5px;
+  line-height: 1.52;
+  scrollbar-width: thin;
+}
+.sb-ask-thread:empty { display: none; }
+.sb-ask-q {
+  display: flex;
+  justify-content: flex-end;
+  margin: 14px 0 9px;
+}
+.sb-ask-thread > .sb-ask-q:first-child { margin-top: 0; }
+.sb-ask-q > span {
+  max-width: 85%;
+  padding: 6px 11px;
+  border-radius: 13px 13px 3px 13px;
+  background: color-mix(in srgb, var(--sb-accent) 10%, transparent);
+  color: var(--text-normal);
+  font-size: 13px;
+}
+.sb-ask-a { color: var(--text-normal); }
+/* The answer as it is set: bullets tight, one snippet allowed to be code and no more. */
+.sb-ask-a > :first-child { margin-top: 0; }
+.sb-ask-a > :last-child { margin-bottom: 0; }
+.sb-ask-a ul, .sb-ask-a ol { margin: 0; padding-left: 1.15em; }
+.sb-ask-a li { margin: 0 0 5px; }
+.sb-ask-a li::marker { color: var(--sb-accent); }
+.sb-ask-a p { margin: 0 0 7px; }
+.sb-ask-a pre {
+  margin: 8px 0;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--background-secondary);
+  border: 1px solid color-mix(in srgb, var(--text-normal) 6%, transparent);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sb-ask-a pre code { font-size: inherit; }
+.sb-ask-a :not(pre) > code { font-size: 0.9em; padding: 1px 5px; border-radius: 5px; background: var(--background-secondary); }
+
+/* Waiting: three lines of paper filling in, and a word for what is being done. */
+.sb-ask-think { padding: 2px 0 10px; }
+.sb-ask-mood { display: flex; align-items: center; gap: 7px; margin-bottom: 10px; }
+.sb-ask-word { font-size: 12.5px; color: var(--text-muted); }
+.sb-ask-dots { display: inline-flex; gap: 3px; }
+.sb-ask-dots span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--sb-accent);
+  animation: sb-ask-bounce 1.1s ease-in-out infinite;
+}
+.sb-ask-dots span:nth-child(2) { animation-delay: 0.14s; }
+.sb-ask-dots span:nth-child(3) { animation-delay: 0.28s; }
+@keyframes sb-ask-bounce {
+  0%, 70%, 100% { transform: translateY(0); opacity: 0.35; }
+  35% { transform: translateY(-4px); opacity: 1; }
+}
+.sb-ask-skel { display: flex; flex-direction: column; gap: 8px; }
+.sb-ask-skel span {
+  height: 9px;
+  border-radius: 5px;
+  background: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--text-normal) 7%, transparent) 20%,
+    color-mix(in srgb, var(--text-normal) 13%, transparent) 42%,
+    color-mix(in srgb, var(--text-normal) 7%, transparent) 64%);
+  background-size: 320% 100%;
+  animation: sb-ask-sweep 1.5s ease-in-out infinite;
+}
+.sb-ask-skel span:nth-child(2) { animation-delay: 0.1s; }
+.sb-ask-skel span:nth-child(3) { animation-delay: 0.2s; }
+@keyframes sb-ask-sweep { from { background-position: 180% 0; } to { background-position: -60% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .sb-ask-dots span, .sb-ask-skel span { animation: none; }
+}
+
+/* What to do with an answer, once there is one. */
+.sb-ask-acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 2px; }
+.sb-ask-acts.is-busy { opacity: 0.45; pointer-events: none; }
+.sb-root .sb-ask-act {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--text-normal) 11%, transparent);
+  font-size: 12px;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+.sb-root .sb-ask-act:hover {
+  color: var(--text-normal);
+  border-color: color-mix(in srgb, var(--sb-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--sb-accent) 7%, transparent);
+}
+.sb-ask-act-i { display: grid; place-items: center; }
+.sb-ask-act .svg-icon { width: 13px; height: 13px; }
+
+/* The foot: what is attached, then the field. */
+.sb-ask-foot { padding: 10px 13px 13px; }
+.sb-ask-clips { display: none; flex-wrap: wrap; gap: 6px; padding: 0 2px 9px; }
+.sb-ask-clips.is-shown { display: flex; }
+.sb-ask-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  padding: 4px 6px 4px 9px;
+  border-radius: 9px;
+  background: var(--background-secondary);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+/* An attached picture is shown as the picture, before it is sent and after. */
+.sb-ask-chip.is-img {
+  position: relative;
+  max-width: none;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  background: none;
+}
+.sb-ask-chip-img { display: block; width: 68px; height: 50px; object-fit: cover; border-radius: 10px; }
+.sb-ask-chip.is-img .sb-ask-chip-x {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.sb-ask-chip.is-img:hover .sb-ask-chip-x { opacity: 1; }
+.sb-root .sb-ask-chip.is-img .sb-ask-chip-x:hover { background: rgba(0, 0, 0, 0.75); color: #fff; }
+.sb-ask-chip-x .svg-icon { width: 11px; height: 11px; }
+
+/* What went up with a question, above it, on the reader's own side. */
+.sb-ask-sent {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 12px 0 6px;
+}
+.sb-ask-sent-img {
+  display: block;
+  max-width: 62%;
+  max-height: 180px;
+  border-radius: 12px 12px 3px 12px;
+  border: 1px solid color-mix(in srgb, var(--text-normal) 9%, transparent);
+}
+
+.sb-ask-chip-i { display: grid; place-items: center; color: var(--sb-accent); }
+.sb-ask-chip .svg-icon { width: 12px; height: 12px; }
+.sb-ask-chip-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-root .sb-ask-chip-x {
+  all: unset;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+.sb-root .sb-ask-chip-x:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+
+.sb-ask-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 10px 9px 13px;
+  border-radius: 16px;
+  background: var(--background-secondary);
+  border: 1px solid transparent;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+/* Under the field: what can be done to what is written, and the one thing to do with it. */
+.sb-ask-tools { display: flex; align-items: center; gap: 6px; }
+.sb-ask-hint {
+  margin: 0 2px 0 auto;
+  font-size: 11px;
+  color: var(--text-faint);
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+.sb-ask-box:focus-within .sb-ask-hint { opacity: 1; }
+.sb-ask-box:focus-within {
+  background: var(--background-primary);
+  border-color: color-mix(in srgb, var(--sb-accent) 40%, transparent);
+}
+.sb-root .sb-ask .sb-ask-input {
+  all: unset;
+  width: 100%;
+  min-width: 0;
+  min-height: 25px;
+  max-height: 180px;
+  padding: 2px 3px 0 0;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-normal);
+  background: none;
+  border: none;
+  box-shadow: none;
+  resize: none;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.sb-root .sb-ask .sb-ask-input::placeholder { color: var(--text-faint); }
+.sb-ask-picker { display: none; }
+.sb-root .sb-ask-clip {
+  all: unset;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  color: var(--text-faint);
+  cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+.sb-root .sb-ask-clip:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
+.sb-ask-clip .svg-icon { width: 15px; height: 15px; }
+.sb-root .sb-ask-send {
+  all: unset;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text-normal) 16%, transparent);
+  color: var(--background-primary);
+  cursor: pointer;
+  transition: transform 140ms ease, background-color 140ms ease, opacity 140ms ease;
+}
+.sb-ask-send .svg-icon { width: 16px; height: 16px; }
+/* Lit only when there is a question in the field, so the button is never a dead end. */
+.sb-ask.is-ready .sb-ask-send { background: var(--sb-accent); color: #fff; }
+.sb-root .sb-ask.is-ready .sb-ask-send:hover { transform: translateY(-1px) scale(1.04); }
+.sb-ask.is-busy .sb-ask-send { opacity: 0.4; pointer-events: none; }
+
+/* The ring round one box of a drawing, in the viewer. */
+.sb-viewer .sb-pick-ring { color: var(--interactive-accent); pointer-events: none; }
+.sb-viewer-asksep { display: none; }
+.sb-viewer-ask {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px 4px 8px;
+  border: none;
+  border-radius: 999px;
+  background: var(--interactive-accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  max-width: 230px;
+}
+.sb-viewer-ask.is-shown { display: inline-flex; }
+.sb-viewer-ask.is-shown + .sb-viewer-sep, .sb-viewer .has-pick .sb-viewer-asksep { display: block; }
+.sb-viewer-ask-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-viewer-ask-i { display: grid; place-items: center; }
+.sb-viewer-ask .svg-icon { width: 13px; height: 13px; }
+.sb-viewer-ask:hover { filter: brightness(1.08); }
+
+/* Ask, on the toolbar: the same plain mark as the buttons beside it. It is one of the
+   tools, not a badge, so it only shows that it is on — but it carries its name, because
+   a sparkle alone never told anyone what pressing it would do. */
+.sb-root button.sb-bar-btn.sb-ask-btn {
+  position: relative;
+  width: auto;
+  gap: 5px;
+  padding: 0 11px 0 8px;
+  white-space: nowrap;
+}
+.sb-ask-btn-t { font-size: 12.5px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
+/* Nothing in the bar is ever squeezed: it would rather be wider than cramped. */
+.sb-bar-group { flex: 0 0 auto; }
+.sb-root button.sb-bar-btn, .sb-bar-sep, .sb-bar-where { flex: 0 0 auto; }
+.sb-bar { flex-wrap: nowrap; max-width: calc(100% - 24px); }
+.sb-root:has(.sb-ask.is-shown) button.sb-bar-btn.sb-ask-btn {
+  background: color-mix(in srgb, var(--text-normal) 10%, transparent);
+  color: var(--text-normal);
+}
+.sb-root:not(.sb-can-ask) button.sb-bar-btn.sb-ask-btn { display: none; }
+
+/* Drafting a change: the card that is coming, with its lines not written yet. */
+.sb-edit-wait .sb-edit-head { justify-content: flex-start; }
+.sb-edit-wait .sb-edit-shape { font-variant-numeric: normal; }
+.sb-edit-wait .sb-ask-dots { margin-left: auto; }
+.sb-edit-ghost {
+  height: 9px;
+  margin: 0 0 7px;
+  border-radius: 5px;
+  background: linear-gradient(100deg,
+    color-mix(in srgb, currentColor 10%, transparent) 20%,
+    color-mix(in srgb, currentColor 22%, transparent) 42%,
+    color-mix(in srgb, currentColor 10%, transparent) 64%);
+  background-size: 320% 100%;
+  animation: sb-ask-sweep 1.5s ease-in-out infinite;
+}
+.sb-edit-ghost:last-child { margin-bottom: 0; }
+.sb-edit-ghost.is-out { color: #b3261e; }
+.sb-edit-ghost.is-in { color: #1b7f4b; }
+.sb-edit-ghost:nth-child(2) { animation-delay: 0.08s; }
+.sb-edit-ghost:nth-child(3) { animation-delay: 0.16s; }
+.sb-edit-ghost:nth-child(4) { animation-delay: 0.24s; }
+.sb-edit-ghost:nth-child(5) { animation-delay: 0.32s; }
+@media (prefers-reduced-motion: reduce) { .sb-edit-ghost { animation: none; } }
+
+/* The change as the note will read it: what is there now, and what takes its place. */
+.sb-edit-seg { display: flex; gap: 2px; margin-left: auto; padding: 2px; border-radius: 8px; background: color-mix(in srgb, var(--text-normal) 7%, transparent); }
+.sb-root button.sb-edit-segbtn {
+  all: unset;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+.sb-root button.sb-edit-segbtn.is-on { background: var(--background-primary); color: var(--text-normal); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.07); }
+.sb-edit-n { font-size: 10.5px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-faint); margin-bottom: 6px; }
+.sb-edit-side + .sb-edit-side { margin-top: 9px; }
+.sb-edit-label {
+  display: inline-block;
+  margin-bottom: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.sb-edit-side.is-out .sb-edit-label { background: color-mix(in srgb, #b3261e 12%, transparent); color: #b3261e; }
+.sb-edit-side.is-in .sb-edit-label { background: color-mix(in srgb, #1b7f4b 14%, transparent); color: #1b7f4b; }
+.sb-edit-md {
+  max-height: 260px;
+  overflow: auto;
+  scrollbar-width: none;
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  background: var(--background-secondary);
+}
+.sb-edit-md::-webkit-scrollbar { display: none; }
+.sb-edit-side.is-out .sb-edit-md { color: var(--text-muted); background: color-mix(in srgb, #b3261e 5%, var(--background-secondary)); }
+.sb-edit-side.is-in .sb-edit-md { background: color-mix(in srgb, #1b7f4b 6%, var(--background-secondary)); }
+.sb-edit-md > :first-child { margin-top: 0; }
+.sb-edit-md > :last-child { margin-bottom: 0; }
+.sb-edit-md :is(h1, h2, h3, h4, h5, h6) { margin: 0 0 6px; font-size: 13px; font-weight: 650; }
+.sb-edit-md p, .sb-edit-md ul, .sb-edit-md ol { margin: 0 0 6px; }
+.sb-edit-md ul, .sb-edit-md ol { padding-left: 1.15em; }
+.sb-edit-md li { margin: 0 0 3px; }
+.sb-edit-md table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.sb-edit-md :is(th, td) { padding: 3px 6px; border: 1px solid color-mix(in srgb, var(--text-normal) 12%, transparent); text-align: left; vertical-align: top; }
+.sb-edit-md th { background: color-mix(in srgb, var(--text-normal) 5%, transparent); font-weight: 650; }
+.sb-edit-md pre { margin: 6px 0; padding: 7px 9px; border-radius: 7px; font-size: 11.5px; white-space: pre-wrap; background: var(--background-primary); }
+
+/* What a change would do to the chapter, before it is made. */
+.sb-edit {
+  margin: 12px 0 4px;
+  border: 1px solid color-mix(in srgb, var(--text-normal) 10%, transparent);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.sb-edit-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 11px;
+  background: var(--background-secondary);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.sb-edit-i { display: grid; place-items: center; color: var(--sb-accent); }
+.sb-edit-head .svg-icon { width: 13px; height: 13px; }
+.sb-edit-row { padding: 7px 11px; border-top: 1px solid color-mix(in srgb, var(--text-normal) 7%, transparent); }
+.sb-edit-line {
+  font-family: var(--font-monospace);
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: 4px;
+  padding: 0 4px;
+}
+.sb-edit-line.is-out { color: #b3261e; background: color-mix(in srgb, #b3261e 7%, transparent); }
+.sb-edit-line.is-in { color: #1b6b36; background: color-mix(in srgb, #1b6b36 8%, transparent); }
+.theme-dark .sb-edit-line.is-out { color: #ff8a80; }
+.theme-dark .sb-edit-line.is-in { color: #7ee2a8; }
+.sb-edit-line.is-more { opacity: 0.6; }
+.sb-edit .sb-ask-acts { margin: 0; padding: 9px 11px; border-top: 1px solid color-mix(in srgb, var(--text-normal) 7%, transparent); }
+.sb-root .sb-ask-act.is-go {
+  border-color: transparent;
+  background: var(--sb-accent);
+  color: #fff;
+}
+.sb-root .sb-ask-act.is-go:hover { background: var(--sb-accent); color: #fff; filter: brightness(1.08); }
+
+/* The words a change has just put on the page: they come up lit and settle into the text,
+   so you can see what moved without hunting for it. */
+.sb-flow .sb-edit-in {
+  border-radius: 3px;
+  animation: sb-edit-settle 2.4s cubic-bezier(0.3, 0.8, 0.3, 1) both;
+}
+@keyframes sb-edit-settle {
+  0% { background: color-mix(in srgb, var(--sb-accent) 42%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--sb-accent) 20%, transparent); }
+  18% { background: color-mix(in srgb, var(--sb-accent) 30%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--sb-accent) 12%, transparent); }
+  100% { background: color-mix(in srgb, var(--sb-accent) 0%, transparent); box-shadow: 0 0 0 4px transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .sb-flow .sb-edit-in { animation-duration: 0.8s; } }
+
+/* The block being asked about, while the bar is open. */
+.sb-flow .sb-ask-on {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sb-accent) 34%, transparent);
+  border-radius: 7px;
+}
+
+/* A passage with a thread on it carries a small numbered dot in the right margin, the
+   mirror of the tick on the left. */
+.sb-flow .sb-has-ask { position: relative; }
+.sb-root .sb-flow button.sb-ask-dot {
+  all: unset;
+  position: absolute;
+  right: calc(var(--sb-font) * -1.5);
+  top: calc(0.22em + var(--sb-font) * 1.05);
+  width: calc(var(--sb-font) * 0.82);
+  height: calc(var(--sb-font) * 0.82);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--sb-accent) 16%, transparent);
+  color: var(--sb-accent);
+  font-family: var(--sb-face);
+  font-size: calc(var(--sb-font) * 0.5);
+  font-weight: 700;
+  line-height: calc(var(--sb-font) * 0.82);
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.sb-root .sb-flow button.sb-ask-dot:hover { background: color-mix(in srgb, var(--sb-accent) 30%, transparent); }
+.sb-root:not(.sb-hang) .sb-flow button.sb-ask-dot { right: -0.1em; }
+
+/* Ask sits on the selection bar beside Note. */
+.sb-selbar-ask .svg-icon { width: 13px; height: 13px; }
+
+/* ── find: the search box in the middle of the desk ──────────────────────── */
+/* It floats inside the reader, not over the window, so it is still there in full screen
+   where a window-level dialog would be behind the screen the book fills. */
+.sb-find-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: none;
+  align-items: flex-start;
+  justify-content: center;
+  padding: max(8vh, 48px) 16px 16px;
+  background: color-mix(in srgb, var(--sb-desk) 48%, transparent);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+.sb-find-wrap.is-shown { display: flex; }
+.sb-find {
+  width: min(660px, 100%);
+  max-height: min(560px, 78%);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 16px;
+  /* Not glass: a page of close-set text behind it would ghost straight through. */
+  background: var(--background-primary);
+  border: 0.5px solid color-mix(in srgb, var(--text-normal) 14%, transparent);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1), 0 24px 60px rgba(0, 0, 0, 0.38);
+  font-family: var(--sb-face);
+  animation: sb-find-in 150ms cubic-bezier(0.22, 0.8, 0.24, 1) both;
+}
+@keyframes sb-find-in { from { opacity: 0; transform: translateY(-8px) scale(0.99); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .sb-find { animation: none; } }
+.theme-dark .sb-find, body.sb-fs .sb-find { background: #2c2c2e; color: #f5f5f7; }
+body.sb-fs .sb-find :is(.sb-find-text, .sb-find-note) { color: #f5f5f7; }
+body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
+
+.sb-find-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 0.5px solid color-mix(in srgb, var(--text-normal) 12%, transparent);
+}
+.sb-find-icon { display: flex; color: var(--text-muted); }
+.sb-find-icon svg { width: 18px; height: 18px; }
+.sb-root input.sb-find-input {
+  all: unset;
+  flex: 1;
+  min-width: 0;
+  font-family: var(--sb-face);
+  font-size: 17px;
+  color: var(--text-normal);
+  caret-color: var(--interactive-accent);
+}
+.sb-root input.sb-find-input::placeholder { color: var(--text-faint); }
+.sb-root button.sb-find-clear {
+  all: unset;
+  display: flex;
+  padding: 4px;
+  border-radius: 8px;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+.sb-root button.sb-find-clear:hover { color: var(--text-normal); background: color-mix(in srgb, var(--text-normal) 8%, transparent); }
+.sb-find-clear svg { width: 15px; height: 15px; }
+
+.sb-find-list { flex: 1; overflow-y: auto; padding: 6px; }
+.sb-find-empty { padding: 22px 14px; text-align: center; color: var(--text-muted); font-size: 13px; }
+.sb-find-row {
+  display: flex;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.sb-find-row.is-current { background: color-mix(in srgb, var(--interactive-accent) 16%, transparent); }
+.sb-find-kind { display: flex; padding-top: 2px; color: var(--text-faint); }
+.sb-find-kind svg { width: 14px; height: 14px; }
+.sb-find-kind.is-heading { color: var(--interactive-accent); }
+.sb-find-kind.is-title { color: var(--sb-tick); }
+.sb-find-body { min-width: 0; flex: 1; }
+.sb-find-text {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text-normal);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.sb-find-text.is-code { font-family: var(--sb-mono); font-size: 12.5px; }
+.sb-find-text strong { color: var(--interactive-accent); font-weight: 650; }
+.sb-find-where {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sb-find-note { font-weight: 600; color: var(--text-normal); }
+.sb-find-arrow { margin: 0 5px; color: var(--text-faint); }
+.sb-find-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 14px;
+  border-top: 0.5px solid color-mix(in srgb, var(--text-normal) 12%, transparent);
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+.sb-find-keys { display: flex; gap: 12px; }
+
+/* ── bookmarks from the toolbar, and one of them shown large ──────────────── */
+
+.sb-marks {
+  position: absolute;
+  z-index: 41;
+  display: none;
+  flex-direction: column;
+  width: min(392px, calc(100% - 24px));
+  max-height: min(64%, 480px);
+  padding: 7px;
+  border-radius: 16px;
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  border: 0.5px solid transparent;
+  font-family: var(--sb-face);
+  overflow: hidden;
+}
+.sb-marks.is-shown { display: flex; animation: sb-pop 150ms ease-out both; }
+.sb-marks-list { overflow: auto; scrollbar-width: none; }
+.sb-marks-list::-webkit-scrollbar { display: none; }
+.sb-marks-head {
+  padding: 11px 10px 5px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.45);
+}
+.sb-marks-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 9px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.sb-root .sb-marks-row:hover, .sb-root .sb-marks-row:focus-visible {
+  background: rgba(255, 255, 255, 0.1);
+  outline: none;
+}
+/* A small picture of the thing itself: the page, the line, the drawing, as the book has
+   it. Until it is drawn, the icon for what kind of thing it is. */
+.sb-marks-thumb {
+  flex: none;
+  position: relative;
+  width: 60px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--sb-paper);
+  border: 0.5px solid rgba(255, 255, 255, 0.16);
+  color: var(--text-faint);
+}
+.sb-marks-thumb.is-drawn { display: block; }
+.sb-marks-thumb .sb-peek-inner { position: absolute; transform-origin: 0 0; }
+.sb-marks-thumb-i .svg-icon { width: 16px; height: 16px; }
+.sb-marks-words { flex: 1; min-width: 0; }
+.sb-marks-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-marks-sub {
+  margin-top: 1px;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.45);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Out of sight, at the width the page gives it: where a piece is measured. */
+.sb-marks-measure {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+.sb-marks-i { display: grid; place-items: center; flex: none; color: rgba(255, 255, 255, 0.5); }
+.sb-marks-i .svg-icon { width: 14px; height: 14px; }
+.sb-root button.sb-marks-x {
+  all: unset;
+  box-sizing: border-box;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  color: rgba(255, 255, 255, 0.5);
+  opacity: 0;
+  cursor: pointer;
+}
+.sb-marks-row:hover .sb-marks-x, .sb-marks-row:focus-within .sb-marks-x { opacity: 1; }
+.sb-root button.sb-marks-x:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+.sb-marks-x .svg-icon { width: 13px; height: 13px; }
+.sb-marks-empty { padding: 14px 12px; font-size: 12.5px; color: rgba(255, 255, 255, 0.6); line-height: 1.45; }
+.sb-marks-empty-t { font-size: 14px; font-weight: 600; color: #fff; margin-bottom: 4px; }
+
+/* Naming what was just kept, over the thing itself. */
+.sb-name {
+  position: absolute;
+  z-index: 46;
+  width: min(300px, calc(100% - 24px));
+  padding: 10px 11px 9px;
+  border-radius: 14px;
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  border: 0.5px solid transparent;
+  font-family: var(--sb-face);
+  opacity: 0;
+  transform: translateY(4px) scale(0.98);
+  transition: opacity 150ms ease, transform 180ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.sb-name.is-shown { opacity: 1; transform: none; }
+.sb-name.is-going { opacity: 0; transform: translateY(3px) scale(0.98); }
+.sb-name-t {
+  margin-bottom: 7px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.5);
+}
+.sb-root input.sb-name-in {
+  all: unset;
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-family: inherit;
+  font-size: 13.5px;
+  color: #fff;
+}
+.sb-root input.sb-name-in:focus { border-color: rgba(255, 255, 255, 0.4); background: rgba(255, 255, 255, 0.14); }
+.sb-name-h { margin-top: 7px; font-size: 10.5px; color: rgba(255, 255, 255, 0.42); }
+
+/* The piece itself, over the desk: the book stays where it is behind it. */
+.sb-peek { position: absolute; inset: 0; z-index: 45; display: none; }
+.sb-peek.is-shown { display: block; }
+.sb-peek-veil {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--background-primary) 30%, rgba(0, 0, 0, 0.42));
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  opacity: 0;
+  transition: opacity 240ms ease;
+}
+.sb-peek.is-shown .sb-peek-veil { opacity: 1; }
+.sb-peek-pos {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 64px);
+  display: flex;
+}
+.sb-peek-card {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  min-width: 260px;
+  max-width: min(1040px, 100%);
+  max-height: 100%;
+  background: var(--sb-paper);
+  color: var(--sb-ink);
+  border: 0.5px solid color-mix(in srgb, var(--text-normal) 10%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08), 0 26px 70px rgba(0, 0, 0, 0.3);
+  opacity: 0;
+  transform-origin: 50% 50%;
+  transition: opacity 200ms ease, transform 420ms cubic-bezier(0.18, 0.88, 0.22, 1);
+  will-change: transform;
+  overflow: hidden;
+}
+.sb-peek-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  padding: 11px 12px 11px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--sb-ink) 8%, transparent);
+  font-family: var(--sb-face);
+}
+.sb-peek-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--sb-accent) 13%, transparent);
+  color: var(--sb-accent);
+}
+.sb-peek-icon .svg-icon { width: 15px; height: 15px; }
+.sb-peek-words { flex: 1; min-width: 0; }
+.sb-peek-title {
+  font-size: 13.5px;
+  font-weight: 620;
+  color: var(--sb-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sb-peek-where { font-size: 11.5px; color: color-mix(in srgb, var(--sb-ink) 52%, transparent); }
+.sb-root button.sb-peek-btn {
+  all: unset;
+  box-sizing: border-box;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  color: color-mix(in srgb, var(--sb-ink) 55%, transparent);
+  cursor: pointer;
+}
+.sb-root button.sb-peek-btn:hover {
+  background: color-mix(in srgb, var(--sb-ink) 8%, transparent);
+  color: var(--sb-ink);
+}
+.sb-peek-btn .svg-icon { width: 16px; height: 16px; }
+.sb-peek-stage {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: none;
+  padding: 26px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+.sb-peek-stage::-webkit-scrollbar { display: none; }
+.sb-peek-fit { position: relative; flex: none; overflow: hidden; }
+.sb-peek-inner { transform-origin: 0 0; }
+.sb-peek-page { position: relative; overflow: hidden; background: var(--sb-paper); }
+.sb-peek-block.sb-flow {
+  position: static;
+  left: auto;
+  height: auto;
+  min-height: 0;
+  columns: auto;
+  column-width: auto;
+}
+/* Nothing inside a kept piece is cut off: it is not on a page any more. */
+.sb-peek-block.sb-flow > * { break-inside: auto; margin-top: 0; }
+.sb-peek-wait {
+  width: 180px;
+  height: 0.9em;
+  border-radius: 4px;
+  background: var(--sb-code-bg);
+  animation: sb-breathe 1.1s ease-in-out infinite;
+}
+@keyframes sb-breathe { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.9; } }
+.sb-peek-gone { font-family: var(--sb-face); font-size: 13px; color: color-mix(in srgb, var(--sb-ink) 55%, transparent); }
+
+/* ── asking for permission to edit ─────────────────────────────────────────
+   Asked to change the note with editing off, the answer is a request, not three bullets
+   about the request. */
+.sb-ask-allow {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  align-items: flex-start;
+  margin: 4px 0 2px;
+  padding: 11px 13px;
+  border-radius: 13px;
+  border: 1px solid color-mix(in srgb, var(--sb-accent) 40%, transparent);
+  background: color-mix(in srgb, var(--sb-accent) 9%, transparent);
+}
+.sb-ask-allow-t { font-size: 12.5px; line-height: 1.45; color: var(--text-muted); }
+.sb-root .sb-ask-act.is-primary {
+  border-color: transparent;
+  background: var(--sb-accent);
+  color: #fff;
+}
+.sb-root .sb-ask-act.is-primary:hover { filter: brightness(1.08); }
+
+/* ── a new book ────────────────────────────────────────────────────────────
+   The one window in StudyBook that makes files, so it reads as a form that has to be
+   agreed with rather than a panel that does things as you touch it. */
+.sb-new-modal { width: min(560px, 92vw); }
+.sb-new-modal .modal-close-button { z-index: 2; }
+.sb-new { display: flex; flex-direction: column; gap: 14px; font-family: var(--sb-face); }
+.sb-new-title { font-size: 19px; font-weight: 680; letter-spacing: -0.015em; }
+.sb-new-sub { margin-top: -10px; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
+.sb-new-field { display: flex; }
+.sb-root textarea.sb-new-topic {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 11px 13px;
+  border-radius: 13px;
+  background: var(--background-secondary);
+  border: 1px solid color-mix(in srgb, var(--text-normal) 10%, transparent);
+  font-family: inherit;
+  font-size: 14.5px;
+  line-height: 1.45;
+  resize: none;
+}
+.sb-root textarea.sb-new-topic:focus { border-color: color-mix(in srgb, var(--sb-accent) 55%, transparent); }
+.sb-new-row { display: flex; flex-direction: column; gap: 7px; }
+.sb-new-label { font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-faint); }
+.sb-new-seg { display: flex; gap: 6px; flex-wrap: wrap; }
+.sb-root button.sb-new-segbtn {
+  all: unset;
+  box-sizing: border-box;
+  flex: 1 1 0;
+  min-width: 108px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 11px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--text-normal) 11%, transparent);
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+.sb-root button.sb-new-segbtn:hover { background: var(--background-modifier-hover); }
+.sb-root button.sb-new-segbtn.is-on {
+  border-color: color-mix(in srgb, var(--sb-accent) 60%, transparent);
+  background: color-mix(in srgb, var(--sb-accent) 10%, transparent);
+}
+.sb-new-segname { font-size: 13px; font-weight: 620; }
+.sb-new-seghint { font-size: 11px; color: var(--text-faint); }
+/* The answers most books do not need, behind one word. */
+.sb-root button.sb-new-reveal {
+  all: unset;
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 2px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.sb-root button.sb-new-reveal:hover { color: var(--text-normal); }
+.sb-new-chev { display: flex; transition: transform 160ms ease; }
+.sb-new-chev .svg-icon { width: 15px; height: 15px; }
+.sb-root button.sb-new-reveal.is-on .sb-new-chev,
+.sb-root button.sb-new-reveal.is-open .sb-new-chev { transform: rotate(90deg); }
+/* Shut, it takes no room and no attention; open, it grows rather than appearing. */
+.sb-new-extra {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 200ms ease;
+}
+.sb-new-extra > * { overflow: hidden; }
+.sb-new-extra.is-open { grid-template-rows: 1fr; }
+.sb-new-extra-in { display: flex; flex-direction: column; gap: 14px; min-height: 0; padding-top: 2px; }
+.sb-root input.sb-new-text {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--background-secondary);
+  border: 1px solid color-mix(in srgb, var(--text-normal) 10%, transparent);
+  font-family: inherit;
+  font-size: 13.5px;
+}
+.sb-root input.sb-new-text:focus { border-color: color-mix(in srgb, var(--sb-accent) 55%, transparent); }
+.sb-new-aside { margin-top: -6px; font-size: 11.5px; line-height: 1.45; color: var(--text-faint); }
+/* Where a book is being brought in from: the folder, and what was found in it. */
+.sb-new-chev.is-still { transform: none; }
+.sb-root button.sb-new-reveal.is-open .sb-new-chev.is-still { transform: none; }
+.sb-new-from {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 13px;
+  border-radius: 13px;
+  background: var(--background-secondary);
+  border: 1px solid color-mix(in srgb, var(--sb-accent) 35%, transparent);
+}
+.sb-new-from-i {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--sb-accent) 14%, transparent);
+  color: var(--sb-accent);
+}
+.sb-new-from-i .svg-icon { width: 17px; height: 17px; }
+.sb-new-from-w { flex: 1; min-width: 0; }
+.sb-new-from-t {
+  font-size: 13.5px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sb-new-from-h { font-size: 11.5px; color: var(--text-faint); }
+.sb-root button.sb-new-from-x {
+  all: unset;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.sb-root button.sb-new-from-x:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.sb-new-from-x .svg-icon { width: 15px; height: 15px; }
+.sb-root select.sb-new-select {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 13px;
+}
+.sb-new-check {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 9px 11px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--text-normal) 11%, transparent);
+  cursor: pointer;
+}
+.sb-new-check:hover { background: var(--background-modifier-hover); }
+.sb-new-check.is-on { border-color: color-mix(in srgb, var(--sb-accent) 50%, transparent); }
+.sb-new-box {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  border: 1.5px solid color-mix(in srgb, var(--text-normal) 24%, transparent);
+  color: #fff;
+}
+.sb-new-check.is-on .sb-new-box { background: var(--sb-accent); border-color: var(--sb-accent); }
+.sb-new-box .svg-icon { width: 13px; height: 13px; }
+.sb-new-check-t { font-size: 13px; font-weight: 620; }
+.sb-new-check-h { font-size: 11.5px; line-height: 1.4; color: var(--text-faint); }
+.sb-new-note { font-size: 12.5px; line-height: 1.5; color: var(--text-muted); }
+.sb-new-list {
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: var(--background-secondary);
+}
+.sb-new-ch { display: flex; gap: 8px; align-items: baseline; margin: 10px 0 4px; }
+.sb-new-ch:first-child { margin-top: 0; }
+.sb-new-ch-n { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--sb-accent); font-weight: 680; }
+.sb-new-ch-t { font-size: 13.5px; font-weight: 650; }
+.sb-new-note-row { display: flex; gap: 10px; align-items: baseline; padding: 2px 0 2px 19px; }
+.sb-new-note-t { flex: 1; min-width: 0; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-new-note-h { flex: 0 0 auto; font-size: 11px; color: var(--text-faint); }
+.sb-new-steps { display: flex; flex-direction: column; gap: 6px; }
+.sb-new-step { font-size: 12.5px; color: var(--text-muted); }
+.sb-new-step.is-waiting { display: flex; align-items: center; gap: 8px; color: var(--text-normal); }
+.sb-new-acts { display: flex; gap: 8px; justify-content: flex-end; }
+.sb-root button.sb-new-btn {
+  all: unset;
+  box-sizing: border-box;
+  padding: 9px 15px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--text-normal) 14%, transparent);
+  font-size: 13px;
+  font-weight: 620;
+  cursor: pointer;
+}
+.sb-root button.sb-new-btn:hover { background: var(--background-modifier-hover); }
+.sb-root button.sb-new-btn.is-primary { border-color: transparent; background: var(--sb-accent); color: #fff; }
+.sb-root button.sb-new-btn.is-primary:hover { filter: brightness(1.08); }
+
+/* New book, in the library, where the books are. */
+.sb-root button.sb-lib-new {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 2px 0 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px dashed color-mix(in srgb, var(--text-normal) 20%, transparent);
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 620;
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+.sb-root button.sb-lib-new:hover {
+  color: var(--text-normal);
+  border-color: color-mix(in srgb, var(--sb-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--sb-accent) 7%, transparent);
+}
+.sb-lib-new-i { display: grid; place-items: center; }
+.sb-lib-new .svg-icon { width: 14px; height: 14px; }

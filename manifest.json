@@ -1,9 +1,10 @@
 {
   "id": "studybook",
   "name": "StudyBook",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "minAppVersion": "1.8.7",
   "description": "Read a folder of notes as a two-page book, with a tick on every heading to track what you have studied.",
   "author": "Karan Kumar",
-  "isDesktopOnly": false
+  "isDesktopOnly": false,
+  "authorUrl": "https://github.com/thekarandeveloper"
 }

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { naturalCompare, parseName } from '../src/core/names.ts';
-import { parseHeadings, keyHeadings, baseKey, descendants } from '../src/core/headings.ts';
+import { parseHeadings, keyHeadings, baseKey, descendants, titleEcho } from '../src/core/headings.ts';
 import { buildBook, readingOrder, isExcluded, moveInOrder, resetOrder, type BookConfig } from '../src/core/book.ts';
 import { setHeading, setFile, fileStats, renamePath, reconcileHeadings, reconcileOrphans, renameInList, type Progress } from '../src/core/progress.ts';
 import { PageMap, estimatePages } from '../src/core/pages.ts';
@@ -140,6 +140,7 @@ test('the reading order is a cover, the contents, then an opener before each fol
     'folder:5. SwiftUI/Deep',
     'folder:5. SwiftUI/Deep/Layout',
     '5. SwiftUI/Deep/Layout/a.md',
+    'back',
   ]);
 });
 
@@ -320,4 +321,44 @@ test('renumber: a rearranged shelf takes its numbers in its new order', async ()
   assert.deepEqual(renumber(['02-B', '01-A']), ['01-B', '02-A']);
   assert.deepEqual(renumber(['10. Ten', '1. One']), ['1. Ten', '2. One']);
   assert.deepEqual(renumber(['Alpha', 'Beta']), ['Alpha', 'Beta']);
+});
+
+test('the back cover ends the book on a left page of its own', async () => {
+  const { PageMap } = await import('../src/core/pages.ts');
+  // cover (1), contents (1), three notes, back cover: fresh, so on an odd (left) page.
+  for (const notes of [[2, 3, 1], [2, 2, 2], [1]]) {
+    const counts = [1, 1, ...notes, 1];
+    const fresh = counts.map((_, i) => i === counts.length - 1);
+    const map = new PageMap(counts, fresh);
+    const last = map.total - 1;
+    assert.equal(map.fromGlobal(last).entry, counts.length - 1, 'the last page is the back cover');
+    assert.equal(last % 2, 1, 'on a left page');
+    assert.deepEqual(map.spread(map.fromGlobal(last), true).map(s => s.entry), [counts.length - 1], 'alone in its spread');
+  }
+});
+
+test('titleEcho: a note that opens with its own name', () => {
+  const hs = parseHeadings('# Proton Clone\n\n## Plan\n\n### Step\n\n## Architecture\n');
+  assert.equal(titleEcho(hs, 'Proton Clone'), 0);
+  assert.equal(titleEcho(hs, 'Something else'), null);
+});
+
+test('titleEcho: numbering and case do not stop it matching', () => {
+  const hs = parseHeadings('# 1. Insurance\n\n## Health\n');
+  assert.equal(titleEcho(hs, 'insurance'), 0);
+});
+
+test('titleEcho: not when the note has two top-level headings', () => {
+  const hs = parseHeadings('# Proton Clone\n\n## Plan\n\n# Appendix\n');
+  assert.equal(titleEcho(hs, 'Proton Clone'), null);
+});
+
+test('titleEcho: not when the first heading is deeper than another', () => {
+  const hs = parseHeadings('## Proton Clone\n\n# Proton Clone\n');
+  assert.equal(titleEcho(hs, 'Proton Clone'), null);
+});
+
+test('titleEcho: a note whose only heading is its own name still echoes', () => {
+  assert.equal(titleEcho(parseHeadings('# Insurance\n\ntext\n'), 'Insurance'), 0);
+  assert.equal(titleEcho([], 'Insurance'), null);
 });

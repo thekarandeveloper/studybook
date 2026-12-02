@@ -63,7 +63,7 @@ test('a canvas is placed with the chapter its cards point into', () => {
   assert.deepEqual(maps.get(''), ['Everything.canvas']);
   assert.deepEqual(maps.get('2. Networking'), ['Networking.canvas'], 'a canvas without note cards goes by its name');
   const ids = readingOrder(book, maps).map(e => e.id);
-  assert.deepEqual(ids, ['cover', 'contents', 'map:Everything.canvas', 'folder:1. Concurrency', 'map:Concurrency.canvas', '1. Concurrency/101-GCD.md', '1. Concurrency/102-Sync.md', 'folder:2. Networking', 'map:Networking.canvas', '2. Networking/201-URLSession.md']);
+  assert.deepEqual(ids, ['cover', 'contents', 'map:Everything.canvas', 'folder:1. Concurrency', 'map:Concurrency.canvas', '1. Concurrency/101-GCD.md', '1. Concurrency/102-Sync.md', 'folder:2. Networking', 'map:Networking.canvas', '2. Networking/201-URLSession.md', 'back']);
 });
 
 test('canvas geometry: bounds, edge anchors and card titles', () => {

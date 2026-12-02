@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<!--
+  The plugin's own chrome, drawn from the plugin's own stylesheet, on nothing, so each piece
+  can be dropped onto a card with the card's own light and shadow around it.
+
+      ?piece=ask | palette | newbook | toolbar
+
+  This is the real styles.css, not a drawing of it: change the stylesheet and these change.
+  It is not a photograph of the running plugin — a screenshot of that is better, and when
+  one is in docs/images/shots/ the card uses that instead.
+-->
+<link rel="stylesheet" href="../../../styles.css">
+<style>
+  html, body { margin: 0; padding: 28px; background: transparent; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+    --text-normal: #1f1f22;
+    --text-muted: #5b5b61;
+    --text-faint: #8e8e93;
+    --background-primary: #fff;
+    --background-secondary: #f5f4f2;
+    --background-modifier-hover: rgba(0, 0, 0, 0.05);
+    --background-modifier-border: rgba(0, 0, 0, 0.12);
+    --interactive-accent: #7448b0;
+    --sb-accent: #7448b0;
+    --sb-face: -apple-system, system-ui;
+  }
+  .sb-root { container-type: inline-size; container-name: sb; }
+  .sb-bar, .sb-toolmenu, .sb-ask {
+    position: static !important;
+    transform: none !important;
+    opacity: 1 !important;
+    display: inline-flex !important;
+    max-height: none !important;
+  }
+  .sheet { display: inline-block; padding: 22px; border-radius: 18px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+</style>
+<body><div id="here"></div>
+<script>
+  const piece = new URLSearchParams(location.search).get('piece') || 'ask';
+  const icon = d => `<svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const I = {
+    search: icon('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>'),
+    mark: icon('<path d="M6 3h12v18l-6-4-6 4z"/>'),
+    spark: icon('<path d="M12 3l1.6 5.4L19 10l-5.4 1.6L12 17l-1.6-5.4L5 10l5.4-1.6z"/>'),
+    pen: icon('<path d="M4 20h4L19 9l-4-4L4 16z"/>'),
+    hl: icon('<path d="M4 20h7M7 16l9-9 3 3-9 9z"/>'),
+    arrow: icon('<path d="M5 19L19 5M19 5h-8M19 5v8"/>'),
+    text: icon('<path d="M5 6h14M12 6v13"/>'),
+    eraser: icon('<path d="M3 17l9-9 6 6-5 5H6z"/>'),
+    undo: icon('<path d="M4 9h11a5 5 0 010 10H9M4 9l4-4M4 9l4 4"/>'),
+    x: icon('<path d="M18 6L6 18M6 6l12 12"/>'),
+    chevron: icon('<path d="M15 18l-6-6 6-6"/>'),
+    next: icon('<path d="M9 6l6 6-6 6"/>'),
+    clip: icon('<path d="M21 12l-9 9a5 5 0 01-7-7l9-9a3.5 3.5 0 015 5l-9 9a2 2 0 01-3-3l8-8"/>'),
+    up: icon('<path d="M12 19V5M6 11l6-6 6 6"/>'),
+    cap: icon('<path d="M3 9l9-4 9 4-9 4z"/><path d="M7 11v5c0 1 2 2 5 2s5-1 5-2v-5"/>'),
+    more: icon('<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'),
+    full: icon('<path d="M4 9V4h5M20 15v5h-5M20 9V4h-5M4 15v5h5"/>'),
+    check: icon('<path d="M20 6L9 17l-5-5"/>'),
+    filePen: icon('<path d="M14 3H6v18h12V7z"/><path d="M12 17l5-5"/>'),
+    folder: icon('<path d="M3 7h6l2 2h10v10H3z"/>'),
+  };
+
+  const bar = () => `<div class="sb-root theme-dark sb-can-ask"><div class="sb-bar" role="toolbar">
+    <div class="sb-bar-group">
+      <button class="sb-bar-btn">${I.search}</button>
+      <button class="sb-bar-btn sb-marks-btn">${I.mark}</button>
+      <button class="sb-bar-btn sb-ask-btn">${I.spark}<span class="sb-ask-btn-t">Ask</span></button>
+    </div>
+    <div class="sb-bar-sep"></div>
+    <div class="sb-bar-group"><button class="sb-bar-btn sb-bar-tool-btn">${I.hl}<span class="sb-bar-chev"></span></button></div>
+    <div class="sb-bar-sep"></div>
+    <div class="sb-bar-group sb-bar-mid">
+      <button class="sb-bar-btn">${I.chevron}</button>
+      <div class="sb-bar-where"><div class="sb-bar-page">342–343 of 842</div><div class="sb-bar-track"><div class="sb-bar-fill" style="width:41%"></div></div></div>
+      <button class="sb-bar-btn">${I.next}</button>
+    </div>
+    <div class="sb-bar-sep"></div>
+    <div class="sb-bar-group">
+      <button class="sb-bar-btn">${I.full}</button>
+      <button class="sb-bar-btn is-active">${I.cap}</button>
+      <button class="sb-bar-btn">${I.more}</button>
+    </div>
+  </div></div>`;
+
+  const palette = () => `<div class="sb-root theme-dark"><div class="sb-toolmenu is-shown">
+    <div class="sb-tm-row sb-tm-tools">
+      <button class="sb-tm-btn is-active">${I.hl}</button>
+      <button class="sb-tm-btn">${I.pen}</button>
+      <button class="sb-tm-btn">${I.arrow}</button>
+      <button class="sb-tm-btn">${I.text}</button>
+      <div class="sb-tm-sep"></div>
+      <button class="sb-tm-btn">${I.eraser}</button>
+      <button class="sb-tm-btn">${I.undo}</button>
+      <div class="sb-tm-sep"></div>
+      <button class="sb-tm-btn">${I.x}</button>
+    </div>
+    <div class="sb-tm-row sb-tm-swatches">
+      ${['yellow','green','blue','pink','purple'].map((c, i) => `<button class="sb-tm-dot sb-c-${c}${i === 0 ? ' is-current' : ''}"></button>`).join('')}
+      <div class="sb-tm-what">Highlighter</div>
+    </div>
+  </div></div>`;
+
+  const ask = () => `<div class="sb-root sb-a3 sb-can-ask" style="width:660px"><div class="sb-ask is-shown has-thread">
+    <div class="sb-ask-head">
+      <button class="sb-ask-back">${I.chevron}</button>
+      <div class="sb-ask-spark">${I.spark}</div>
+      <div class="sb-ask-names"><div class="sb-ask-quote">memory-mapped files</div><div class="sb-ask-where">How the kernel reads · Operating Systems</div></div>
+      <button class="sb-ask-x">${I.x}</button>
+    </div>
+    <div class="sb-ask-thread">
+      <div class="sb-ask-q"><span>why is mmap faster than read() here?</span></div>
+      <div class="sb-ask-a"><ul>
+        <li>No copy into a user buffer: the pages are the file's own cache pages.</li>
+        <li>Faults bring in only the pages touched, so a sparse read costs less.</li>
+        <li><code>read()</code> wins on small sequential work: fewer faults, no TLB churn.</li>
+      </ul></div>
+    </div>
+    <div class="sb-ask-foot"><div class="sb-ask-box">
+      <textarea class="sb-ask-input" rows="1" placeholder="Ask anything about this…"></textarea>
+      <div class="sb-ask-tools">
+        <button class="sb-ask-clip">${I.clip}</button>
+        <button class="sb-ask-edit"><span class="sb-ask-edit-i">${I.pen}</span><span class="sb-ask-edit-t">Edit</span></button>
+        <div class="sb-ask-hint">Enter to ask</div>
+        <button class="sb-ask-send">${I.up}</button>
+      </div>
+    </div></div>
+  </div></div>`;
+
+  const seg = (items, on) => items.map(([n, h]) =>
+    `<button class="sb-new-segbtn${n === on ? ' is-on' : ''}"><span class="sb-new-segname">${n}</span><span class="sb-new-seghint">${h}</span></button>`).join('');
+
+  const newbook = () => `<div class="sheet"><div class="sb-root sb-new" style="width:520px">
+    <div class="sb-new-title">A new book</div>
+    <div class="sb-new-sub">Say what it is about. The chapters come back as a plan before anything is written.</div>
+    <div class="sb-new-field"><textarea class="sb-new-topic" rows="2" placeholder="SwiftUI state — or: everything I need for the iOS interview"></textarea></div>
+    <button class="sb-new-reveal"><span class="sb-new-chev is-still">${I.folder}</span><span>Bring in notes I already have</span></button>
+    <div class="sb-new-row"><div class="sb-new-label">Paper</div><div class="sb-new-seg">${seg([['Notebook','Handwriting, spiral pad'],['Textbook','Serif, sewn spine'],['Plain','The app’s own type']], 'Notebook')}</div></div>
+    <div class="sb-new-check is-on"><div class="sb-new-box">${I.check}</div><div class="sb-new-words"><div class="sb-new-check-t">Write the notes too</div><div class="sb-new-check-h">Each note is drafted. Off, they are made as headings for you to fill in.</div></div></div>
+    <button class="sb-new-reveal"><span class="sb-new-chev">${I.next}</span><span>More</span></button>
+    <div class="sb-new-acts"><button class="sb-new-btn">Make it empty</button><button class="sb-new-btn is-primary">Plan it</button></div>
+  </div></div>`;
+
+  const pieces = { ask, palette, newbook, toolbar: bar };
+  document.getElementById('here').innerHTML = (pieces[piece] || ask)();
+</script>
+</body>
+</html>

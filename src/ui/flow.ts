@@ -8,9 +8,11 @@
 // estimated, and it follows the theme, the font and every plugin that draws into a note.
 
 import { Component, MarkdownRenderer, type App, type TFile } from 'obsidian';
+import { mountScenes } from './anim.ts';
 import { baseKey, keyOf, type KeyedHeading } from '../core/headings.ts';
 import { parseName } from '../core/names.ts';
 import { MERMAID } from '../core/diagrams.ts';
+import type { Reach } from '../core/folds.ts';
 
 export interface Flow {
   id: string;
@@ -24,6 +26,8 @@ export interface Flow {
   headingEls: Array<HTMLElement | null>;
   ready: Promise<void>;
   rendered: boolean;
+  /** The animated diagrams on this page, so they can be stopped when it is thrown away. */
+  players?: { stop(): void }[];
 }
 
 export function newFlow(host: HTMLElement, id: string, version: string, cls: string): Flow {
@@ -82,6 +86,10 @@ export async function renderNote(
     ph.style.height = `min(calc(var(--sb-col-h) * 0.8), ${120 + lines * 18}px)`;
   }
 
+  // A table that would be cut by the end of a page is cut here instead, on a row, and
+  // every piece carries the heading row again.
+  splitTables(body, el);
+
   flow.headingEls = matchHeadings(body, headings);
   if (lead !== null) flow.headingEls[lead]?.addClass('sb-lead');
   flow.headingEls.forEach((h, i) => {
@@ -94,10 +102,75 @@ export async function renderNote(
     btn.style.setProperty('--sb-tilt', `${tilt(headings[i]?.key || String(i))}deg`);
     btn.style.setProperty('--sb-tick-scale', String(0.94 + (hash(headings[i]?.key || '') % 13) / 100));
     h.prepend(btn);
+    // The chevron that folds what is under the heading away. It keeps out of the way until
+    // the heading is under the pointer, and stays on once something is folded.
+    const fold = createEl('button', {
+      cls: 'sb-fold',
+      attr: { type: 'button', 'aria-label': 'Fold this heading', 'aria-expanded': 'true', 'data-sb-fold': String(i) },
+    });
+    fold.appendChild(chevron());
+    h.appendChild(fold);
   });
   ticksForTasks(body);
+  ticksForBlocks(body);
+  marksFor(body, headings.map(h => h.key));
+  // Animated diagrams are built on both passes, so the page is counted at the height the
+  // drawing really takes; only the real pass is allowed to play them.
+  flow.players?.forEach(p => p.stop());
+  flow.players = mountScenes(body, !measuring);
   el.createDiv({ cls: 'sb-end' });
   flow.rendered = true;
+}
+
+// Tables across a page break.
+//
+// The browser will happily put a table's heading row at the foot of one page and its
+// contents on the next, and the reader is then looking at columns with no names. The page
+// is a known height, so the table is cut here instead: whole rows, as many as fit, and
+// every piece after the first gets the heading row again. A table that fits is told not to
+// break at all, which is what stops the lone heading in the first place.
+export function splitTables(body: HTMLElement, host: HTMLElement) {
+  const colH = parseFloat(getComputedStyle(host).getPropertyValue('--sb-col-h'));
+  for (const table of Array.from(body.querySelectorAll<HTMLTableElement>('table'))) {
+    const head = table.querySelector('thead');
+    const rows = Array.from(table.querySelectorAll<HTMLElement>('tbody > tr'));
+    const total = table.getBoundingClientRect().height;
+    if (!head || rows.length < 4 || !total || !colH || colH < 80) {
+      table.style.breakInside = 'avoid';
+      continue;
+    }
+    const room = colH - 28;
+    if (total <= room) { table.style.breakInside = 'avoid'; continue; }
+    const headH = head.getBoundingClientRect().height;
+    const budget = Math.max(60, room - headH);
+    const heights = rows.map(r => r.getBoundingClientRect().height || 24);
+    const pieces: HTMLElement[][] = [];
+    let cur: HTMLElement[] = [], used = 0;
+    rows.forEach((r, i) => {
+      if (cur.length && used + heights[i] > budget) { pieces.push(cur); cur = []; used = 0; }
+      cur.push(r);
+      used += heights[i];
+    });
+    if (cur.length) pieces.push(cur);
+    // A piece of one row on its own is worse than a slightly fuller page before it.
+    if (pieces.length > 1 && pieces[pieces.length - 1].length === 1) {
+      const last = pieces.pop()!;
+      pieces[pieces.length - 1].push(...last);
+    }
+    if (pieces.length < 2) { table.style.breakInside = 'avoid'; continue; }
+    const out = document.createDocumentFragment();
+    for (const [i, rs] of pieces.entries()) {
+      const part = table.cloneNode(false) as HTMLTableElement;
+      part.appendChild(head.cloneNode(true));
+      const tbody = document.createElement('tbody');
+      for (const r of rs) tbody.appendChild(r);
+      part.appendChild(tbody);
+      part.style.breakInside = 'avoid';
+      if (i) part.addClass('sb-table-on');
+      out.appendChild(part);
+    }
+    table.replaceWith(out);
+  }
 }
 
 // A checklist item gets the same red pen tick as a heading, a size smaller, in place of
@@ -146,13 +219,208 @@ function ticksForTasks(body: HTMLElement) {
   }
 }
 
+// Everything else on the page can be ticked too: a callout, a table, a paragraph, a
+// listing, a diagram. The ring is the heading's ring a size smaller, out in the margin,
+// shown only while the pointer is on that block, and the tick stays once it is made.
+// The key is the block's own first words, so re-ordering a note keeps every tick where it
+// belongs, the way a list line does.
+// A diagram is left out on purpose: its words are the mermaid source before it draws and
+// the drawn labels afterwards, so a key taken from them would not be the same key twice.
+const TICKABLE = 'p, blockquote, .callout, table, pre, .math-block, .internal-embed, figure';
+const NOT_TICKABLE = 'h1, h2, h3, h4, h5, h6, ul, ol, hr, .sb-end, .sb-title';
+
+export function blockKey(el: HTMLElement): string {
+  const words = (el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 80);
+  if (words) return 'blk:' + words;
+  const src = el.querySelector('img')?.getAttribute('src') || el.getAttribute('src') || '';
+  return src ? 'blk:img:' + src.split('/').pop() : '';
+}
+
+export function ticksForBlocks(body: HTMLElement) {
+  const seen = new Map<string, number>();
+  for (const el of Array.from(body.children) as HTMLElement[]) {
+    if (el.matches(NOT_TICKABLE) || !el.matches(TICKABLE)) continue;
+    if (el.querySelector(':scope > code.language-mermaid')) continue;
+    const base = blockKey(el);
+    if (!base) continue;
+    const n = seen.get(base) || 0;
+    seen.set(base, n + 1);
+    const key = n ? `${base}~${n + 1}` : base;
+    const btn = createEl('button', { cls: 'sb-check sb-blk-check', attr: { type: 'button', 'aria-label': 'Done', 'data-sb-task': key, 'data-sb-orig': '0' } });
+    btn.appendChild(handTick());
+    btn.style.setProperty('--sb-tilt', `${tilt(key)}deg`);
+    btn.style.setProperty('--sb-tick-scale', String(0.94 + (hash(key) % 13) / 100));
+    el.addClass('sb-blk');
+    el.dataset.sbBlk = key;
+    // A table takes no button as a child; its caption does, and a caption is allowed to
+    // stand first inside a table.
+    if (el.tagName === 'TABLE') {
+      const cap = createEl('caption', { cls: 'sb-blk-cap' });
+      cap.appendChild(btn);
+      el.prepend(cap);
+    } else {
+      el.prepend(btn);
+    }
+  }
+}
+
+// The bookmark: the mirror of the tick. On the right, hidden until the pointer is on the
+// line, the picture or the heading, and kept showing once it is made. Each one is keyed
+// the way the tick beside it is, so the two always agree about which thing they are on.
+function markIcon(): SVGSVGElement {
+  // Plain DOM: Obsidian's element helpers are not on SVG elements.
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'sb-mark-i');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', 'M7 3.5h10a1 1 0 0 1 1 1V21l-6-4-6 4V4.5a1 1 0 0 1 1-1Z');
+  svg.appendChild(path);
+  return svg;
+}
+
+const DRAWING = '.mermaid, .sb-anim, .sb-diagram, .sb-ph, .sb-anim-bad';
+
+/** A diagram, drawn or about to be: its box belongs to whoever draws it. */
+export function isDrawing(el: Element): boolean {
+  return el.matches(DRAWING) || !!el.querySelector(':scope > code.language-mermaid, :scope > .mermaid, :scope > .sb-diagram');
+}
+
+/** The diagrams of a note, in order: how a bookmark on one finds it again. */
+export function drawingsOf(body: Element): HTMLElement[] {
+  return (Array.from(body.children) as HTMLElement[]).filter(isDrawing);
+}
+
+/** What a drawing is called in a list: its first boxes, named one by one. The whole of a
+ * diagram's text run together reads as one long word ("ViewView modelUse case"). */
+export function labelOfDrawing(el: Element): string {
+  const said: string[] = [];
+  for (const t of Array.from(el.querySelectorAll('.nodeLabel, .label, text, title'))) {
+    const one = (t.textContent || '').replace(/\s+/g, ' ').trim();
+    if (one && one.length < 40 && !said.includes(one)) said.push(one);
+  }
+  if (!said.length) return (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  return said.slice(0, 3).join(' · ') + (said.length > 3 ? ' …' : '');
+}
+
+export function marksFor(body: HTMLElement, headingKeys: string[]) {
+  const put = (host: HTMLElement, key: string, kind: 'line' | 'image', label: string) => {
+    if (!key || host.querySelector(':scope > .sb-mark, :scope > caption > .sb-mark')) return;
+    host.dataset.sbMark = key;
+    host.dataset.sbMarkKind = kind;
+    host.dataset.sbMarkLabel = label.replace(/\s+/g, ' ').trim().slice(0, 120);
+    host.addClass('sb-markable');
+    const btn = createEl('button', { cls: 'sb-mark', attr: { type: 'button', 'aria-label': 'Bookmark' } });
+    btn.appendChild(markIcon());
+    if (host.tagName === 'TABLE') {
+      const cap = host.querySelector<HTMLElement>(':scope > caption.sb-blk-cap') || createEl('caption', { cls: 'sb-blk-cap' });
+      if (!cap.parentElement) host.prepend(cap);
+      cap.appendChild(btn);
+    } else {
+      host.prepend(btn);
+    }
+  };
+  const words = (el: HTMLElement) => (el.textContent || '').replace(/\s+/g, ' ').trim();
+
+  for (const el of Array.from(body.children) as HTMLElement[]) {
+    // A drawing is never given a button. Obsidian draws a diagram into its box after this
+    // runs, and the page then measures, scales and slices that box; a button put inside
+    // it took the drawing's place and the diagram vanished from the page. A drawing is
+    // bookmarked from the right-click menu instead, by its place in the note.
+    if (isDrawing(el)) continue;
+    if (el.matches('.sb-blk') && el.dataset.sbBlk) {
+      const picture = el.matches('.internal-embed, figure') || !!el.querySelector(':scope > img');
+      const label = isDrawing(el) ? labelOfDrawing(el)
+        : picture ? (el.querySelector('img')?.getAttribute('alt') || 'Picture')
+        : words(el);
+      put(el, el.dataset.sbBlk, picture || isDrawing(el) ? 'image' : 'line', label);
+    }
+  }
+  for (const li of Array.from(body.querySelectorAll<HTMLElement>('li.sb-item, li.sb-task'))) {
+    const key = li.querySelector<HTMLElement>(':scope > button[data-sb-task], :scope > p > button[data-sb-task]')?.dataset.sbTask;
+    if (key) put(li, `ln:${key}`, 'line', taskKey(li));
+  }
+  for (const h of Array.from(body.querySelectorAll<HTMLElement>('.sb-heading'))) {
+    const key = headingKeys[Number(h.dataset.sbIndex)];
+    if (key !== undefined) put(h, `h:${key}`, 'line', words(h));
+  }
+}
+
+/** Which of a note's things are bookmarked, shown on the page. */
+export function markState(el: HTMLElement, marked: Set<string>) {
+  for (const host of Array.from(el.querySelectorAll<HTMLElement>('[data-sb-mark]'))) {
+    host.toggleClass('is-marked', marked.has(host.dataset.sbMark!));
+  }
+}
+
 /** Ticks made in the book over what the note says. */
 export function taskState(el: HTMLElement, made: Record<string, boolean> | undefined) {
   for (const b of Array.from(el.querySelectorAll<HTMLElement>('[data-sb-task]'))) {
     const key = b.dataset.sbTask!;
     const done = made && key in made ? made[key] : b.dataset.sbOrig === '1';
-    b.closest('li')?.toggleClass('is-done', done);
+    const owner = b.closest<HTMLElement>('li') || b.closest<HTMLElement>('[data-sb-blk]');
+    owner?.toggleClass('is-done', done);
   }
+}
+
+// Fold the headings this book says to fold. Blocks are hidden rather than removed, so
+// unfolding is instant and the browser recounts the pages itself: a hidden block takes no
+// room in the column, so the note is shorter while it stays folded.
+//
+// `reach` is how far one fold goes: 'section' to the next heading of the same level or
+// higher, the way an outline folds; 'own' only to the next heading of any level, which
+// leaves every heading standing and takes away the text between them.
+export function applyFolds(flow: Flow, folded: (key: string, index: number) => boolean, reach: Reach) {
+  const body = flow.el.querySelector<HTMLElement>('.sb-body');
+  if (!body) return;
+  for (const el of Array.from(body.querySelectorAll<HTMLElement>('.sb-away'))) el.removeClass('sb-away');
+
+  const blocks = Array.from(body.children) as HTMLElement[];
+  // Which top-level block each heading sits in: normally the heading itself, but a theme
+  // or a plugin may have wrapped it.
+  const headAt = new Map<number, number>();
+  const blockOf = new Map<number, number>();
+  flow.headingEls.forEach((h, i) => {
+    if (!h) return;
+    const at = blocks.findIndex(b => b === h || b.contains(h));
+    if (at < 0) return;
+    blockOf.set(i, at);
+    if (!headAt.has(at)) headAt.set(at, i);
+  });
+
+  flow.headingEls.forEach((h, i) => {
+    if (!h) return;
+    const on = folded(flow.headings[i]?.key ?? '', i);
+    h.toggleClass('is-folded', on);
+    // A heading never breaks away from what follows it, so it is not left stranded at the
+    // foot of a page. Folded, there is nothing following it to be stranded from, and a run
+    // of folded headings would otherwise be one unbreakable chain: the whole list of
+    // questions moves to the next page rather than starting where the first one stood. So
+    // a folded heading lets the page break after it, and a long list runs over the page.
+    h.style.breakAfter = on ? 'auto' : '';
+    h.querySelector('.sb-fold')?.setAttr('aria-expanded', String(!on));
+    if (!on) return;
+    const from = blockOf.get(i);
+    if (from === undefined) return;
+    const level = flow.headings[i]?.level ?? 1;
+    for (let b = from + 1; b < blocks.length; b++) {
+      const next = headAt.get(b);
+      if (next !== undefined && (reach === 'own' || (flow.headings[next]?.level ?? 9) <= level)) break;
+      blocks[b].addClass('sb-away');
+    }
+  });
+}
+
+// A chevron, drawn rather than fetched, so a heading carries its own.
+function chevron(): SVGSVGElement {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('class', 'sb-chev');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(SVG, 'path');
+  path.setAttribute('d', 'M6 9.5 L12 15.5 L18 9.5');
+  svg.appendChild(path);
+  return svg;
 }
 
 // A tick as a teacher's red pen makes it: one quick stroke, a short dip and a long rise.
@@ -226,10 +494,29 @@ export function pageOf(el: Element, flowEl: HTMLElement, stride: number): number
 export interface Measure { pages: number; headPages: number[] }
 
 export function measureFlow(flow: Flow, stride: number): Measure {
+  relaxTallBlocks(flow.el);
   const end = flow.el.querySelector('.sb-end');
   const pages = end ? pageOf(end, flow.el, stride) + 1 : 1;
   const headPages = flow.headingEls.map(h => (h ? pageOf(h, flow.el, stride) : 0));
   return { pages: Math.max(1, pages), headPages };
+}
+
+// A callout or a quotation is kept whole on a page when it fits; one taller than about half
+// a page is let run on to the next instead, or it would jump whole to the next page and
+// leave the rest of this one empty. Done before a note's pages are counted, in the copy
+// that is counted as in the one that is read, so the two agree.
+export function relaxTallBlocks(el: HTMLElement) {
+  const colH = el.clientHeight;
+  if (!colH) return;
+  const k = el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1;
+  for (const b of Array.from(el.querySelectorAll<HTMLElement>('.callout, blockquote'))) {
+    if (b.dataset.sbRuns) continue;
+    const h = Array.from(b.getClientRects()).reduce((a, r) => a + r.height, 0) / (k || 1);
+    if (h > colH * 0.55) {
+      b.style.breakInside = 'auto';
+      b.dataset.sbRuns = '1';
+    }
+  }
 }
 
 // The block a page starts with, so a relayout (a resize, a bigger font, an edit) can come
@@ -238,6 +525,8 @@ export function anchorOf(flow: Flow, local: number, stride: number): number {
   const blocks = blocksOf(flow);
   let fallback = 0;
   for (let i = 0; i < blocks.length; i++) {
+    // A folded block has no place on any page, and would otherwise read as page 0.
+    if (!isShown(blocks[i])) continue;
     const p = pageOf(blocks[i], flow.el, stride);
     if (p === local) return i;
     if (p < local) fallback = i;
@@ -246,9 +535,42 @@ export function anchorOf(flow: Flow, local: number, stride: number): number {
   return fallback;
 }
 
+/**
+ * Which pages of this flow have anything on them. A block that runs across pages counts on
+ * every page it crosses, and a hidden one (folded away) counts nowhere. Folding leaves a
+ * note shorter than the page count the book last worked out, so this is how the reader
+ * knows a page has nothing left to show.
+ */
+export function filledPages(flow: Flow, stride: number): Set<number> {
+  const out = new Set<number>();
+  const box = flow.el.getBoundingClientRect();
+  // Pages are shown scaled; the stride is in layout pixels, the boxes in screen pixels.
+  const k = flow.el.offsetWidth ? box.width / flow.el.offsetWidth : 1;
+  if (!(stride > 0) || !(k > 0)) return out;
+  for (const b of blocksOf(flow)) {
+    const r = b.getBoundingClientRect();
+    if (r.width <= 0 && r.height <= 0) continue;
+    const from = Math.max(0, Math.floor((r.left - box.left + 2 * k) / (stride * k)));
+    const to = Math.max(from, Math.floor((r.right - box.left - 2 * k) / (stride * k)));
+    for (let p = from; p <= to; p++) out.add(p);
+  }
+  return out;
+}
+
+// Where a block sits now. If that block has since been folded away it has no page of its
+// own, so the nearest thing still showing above it answers instead: turning revise mode on
+// leaves you at the heading you were reading under, not back at the start of the note.
 export function pageOfBlock(flow: Flow, index: number, stride: number): number {
-  const b = blocksOf(flow)[index];
-  return b ? pageOf(b, flow.el, stride) : 0;
+  const blocks = blocksOf(flow);
+  for (let i = Math.min(index, blocks.length - 1); i >= 0; i--) {
+    if (isShown(blocks[i])) return pageOf(blocks[i], flow.el, stride);
+  }
+  return 0;
+}
+
+function isShown(el: Element): boolean {
+  const r = el.getBoundingClientRect();
+  return r.width > 0 || r.height > 0;
 }
 
 function blocksOf(flow: Flow): Element[] {

@@ -1,0 +1,11 @@
+{
+  "tool": "design-book/vector (headless Chrome)",
+  "made": "2026-12-02",
+  "from": "docs/images/src/card.html",
+  "screen": "shots/palette.png",
+  "note": "Product shot framed by the card template.",
+  "words": "Mark it up — A highlighter, a pen and an eraser for both.",
+  "size": "1100x532 at 2x",
+  "commit": "a9a8cb7",
+  "licence": "MIT, with Kalam under the SIL Open Font License 1.1"
+}

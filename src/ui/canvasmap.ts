@@ -49,7 +49,16 @@ export function drawMap(host: HTMLElement, canvas: Canvas, scale: number, info: 
   svg.setAttribute('height', String(H));
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   const defs = document.createElementNS(svg.namespaceURI, 'defs');
-  defs.innerHTML = `<marker id="sb-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="${full ? 7 : 5}" markerHeight="${full ? 7 : 5}" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>`;
+  const marker = document.createElementNS(svg.namespaceURI, 'marker');
+  for (const [k, v] of Object.entries({
+    id: 'sb-arrow', viewBox: '0 0 10 10', refX: '9', refY: '5',
+    markerWidth: String(full ? 7 : 5), markerHeight: String(full ? 7 : 5), orient: 'auto-start-reverse',
+  })) marker.setAttribute(k, v);
+  const head = document.createElementNS(svg.namespaceURI, 'path');
+  head.setAttribute('d', 'M0,0 L10,5 L0,10 z');
+  head.setAttribute('fill', 'currentColor');
+  marker.appendChild(head);
+  defs.appendChild(marker);
   svg.appendChild(defs);
   for (const e of canvas.edges) {
     const from = byId.get(e.fromNode), to = byId.get(e.toNode);

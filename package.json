@@ -1,6 +1,6 @@
 {
   "name": "studybook",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Read a folder of Markdown notes as a two-page book in Obsidian, and tick off every heading as you study.",
   "license": "MIT",
@@ -12,12 +12,35 @@
     "test": "node --test \"tests/**/*.test.ts\"",
     "check": "npm run typecheck && npm test && npm run build",
     "package": "npm run check && node scripts/package.mjs",
-    "install-vault": "npm run build && node scripts/install-vault.mjs"
+    "install-vault": "npm run build && node scripts/install-vault.mjs",
+    "version": "node scripts/version.mjs && git add manifest.json versions.json"
   },
   "devDependencies": {
     "esbuild": "0.28.2",
     "obsidian": "1.14.4",
     "typescript": "5.9.3",
     "@types/node": "^24.0.0"
+  },
+  "author": "Karan Kumar",
+  "homepage": "https://github.com/thekarandeveloper/studybook#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thekarandeveloper/studybook.git"
+  },
+  "bugs": {
+    "url": "https://github.com/thekarandeveloper/studybook/issues"
+  },
+  "keywords": [
+    "obsidian",
+    "obsidian-plugin",
+    "reading",
+    "study",
+    "notes",
+    "book",
+    "pagination",
+    "spaced-revision"
+  ],
+  "engines": {
+    "node": ">=22.6"
   }
 }

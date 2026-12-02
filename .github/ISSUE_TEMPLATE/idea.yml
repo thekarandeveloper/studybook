@@ -1,0 +1,16 @@
+name: An idea
+description: Something the book should do, or should do differently.
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you are trying to do
+      description: What you are studying and where the book gets in the way. The problem, before the fix.
+    validations:
+      required: true
+  - type: textarea
+    id: shape
+    attributes:
+      label: What you imagine
+      description: Optional. If you already see how it should work, draw it here.

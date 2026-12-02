@@ -131,6 +131,7 @@ export function buildBook(paths: string[], config: BookConfig, title: string): B
 export type Entry =
   | { kind: 'cover'; id: 'cover' }
   | { kind: 'contents'; id: 'contents' }
+  | { kind: 'back'; id: 'back' }
   | { kind: 'opener'; id: string; node: BookNode }
   | { kind: 'map'; id: string; canvas: string; node: BookNode | null }
   | { kind: 'file'; id: string; node: BookNode };
@@ -150,6 +151,8 @@ export function readingOrder(book: Book, maps: Map<string, string[]> = new Map()
     }
   };
   walk(book.nodes);
+  // The back cover, last: closed, the book shows it on its own.
+  out.push({ kind: 'back', id: 'back' });
   return out;
 }
 

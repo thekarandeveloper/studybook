@@ -7,26 +7,35 @@
 // each heading fell, and throws the layout away. That is what lets the corner say
 // "343 of 842" without the whole book having been drawn.
 
-import { ItemView, Keymap, MarkdownRenderer, Menu, Notice, Scope, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
+import { Platform, ItemView, Keymap, MarkdownRenderer, Menu, Notice, Scope, TFile, setIcon, type MenuItem, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import type StudyBookPlugin from '../main.ts';
-import { toMarkdown } from '../core/anchors.ts';
+import { toMarkdown, type Color } from '../core/anchors.ts';
 import { buildBook, filesUnder, isExcluded, readingOrder, type Book, type BookNode, type Entry } from '../core/book.ts';
 import { baseKey, keyOf, type KeyedHeading } from '../core/headings.ts';
 import { assignMaps, parseCanvas, type Canvas } from '../core/maps.ts';
 import { basename, parseName } from '../core/names.ts';
 import { PageMap, type Pos } from '../core/pages.ts';
 import { addStats, fileStats, isDone, reconcileHeadings, reconcileOrphans, setHeadings, type Progress, type Stats } from '../core/progress.ts';
-import { Annotator } from './annotate.ts';
+import { Annotator, bodyText, wrap } from './annotate.ts';
+import { AskBar, applyAskMarks, sparkIcon } from './ask.ts';
+import { labelOf, pageKey } from '../core/bookmarks.ts';
+import { Marks } from './marks.ts';
+import { askForName } from './name.ts';
 import { buildMapFlow, drawMap, type MapInfo } from './canvasmap.ts';
 import { Contents } from './contents.ts';
-import { anchorOf, destroyFlow, measureFlow, newFlow, pageOf, pageOfBlock, renderNote, type Flow, taskState } from './flow.ts';
+import { Find } from './find.ts';
+import { anchorOf, applyFolds, destroyFlow, filledPages, measureFlow, newFlow, pageOf, pageOfBlock, renderNote, type Flow, taskState, markState, drawingsOf, labelOfDrawing } from './flow.ts';
 import { mermaidSources, turnFlowchart } from '../core/diagrams.ts';
-import { computeGeometry, type Geometry } from './geometry.ts';
-import { buildContents, buildCover, buildOpener, type ContentsRow, type Row, coverArt } from './openers.ts';
+import { TEXT_SIZES, computeGeometry, type Geometry } from './geometry.ts';
+import { coverInk } from '../core/contrast.ts';
+import type { Step } from '../core/history.ts';
+import { buildContents, buildCover, buildOpener, type ContentsRow, type Row, coverArt, buildBackCover } from './openers.ts';
 import { svgSize, Viewer } from './viewer.ts';
 import { Inker, inkIcon, type InkTool } from './ink.ts';
 import { ColorModal } from './colors.ts';
 import { INK_COLORS } from '../core/ink.ts';
+import { foldTag, isFolded, newFolds, reachOf, setRevise, toggleFold, type Folds, type ReviseScope } from '../core/folds.ts';
+import type { Hit } from '../core/find.ts';
 
 export const VIEW_TYPE = 'studybook-reader';
 
@@ -54,6 +63,8 @@ export class ReaderView extends ItemView {
   private entryIndex = new Map<string, number>();
   private flows = new Map<string, Flow>();
   private measures = new Map<string, Cached>();
+  /** Which headings are folded away, and whether the whole book is in revise mode. */
+  folds: Folds = newFolds();
   private canvases = new Map<string, Canvas & { mtime: number }>();
   private measureSig = '';
   private generation = 0;
@@ -66,6 +77,7 @@ export class ReaderView extends ItemView {
   private pageText!: HTMLElement;
   private pageFill!: HTMLElement;
   private fullBtn!: HTMLElement;
+  private reviseBtn!: HTMLElement;
   private markerBtn!: HTMLElement;
   private fsPath: HTMLElement[] = [];
   private nativeFs = false;
@@ -74,10 +86,18 @@ export class ReaderView extends ItemView {
   private prevBtn!: HTMLElement;
   private nextBtn!: HTMLElement;
   contents!: Contents;
+  find!: Find;
+  marks!: Marks;
   annotator!: Annotator;
+  askbar!: AskBar;
+  private lensEl!: HTMLElement;
+  private lens = { s: 1, x: 0, y: 0 };
+  /** On a phone held upright: which page of the spread is in view, 0 left, 1 right. */
+  private side: 0 | 1 = 0;
+  private placeFrame = 0;
+  private followTimer = 0;
+  askBtn!: HTMLElement;
   inker!: Inker;
-  private inkBtn!: HTMLElement;
-  private eraserBtn?: HTMLElement;
   private toolMenu!: HTMLElement;
   private accentIndex = new Map<string, string>();
   private accentStyle!: HTMLStyleElement;
@@ -88,6 +108,9 @@ export class ReaderView extends ItemView {
   private wheelAcc = 0;
   private lastWheel = 0;
   private wheelLocked = false;
+  private wheelLast = 0;
+  private wheelPeak = 0;
+  private wheelFaded = false;
 
   constructor(leaf: WorkspaceLeaf, readonly plugin: StudyBookPlugin) {
     super(leaf);
@@ -144,15 +167,27 @@ export class ReaderView extends ItemView {
       svg.setAttribute('height', '0');
       svg.setAttribute('aria-hidden', 'true');
       svg.style.position = 'absolute';
-      svg.innerHTML = '<filter id="sb-sketch" filterUnits="userSpaceOnUse" x="-10000" y="-10000" width="20000" height="20000">'
-        + '<feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="7" result="n"/>'
-        + '<feDisplacementMap in="SourceGraphic" in2="n" scale="3" xChannelSelector="R" yChannelSelector="G"/></filter>';
+      // Built element by element rather than written as markup: a plugin has no business
+      // setting innerHTML, even on a string of its own.
+      const el = (name: string, attrs: Record<string, string>) => {
+        const node = document.createElementNS(NS, name);
+        for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+        return node;
+      };
+      const filter = el('filter', { id: 'sb-sketch', filterUnits: 'userSpaceOnUse', x: '-10000', y: '-10000', width: '20000', height: '20000' });
+      filter.appendChild(el('feTurbulence', { type: 'fractalNoise', baseFrequency: '0.04', numOctaves: '2', seed: '7', result: 'n' }));
+      filter.appendChild(el('feDisplacementMap', { in: 'SourceGraphic', in2: 'n', scale: '3', xChannelSelector: 'R', yChannelSelector: 'G' }));
+      svg.appendChild(filter);
       document.body.appendChild(svg);
       this.register(() => svg.remove());
     }
 
     this.deskEl = c.createDiv({ cls: 'sb-desk' });
-    this.spreadEl = this.deskEl.createDiv({ cls: 'sb-spread' });
+    // The lens: a magnifying glass over the laid-out book. Pinching or double-tapping on a
+    // phone moves it, and nothing under it is laid out again, so every line stays exactly
+    // where it was; only how large it is shown changes.
+    this.lensEl = this.deskEl.createDiv({ cls: 'sb-lens' });
+    this.spreadEl = this.lensEl.createDiv({ cls: 'sb-spread' });
     this.sizerEl = this.deskEl.createDiv({ cls: 'sb-desk-sizer' });
     this.stashEl = c.createDiv({ cls: 'sb-stash', attr: { 'aria-hidden': 'true' } });
 
@@ -161,7 +196,10 @@ export class ReaderView extends ItemView {
 
     this.buildScrubber();
     this.contents = new Contents(this, c);
+    this.find = new Find(this, c);
+    this.marks = new Marks(this, c);
     this.annotator = new Annotator(this, c, this.spreadEl);
+    this.askbar = new AskBar(this, c);
     this.inker = new Inker(this, this.deskEl, this.spreadEl);
 
     this.addAction('pencil', 'Edit this note beside the book', () => this.openNote(true));
@@ -187,7 +225,12 @@ export class ReaderView extends ItemView {
     key([], 'Home', () => this.show({ entry: 0, local: 0 }));
     key([], 'End', () => this.show(this.map.fromGlobal(this.map.total - 1)));
     key([], 'Escape', () => {
-      if (this.closeToolMenu() || this.annotator.closeCard() || this.contents.dismiss() || this.annotator.setMode(null)) return;
+      // A diagram open over the book takes the key first, and takes it alone: one press
+      // closes the drawing, the next one leaves full screen.
+      if (document.querySelector('.modal-container')) return;
+      if (this.marks.escape()) return;
+      if (this.askbar.open) { this.askbar.close(); return; }
+      if (this.find.close() || this.closeToolMenu() || this.annotator.closeCard() || this.contents.dismiss() || this.annotator.setMode(null)) return;
       if (this.inker.tool) { this.inker.setTool(null); return; }
       if (this.isFullscreen()) this.setFullscreen(false);
     });
@@ -210,24 +253,39 @@ export class ReaderView extends ItemView {
     key([], 'h', () => this.annotator.toggleMode());
     key([], 'a', () => this.inker.setTool(this.inker.tool ? null : 'arrow'));
     key([], 'e', () => this.inker.setTool(this.inker.tool === 'eraser' ? null : 'eraser'));
-    this.scope.register(['Mod'], 'z', evt => {
-      if (!this.inker.tool || (evt.target as HTMLElement)?.closest?.('input, textarea, [contenteditable]')) return true;
-      this.inker.undo();
+    // Undo and redo for everything done to the book, whatever tool is in hand; in a box
+    // being typed into they are that box's own.
+    const typing = (evt: KeyboardEvent) => !!(evt.target as HTMLElement)?.closest?.('input, textarea, [contenteditable]');
+    this.scope.register(['Mod'], 'z', evt => { if (typing(evt)) return true; this.plugin.undo(); return false; });
+    this.scope.register(['Mod', 'Shift'], 'z', evt => { if (typing(evt)) return true; this.plugin.redo(); return false; });
+    this.scope.register(['Mod'], 'y', evt => { if (typing(evt)) return true; this.plugin.redo(); return false; });
+    key([], 'f', () => this.toggleFullscreen());
+    key([], 'r', () => this.toggleRevise());
+    key([], '/', () => this.find.open());
+    // Cmd+F is the key the hand already knows, so it is taken from Obsidian's own find
+    // while a book is the thing being read. It goes through the view's own scope, not a
+    // listener of ours: Obsidian's keymap takes the key off the window before any listener
+    // on the document would see it, and the scope is what it asks.
+    this.scope.register(['Mod'], 'f', evt => {
+      const t = evt.target as HTMLElement | null;
+      // Pressed again while searching, it selects what was typed, the way a browser does.
+      if (t?.closest?.('.sb-find')) { this.find.open(); return false; }
+      if (typing(evt)) return true;
+      this.find.open();
       return false;
     });
-    key([], 'f', () => this.toggleFullscreen());
     this.registerDomEvent(document, 'fullscreenchange', () => {
       // Esc in a full-screen window ends full screen before StudyBook hears it.
       if (!document.fullscreenElement && this.nativeFs) { this.nativeFs = false; this.setFullscreen(false); }
     });
 
-    const ro = new ResizeObserver(() => this.later('resize', 120, () => this.relayout()));
+    const ro = new ResizeObserver(() => this.later('resize', 120, () => { if (!this.fsMoving) this.relayout(); }));
     ro.observe(this.deskEl);
     this.register(() => ro.disconnect());
   }
 
   async onClose() {
-    if (this.isFullscreen()) this.setFullscreen(false);
+    if (this.isFullscreen() || document.body.hasClass('sb-fs-fade')) this.leaveNow();
     this.generation++;
     this.measureGen++;
     for (const f of this.flows.values()) destroyFlow(f);
@@ -359,7 +417,7 @@ export class ReaderView extends ItemView {
   // ── what an entry is called, and its colour ─────────────────────────────
 
   titleOf(e: Entry): string {
-    if (e.kind === 'cover') return this.book?.title || '';
+    if (e.kind === 'cover' || e.kind === 'back') return this.book?.title || '';
     if (e.kind === 'map') return `${e.node ? e.node.title : this.book?.title || ''} map`;
     if (e.kind === 'contents') return 'Contents';
     return e.node.title;
@@ -368,7 +426,7 @@ export class ReaderView extends ItemView {
   // The band names the notebook, never the topic: the book itself when a folder is read
   // as a book, and the chapter's folder when the whole vault is.
   private bandOf(e: Entry): string {
-    if (e.kind === 'cover') return '';
+    if (e.kind === 'cover' || e.kind === 'back') return '';
     const title = this.book?.title || '';
     if (this.root || e.kind === 'contents' || !e.node) return title;
     const chapter = e.node.chapter >= 0 ? this.book!.chapters[e.node.chapter] : null;
@@ -387,7 +445,7 @@ export class ReaderView extends ItemView {
   accentOf(e: Entry | BookNode): string {
     // The cover and the contents are the book's own: its colour, or none for the vault.
     const folder = 'id' in e
-      ? (e.kind === 'cover' || e.kind === 'contents' ? (this.root || null) : this.folderOf(e.node))
+      ? (e.kind === 'cover' || e.kind === 'contents' || e.kind === 'back' ? (this.root || null) : this.folderOf(e.node))
       : this.folderOf(e);
     if (folder === null) return 'sb-a-none';
     // Named after the folder itself, so two books open in two tabs never share a class
@@ -404,7 +462,9 @@ export class ReaderView extends ItemView {
   private writeAccents() {
     const rules = [...this.accentIndex].map(([folder, cls]) => {
       const hex = this.plugin.colorOf(folder);
-      return `.${cls}{--sb-a-light:${hex};--sb-a-dark:color-mix(in srgb, ${hex} 60%, white);}`;
+      // The book's name on its cover, in a tint or a shade of its own colour, whichever
+      // reads best on it.
+      return `.${cls}{--sb-a-light:${hex};--sb-a-dark:color-mix(in srgb, ${hex} 60%, white);--sb-cover-ink:${coverInk(hex).css};}`;
     });
     this.accentStyle.textContent = rules.join('\n');
   }
@@ -427,11 +487,13 @@ export class ReaderView extends ItemView {
     const r = this.deskEl?.getBoundingClientRect();
     if (!r || r.width < 80 || r.height < 80) return null;
     const st = this.plugin.data.settings;
-    return computeGeometry(r.width, r.height, { layout: st.layout, justify: st.justify, zoom: st.zoom ?? 1 });
+    return computeGeometry(r.width, r.height, { layout: this.presenting ? 'double' : st.layout, justify: st.justify, zoom: st.zoom ?? 1, text: st.textSize ?? 18, phone: st.phone ?? 'book', onPhone: onPhone(), reserve: this.navBarCover() });
   }
 
   private applyGeo(g: Geometry) {
     this.geo = g;
+    // A kept piece was cut to the sizes the book had: the page is a different size now.
+    this.marks?.closePeek();
     const st = this.contentEl.style;
     st.setProperty('--sb-font', `${g.font}px`);
     st.setProperty('--sb-col-w', `${g.colW}px`);
@@ -442,13 +504,14 @@ export class ReaderView extends ItemView {
     st.setProperty('--sb-band', `${g.band}px`);
     st.setProperty('--sb-foot', `${g.foot}px`);
     const s = this.plugin.data.settings;
+    const look = this.plugin.lookOf(this.root);
     this.contentEl.toggleClass('sb-hang', g.hang);
     this.contentEl.toggleClass('sb-justify', s.justify);
-    this.contentEl.toggleClass('sb-font-serif', s.font === 'serif');
-    this.contentEl.toggleClass('sb-font-hand', s.font === 'hand');
-    this.contentEl.toggleClass('sb-spiral-bound', s.binding !== 'normal');
+    this.contentEl.toggleClass('sb-font-serif', look.font === 'serif');
+    this.contentEl.toggleClass('sb-font-hand', look.font === 'hand');
+    this.contentEl.toggleClass('sb-spiral-bound', look.binding !== 'normal');
     this.contentEl.toggleClass('sb-double', g.double);
-    const sig = `${g.sig}-${s.font}`;
+    const sig = `${g.sig}-${look.font}`;
     if (sig !== this.measureSig) {
       this.measureSig = sig;
       this.loadCache();
@@ -458,6 +521,9 @@ export class ReaderView extends ItemView {
   // The pane changed size, or the text did. Come back to the same paragraph, not the same
   // page number, because every page number just moved.
   relayout() {
+    window.requestAnimationFrame(() => this.lensForLayout());
+    // The button that asks about the chapter is there only when there is a CLI to ask.
+    this.contentEl.toggleClass('sb-can-ask', AskBar.possible() && this.plugin.data.settings.ask.enabled);
     // The sidebar first: whether it sits beside the book decides how wide the desk is.
     this.contents.updateDock();
     const g = this.computeGeo();
@@ -466,7 +532,7 @@ export class ReaderView extends ItemView {
     const s = this.plugin.data.settings;
     // Size, zoom and one page or two only change how large the pages are shown; the pages
     // themselves stay exactly as they were.
-    const sameText = before && before.sig === g.sig && this.measureSig === `${g.sig}-${s.font}` &&
+    const sameText = before && before.sig === g.sig && this.measureSig === `${g.sig}-${this.plugin.lookOf(this.root).font}` &&
       this.contentEl.hasClass('sb-justify') === s.justify;
     if (sameText) {
       this.applyGeo(g);
@@ -485,6 +551,25 @@ export class ReaderView extends ItemView {
     if (anchor) this.restoreAnchor(anchor);
     this.renderSpread();
     void this.countPages();
+  }
+
+  // True only when every page of this spread is a note page that is known to be empty.
+  // A cover, an opener or a note that is not laid out yet is never skipped: a page is
+  // passed over only when the reader can see for itself that there is nothing on it.
+  private blankSpread(pos: Pos): boolean {
+    const g = this.geo;
+    if (!g) return false;
+    const slots = this.map.spread(pos, g.double);
+    if (!slots.length) return false;
+    for (const sl of slots) {
+      const e = this.entries[sl.entry];
+      if (!e || e.kind !== 'file') return false;
+      const f = this.flows.get(e.id);
+      if (!f?.rendered || f.version !== this.versionOf(e)) return false;
+      const filled = filledPages(f, g.pageW);
+      for (let p = sl.local; p < sl.local + sl.pages; p++) if (filled.has(p)) return false;
+    }
+    return true;
   }
 
   private captureAnchor(): Anchor | null {
@@ -510,8 +595,11 @@ export class ReaderView extends ItemView {
     if (e.kind === 'opener') return `o${e.node.children.length}:${e.node.children.map(c => c.title).join('|').length}`;
     if (e.kind === 'map') return `m${this.app.vault.getFileByPath(e.canvas)?.stat.mtime}@${this.geo?.sig}`;
     if (e.kind === 'contents') return `t${this.book?.nodes.length}:${this.book?.files.length}`;
+    if (e.kind === 'back') return 'b1';
     const f = this.app.vault.getFileByPath(e.node.path);
-    return f ? `f${f.stat.mtime}` : 'gone';
+    // Folded pages are not the same pages, so how this note is folded is part of its
+    // version: an unfolded note tags as "" and keeps the count it already had.
+    return f ? `f${f.stat.mtime}${foldTag(this.folds, e.node.path, this.headingsOf(e.node.path).map(h => h.key), k => isDone(this.plugin.data.progress, e.node.path, k))}` : 'gone';
   }
 
   private rebuildMap() {
@@ -523,7 +611,7 @@ export class ReaderView extends ItemView {
       if (e.kind !== 'file') continue;
       const c = this.measures.get(e.id);
       const f = this.app.vault.getFileByPath(e.node.path);
-      if (c && f && c.v === `f${f.stat.mtime}`) { xs.push(f.stat.size); ys.push(c.pages); }
+      if (c && f && c.v === this.versionOf(e)) { xs.push(f.stat.size); ys.push(c.pages); }
     }
     const g = this.geo;
     const guessCpp = g ? 1450 * (g.colW * g.colH) / (560 * 760) * Math.pow(18 / g.font, 2) : 1450;
@@ -540,15 +628,22 @@ export class ReaderView extends ItemView {
     const counts = this.entries.map(e => {
       const c = this.measures.get(e.id);
       if (c && c.v === this.versionOf(e)) return c.pages;
-      if (e.kind === 'file') return Math.max(1, Math.round(a + b * (this.app.vault.getFileByPath(e.node.path)?.stat.size || 0)));
+      if (e.kind === 'file') {
+        // In revise mode a note is little more than its headings, so its size on disk says
+        // nothing about its length. Guessing from the headings keeps the page count close
+        // while the quiet count works its way through the book.
+        if (this.folds.revise) return Math.max(1, Math.ceil(this.headingsOf(e.node.path).length / Math.max(4, rowsPerPage)));
+        return Math.max(1, Math.round(a + b * (this.app.vault.getFileByPath(e.node.path)?.stat.size || 0)));
+      }
       if (e.kind === 'map') return 3;
-      const rows = e.kind === 'cover' ? 0 : e.kind === 'contents' ? this.contentsRows().length : e.node.children.length;
+      const rows = e.kind === 'cover' || e.kind === 'back' ? 0 : e.kind === 'contents' ? this.contentsRows().length : e.node.children.length;
       return 1 + Math.floor(rows / rowsPerPage);
     });
     // Every chapter opens a fresh spread: in a folder read as a book, each of its own notes
     // and parts; in the whole vault, each folder.
     const notesToo = this.plugin.data.settings.freshNotes !== false;
-    const fresh = this.entries.map(e => (e.kind === 'opener' || (e.kind === 'file' && notesToo)) && e.node.depth === 1);
+    // The back cover too: on a left page with nothing after it, a book closed from behind.
+    const fresh = this.entries.map(e => e.kind === 'back' || ((e.kind === 'opener' || (e.kind === 'file' && notesToo)) && e.node.depth === 1));
     this.map = new PageMap(counts, fresh);
     this.counted = this.entries.every(e => this.measures.get(e.id)?.v === this.versionOf(e));
   }
@@ -598,6 +693,7 @@ export class ReaderView extends ItemView {
           if (!file) continue;
           const text = await this.app.vault.cachedRead(file);
           await renderNote(this.app, f, file, text, this.plugin.index.put(file, text), true);
+          this.applyFoldsTo(f);
         } else {
           this.buildPage(e, f);
         }
@@ -616,7 +712,7 @@ export class ReaderView extends ItemView {
   }
 
   // The number goes up whenever the page styles change what fits on a page.
-  private cacheKey() { return `studybook-pages-11:${this.root}`; }
+  private cacheKey() { return `studybook-pages-19:${this.root}`; }
 
   private loadCache() {
     this.measures = new Map();
@@ -642,10 +738,22 @@ export class ReaderView extends ItemView {
     const accent = this.accentOf(e);
     if (e.kind === 'file') return `markdown-rendered sb-note ${accent}`;
     if (e.kind === 'map') return `sb-opener sb-mapflow ${accent}`;
-    return `${e.kind === 'cover' ? 'sb-cover' : 'sb-opener'} ${accent}`;
+    return `${e.kind === 'cover' ? 'sb-cover' : e.kind === 'back' ? 'sb-cover sb-back' : 'sb-opener'} ${accent}`;
   }
 
   private async ensureFlow(i: number): Promise<Flow | null> {
+    const e = this.entries[i];
+    if (!e) return null;
+    const began = performance.now();
+    const had = this.flows.get(e.id)?.rendered;
+    try {
+      return await this.ensureFlowInner(i);
+    } finally {
+      if (!had) this.trace('laid out', { id: e.id.split('/').pop(), ms: Math.round(performance.now() - began) });
+    }
+  }
+
+  private async ensureFlowInner(i: number): Promise<Flow | null> {
     const e = this.entries[i];
     if (!e) return null;
     const v = this.versionOf(e);
@@ -669,6 +777,8 @@ export class ReaderView extends ItemView {
         await renderNote(this.app, flow, file, text, headings, false);
         taskState(flow.el, this.plugin.data.tasks[file.path]);
         this.annotator.apply(flow.el, file.path);
+        applyAskMarks(flow.el, file.path, this.plugin.data.asks[file.path] || []);
+        markState(flow.el, this.markedIn(file.path));
         this.inker.apply(flow.el, file.path);
         this.watch(flow);
         void this.fitDiagrams(flow, text);
@@ -677,6 +787,7 @@ export class ReaderView extends ItemView {
         flow.rendered = true;
       }
       this.syncChecks(flow);
+      this.applyFoldsTo(flow);
       this.remeasure(flow);
     })();
     await flow.ready;
@@ -691,27 +802,56 @@ export class ReaderView extends ItemView {
   private async fitDiagrams(f: Flow, text: string) {
     const g = this.geo;
     if (!g) return;
+    // A folded block is hidden, and a diagram inside one may never be drawn at all. So the
+    // note is unfolded while its diagrams are sized, then folded again at the end; this
+    // happens before the flow is put on the desk, so nothing of it is seen.
+    applyFolds(f, () => false, 'own');
     const sources = mermaidSources(text);
     const els = Array.from(f.el.querySelectorAll<HTMLElement>('.sb-body .mermaid'))
       .filter(el => !el.closest('.internal-embed, blockquote, .callout'));
-    const maxW = g.colW, maxH = Math.round(g.colH * 0.86);
-    const fit = (w: number, h: number) => Math.min(1, maxW / w, maxH / h);
+    // A diagram may stand nearly as tall as a page, but leaves room for its frame (about
+    // three and a half lines) and for the heading over it (about as much again): any
+    // taller and it fits on no page, or strands its heading alone on the page before.
+    const maxW = g.colW, maxH = Math.max(200, Math.round(g.colH - 7 * g.font));
+    // A diagram may grow past its own size until its words are nearly the size of the
+    // page's (nine tenths), so it reads with the text around it; the page still bounds it.
+    // Growing is a rescue for a crowded diagram whose labels came out tiny, not something
+    // every diagram wants: a two-box flowchart is already legible at its own size, and
+    // enlarging it only makes it shout beside the text it belongs to. So how far one may
+    // grow follows how much is actually drawn in it.
+    let grow = 1;
+    const fit = (w: number, h: number) => Math.min(grow, maxW / w, maxH / h);
     for (let i = 0; i < els.length; i++) {
       let el = els[i];
       let svg = await waitForSvg(el);
       if (!svg || !el.isConnected) continue;
+      grow = Math.max(1, Math.min(growLimit(svg), (g.font * 0.9) / diagramFontSize(svg)));
       let size = svgSize(svg);
       let scale = fit(size.w, size.h);
-      const turned = scale < 0.8 && sources[i] ? turnFlowchart(sources[i]) : null;
+      // The source and the drawing are paired by their order, so a diagram is only turned
+      // when every block in the note was drawn: otherwise the wrong one could be redrawn.
+      // Turning a diagram upright is off until it is known how Obsidian's own renderer
+      // draws one off the page: drawn hidden, it came out wrong and replaced a good one.
+      const turned = TURN_DIAGRAMS && scale < 0.9 && sources.length === els.length && sources[i] ? turnFlowchart(sources[i]) : null;
       if (turned) {
         const tmp = this.stashEl.createDiv({ cls: 'sb-flow sb-note markdown-rendered' });
+        // Laid out in the column it will live in, or it is drawn to a width it will never
+        // have and comes out the wrong size.
+        tmp.style.width = `${g.colW}px`;
         await MarkdownRenderer.render(this.app, '```mermaid\n' + turned + '\n```', tmp, f.path || '', f.component);
         const alt = tmp.querySelector<HTMLElement>('.mermaid');
         const altSvg = alt ? await waitForSvg(alt) : null;
         if (alt && altSvg && el.isConnected) {
           const altSize = svgSize(altSvg);
           const altScale = fit(altSize.w, altSize.h);
-          if (altScale > scale * 1.2) {
+          // Any real gain is taken: a diagram turned the other way is still the same
+          // diagram, and larger type is what makes it readable. But a drawing that came
+          // out far smaller than the one it would replace was not drawn properly, whatever
+          // its scale says, and the one already on the page is kept.
+          const area = (w: number, h: number, k: number) => w * h * k * k;
+          const sound = altSize.w > 60 && altSize.h > 60
+            && area(altSize.w, altSize.h, altScale) > area(size.w, size.h, scale) * 0.6;
+          if (sound && altScale > scale * 1.1) {
             el.replaceWith(alt);
             el = alt;
             svg = altSvg;
@@ -721,12 +861,43 @@ export class ReaderView extends ItemView {
         }
         tmp.remove();
       }
-      svg.style.setProperty('width', `${Math.round(size.w * scale)}px`, 'important');
-      svg.style.setProperty('height', `${Math.round(size.h * scale)}px`, 'important');
-      svg.style.setProperty('max-width', 'none', 'important');
-      svg.style.setProperty('max-height', 'none', 'important');
-      el.addClass('sb-fitted');
+      // Obsidian keeps its drawing live: a pan-and-zoom of its own rewrites the drawing's
+      // view whenever its box changes size, and it is redrawn when the box's width
+      // changes. Sized here, it would be resized there, and come out tiny. So the page
+      // shows a copy of the finished drawing, sized for the page and left alone; the live
+      // one is kept, hidden, for Obsidian.
+      const place = (k: number) => {
+        const copy = detachedCopy(svg, `sb${i}`);
+        const w = Math.round(size.w * k), h = Math.round(size.h * k);
+        copy.setAttribute('viewBox', `0 0 ${size.w} ${size.h}`);
+        copy.setAttribute('width', String(w));
+        copy.setAttribute('height', String(h));
+        for (const [p, v] of [['width', `${w}px`], ['height', `${h}px`], ['max-width', 'none'], ['max-height', 'none']]) {
+          copy.style.setProperty(p, v, 'important');
+        }
+        el.querySelector(':scope > .sb-diagram')?.remove();
+        el.removeClass('is-sliced');
+        el.style.breakInside = '';
+        const holder = el.createDiv({ cls: 'sb-diagram' });
+        holder.appendChild(copy);
+        return { holder, copy, w, h };
+      };
+      el.addClass('sb-fitted', 'sb-own');
+      // A diagram with clean places to cut (between its rows) may run on from one page to
+      // the next like text, so it starts where the text above it ends and need not shrink
+      // to fit one page: it is drawn as large as the width allows, then cut into strips.
+      const full = Math.min(grow, maxW / size.w);
+      const room = Math.max(160, Math.round(g.colH - 3.5 * g.font));
+      const tall = size.h * full > g.colH * 0.3;
+      let placed = place(tall ? full : scale);
+      const strips = tall ? stripsOf(placed.copy, placed.h, Math.round(g.colH * 0.12)) : null;
+      if (strips && strips.length > 1 && strips.every(([a, b]) => b - a <= room)) {
+        sliceInto(el, placed.holder, placed.copy, placed.w, strips);
+      } else if (tall && full !== scale) {
+        placed = place(scale);
+      }
     }
+    this.applyFoldsTo(f);
     this.remeasure(f);
   }
 
@@ -767,6 +938,12 @@ export class ReaderView extends ItemView {
         meta: this.countWords(this.book.nodes),
         done: total.done,
         total: total.total,
+      });
+    } else if (e.kind === 'back') {
+      const total = this.statsOfNodes(this.book.nodes);
+      buildBackCover(f.el, {
+        kicker: this.root ? this.app.vault.getName() : 'StudyBook',
+        num: '', title: this.book.title, meta: '', done: total.done, total: total.total,
       });
     } else if (e.kind === 'contents') {
       buildContents(f.el, {
@@ -924,9 +1101,71 @@ export class ReaderView extends ItemView {
         continue;
       }
       const shown = c.headPages.map((p, i) => [p, i]).filter(([p]) => p >= slot.local && p < slot.local + slot.pages).map(([, i]) => i);
-      setHeadings(this.plugin.data.progress, e.node.path, headings, shown, done);
+      this.plugin.trackProgress([e.node.path], () => setHeadings(this.plugin.data.progress, e.node.path, headings, shown, done));
     }
     this.plugin.progressChanged();
+  }
+
+  /** Where the reader is: the book, the entry, the page in it. */
+  whereNow(): { root: string; id: string; local: number } | undefined {
+    const e = this.entries[this.pos.entry];
+    return e ? { root: this.root, id: e.id, local: this.pos.local } : undefined;
+  }
+
+  /** Turns the pages to a place, unless it is already on the spread in front; whether it
+   *  had to. */
+  async bringIntoView(where: unknown): Promise<boolean> {
+    const w = where as { root?: string; id?: string; local?: number } | undefined;
+    if (!w || w.root !== this.root || !w.id || !this.geo) return false;
+    const entry = this.entryIndex.get(w.id);
+    if (entry === undefined) return false;
+    const target = this.map.clamp({ entry, local: w.local ?? 0 });
+    const here = this.map.spreadStart(this.pos, this.geo.double);
+    if (this.map.spreadStart(target, this.geo.double) === here) return false;
+    await this.travel(target);
+    return true;
+  }
+
+  // What an undo or a redo is about to change, on the pages in front: the highlights, the
+  // drawings, the ticks whose state differs between before and after.
+  elementsOf(step: Step): HTMLElement[] {
+    const out: HTMLElement[] = [];
+    const byId = (list: unknown) => new Map(((list as Array<{ id: string }>) || []).map(x => [x.id, JSON.stringify(x)] as const));
+    for (const c of step.changes) {
+      const flows = [...this.flows.values()].filter(f => f.el.dataset.path === c.path && f.el.closest('.sb-viewport'));
+      if (!flows.length) continue;
+      const differ = (a: Map<string, string>, b: Map<string, string>) => [...new Set([...a.keys(), ...b.keys()])].filter(k => a.get(k) !== b.get(k));
+      if (c.store === 'annotations' || c.store === 'ink') {
+        for (const id of differ(byId(c.before), byId(c.after))) {
+          const sel = c.store === 'annotations'
+            ? `mark.sb-hl[data-ann="${CSS.escape(id)}"], .sb-note-dot[data-ann="${CSS.escape(id)}"]`
+            : `.sb-ink[data-ink="${CSS.escape(id)}"]`;
+          flows.forEach(f => out.push(...Array.from(f.el.querySelectorAll<HTMLElement>(sel))));
+        }
+      } else if (c.store === 'tasks') {
+        const a = (c.before || {}) as Record<string, boolean>, b = (c.after || {}) as Record<string, boolean>;
+        for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+          if (a[key] === b[key]) continue;
+          flows.forEach(f => f.el.querySelectorAll<HTMLElement>(`[data-sb-task="${CSS.escape(key)}"]`).forEach(el => out.push(el.closest('li') || el)));
+        }
+      } else if (c.store === 'progress') {
+        const was = { [c.path]: c.before } as Progress, now = { [c.path]: c.after } as Progress;
+        flows.forEach(f => f.headings.forEach((h, i) => {
+          if (isDone(was, c.path, h.key) !== isDone(now, c.path, h.key) && f.headingEls[i]) out.push(f.headingEls[i]!);
+        }));
+      }
+    }
+    return out;
+  }
+
+  /** Points at what is about to change, or has just changed, for a moment. */
+  pointAt(els: HTMLElement[]) {
+    if (els.length) this.blink(els);
+  }
+
+  /** A note's checklist ticks changed under it (undo, redo): shown again. */
+  tasksChanged(path: string) {
+    for (const f of this.flows.values()) if (f.el.dataset.path === path) taskState(f.el, this.plugin.data.tasks[path]);
   }
 
   progressChanged() {
@@ -946,8 +1185,238 @@ export class ReaderView extends ItemView {
 
   annotationsChanged(path: string) {
     const f = this.flows.get(path);
-    if (f?.rendered) this.annotator.apply(f.el, path);
+    if (f?.rendered) {
+      this.annotator.apply(f.el, path);
+      applyAskMarks(f.el, path, this.plugin.data.asks[path] || []);
+    }
     this.contents.refreshSoon();
+  }
+
+  /** The same thing by the name the ask bar knows it by. */
+  refreshAnnotations(path: string) {
+    this.annotationsChanged(path);
+  }
+
+  /** The words a change put there, lit for a moment once the page has drawn them again. */
+  flashEdits(path: string, texts: string[]) {
+    const plain = (s: string) => s.replace(/[*_`~>#|\[\]]/g, '').replace(/\s+/g, ' ').trim();
+    const show = () => {
+      const f = this.flows.get(path) || Array.from(this.flows.values()).find(x => x.el.dataset.path === path);
+      const body = f?.rendered ? f.el.querySelector<HTMLElement>('.sb-body') : null;
+      if (!body) return false;
+      const text = bodyText(body);
+      let lit = 0;
+      for (const t of texts) {
+        const want = plain(t).slice(0, 140);
+        if (want.length < 4) continue;
+        const at = text.indexOf(want);
+        if (at < 0) continue;
+        lit++;
+        const marks = wrap(body, at, at + want.length, () => createEl('span', { cls: 'sb-edit-in' }));
+        window.setTimeout(() => {
+          marks.forEach(m => m.replaceWith(...Array.from(m.childNodes)));
+          body.normalize();
+        }, 2400);
+      }
+      return lit > 0;
+    };
+    // The file has only just been written: the page redraws on its own, so this waits for
+    // it, and gives up quietly rather than lighting the old words.
+    let tries = 0;
+    const tick = () => {
+      if (show() || ++tries > 12) return;
+      window.setTimeout(tick, 140);
+    };
+    window.setTimeout(tick, 220);
+  }
+
+  /** The note and chapter in front of the reader right now. */
+  currentChapter(): { path: string; heading: string } | null {
+    // A note is one long strip of pages laid side by side, and only the slice under the
+    // viewports is on show. So a heading counts only if it is inside that slice: judged
+    // by height alone, every heading on every page of the note looked "near the top",
+    // and the last of them won. That is how asking about Plan got the Interview question.
+    const vps = Array.from(this.contentEl.querySelectorAll<HTMLElement>('.sb-viewport'))
+      .filter(vp => vp.querySelector('.sb-flow[data-path]'));
+    const first = vps[0]?.querySelector<HTMLElement>('.sb-flow[data-path]');
+    const path = first?.dataset.path;
+    if (!first || !path) return null;
+    const shown = vps.filter(vp => vp.querySelector('.sb-flow')?.getAttribute('data-path') === path).map(vp => vp.getBoundingClientRect());
+    const left = Math.min(...shown.map(r => r.left)), right = Math.max(...shown.map(r => r.right));
+    const top = Math.min(...shown.map(r => r.top)), bottom = Math.max(...shown.map(r => r.bottom));
+    let before = '', onPage = '', onPageTop = Infinity;
+    for (const h of Array.from(first.querySelectorAll<HTMLElement>('.sb-heading'))) {
+      const r = h.getBoundingClientRect();
+      // The heading's own words: the tick, the fold chevron and the thread dot are all
+      // inside it, and the dot carries a number, which is how a chapter came to be asked
+      // about as "1One-line explanations".
+      const text = Array.from(h.childNodes)
+        .filter(n => !(n instanceof HTMLElement && n.matches('button, .sb-ask-dot, .sb-mark')))
+        .map(n => n.textContent || '').join(' ').replace(/\s+/g, ' ').trim();
+      if (!text) continue;
+      if (r.right <= left + 2 || (r.left < right && r.bottom <= top + 2)) { before = text; continue; }
+      const visible = r.left >= left - 2 && r.right <= right + 2 && r.top >= top - 2 && r.bottom <= bottom + 2;
+      if (!visible) continue;
+      // The first heading on show; but if the page opens part way through a chapter, the
+      // chapter it continues is the one being read until a heading near the top says so.
+      const score = (r.left - left) * 10 + (r.top - top);
+      if (score < onPageTop) { onPageTop = score; onPage = text; }
+    }
+    const nearTop = onPage && onPageTop < (bottom - top) * 0.35;
+    return { path, heading: (nearTop ? onPage : before) || onPage || before };
+  }
+
+  // ── bookmarks ───────────────────────────────────────────────────────────
+
+  /** The keys bookmarked in one note. */
+  markedIn(path: string): Set<string> {
+    return new Set(this.plugin.data.bookmarks.filter(b => b.path === path).map(b => b.key));
+  }
+
+  private bookmarkHost(path: string, host: HTMLElement) {
+    const kind = host.dataset.sbMarkKind === 'image' ? 'image' : 'line';
+    const key = host.dataset.sbMark!;
+    const on = this.plugin.toggleBookmark({
+      kind, path, key, label: labelOf(host.dataset.sbMarkLabel || host.textContent || ''),
+    });
+    if (on) {
+      host.addClass('sb-mark-new');
+      window.setTimeout(() => host.removeClass('sb-mark-new'), 500);
+      this.nameBookmark(path, key, host.getBoundingClientRect());
+    }
+  }
+
+  private bookmarkPage(path: string, local: number) {
+    const number = this.pageNumberOf(path) ?? 0;
+    const title = this.book?.files.find(f => f.path === path)?.title || path.split('/').pop()?.replace(/\.md$/, '') || path;
+    const on = this.plugin.toggleBookmark({ kind: 'page', path, key: pageKey(local), label: `Page ${number + local} · ${title}`, local });
+    if (on) this.nameBookmark(path, pageKey(local), this.pageRect(local));
+  }
+
+  /** The page's own box on the desk, to put the naming field over. */
+  private pageRect(local: number): DOMRect | null {
+    const vp = Array.from(this.spreadEl.querySelectorAll<HTMLElement>('.sb-viewport'))
+      .find(v => Number(v.dataset.local) <= local && local < Number(v.dataset.local) + Number(v.dataset.pages || 1));
+    return vp ? vp.getBoundingClientRect() : null;
+  }
+
+  /** Just kept: what should it be called? The words it was given are already in the
+   *  field, so Enter or Escape both leave a bookmark that reads sensibly. */
+  nameBookmark(path: string, key: string, at: DOMRect | null) {
+    const b = this.plugin.data.bookmarks.find(x => x.path === path && x.key === key);
+    if (!b) return;
+    askForName(this.contentEl, {
+      title: 'Call this bookmark',
+      value: b.label,
+      at,
+      onName: name => this.plugin.renameBookmark(b.id, name),
+    });
+  }
+
+  /** A bookmark was made or let go somewhere: the page and the list say so. */
+  bookmarksChanged(path: string) {
+    const f = this.flows.get(path);
+    if (f?.rendered) markState(f.el, this.markedIn(path));
+    this.drawRibbons();
+    this.marks.refresh();
+    this.contents.refreshSoon();
+  }
+
+  // A page that is kept wears a ribbon at its top edge, like a real one.
+  private drawRibbons() {
+    for (const r of Array.from(this.spreadEl.querySelectorAll('.sb-ribbon'))) r.remove();
+    const g = this.geo;
+    if (!g) return;
+    for (const vp of Array.from(this.spreadEl.querySelectorAll<HTMLElement>('.sb-viewport'))) {
+      const path = vp.dataset.path;
+      if (!path) continue;
+      const local = Number(vp.dataset.local) || 0;
+      const pages = Number(vp.dataset.pages) || 1;
+      for (let k = 0; k < pages; k++) {
+        if (!this.plugin.data.bookmarks.some(b => b.path === path && b.key === pageKey(local + k))) continue;
+        const ribbon = this.spreadEl.createDiv({ cls: 'sb-ribbon' });
+        ribbon.style.left = `${(parseFloat(vp.style.left) || 0) + (k + 1) * g.pageW - 46}px`;
+      }
+    }
+  }
+
+  /** One note of the book, laid out, without turning to it: what the bookmark list shows
+   *  a kept piece from. */
+  async flowFor(path: string): Promise<Flow | null> {
+    const i = this.entryIndex.get(path);
+    if (i === undefined) return null;
+    return await this.ensureFlow(i);
+  }
+
+  async goToBookmark(id: string) {
+    const b = this.plugin.data.bookmarks.find(x => x.id === id);
+    if (!b || !this.geo) return;
+    const i = this.entryIndex.get(b.path);
+    if (i === undefined) return;
+    if (b.kind === 'page') { await this.travel({ entry: i, local: b.local ?? 0 }); return; }
+    const f = await this.ensureFlow(i);
+    const body = f?.el.querySelector<HTMLElement>('.sb-body');
+    const host = b.key.startsWith('dia:') && body
+      ? drawingsOf(body)[Number(b.key.slice(4))] ?? null
+      : f?.el.querySelector<HTMLElement>(`[data-sb-mark="${CSS.escape(b.key)}"]`) ?? null;
+    await this.travel({ entry: i, local: host && f ? pageOf(host, f.el, this.geo.pageW) : 0 });
+    if (host) this.blink([host]);
+  }
+
+  refreshAsks(path: string) {
+    const f = this.flows.get(path);
+    if (f?.rendered) applyAskMarks(f.el, path, this.plugin.data.asks[path] || []);
+  }
+
+  // ── folding ─────────────────────────────────────────────────────────────
+
+  private applyFoldsTo(f: Flow) {
+    const path = f.path;
+    if (!path) return;
+    const ticked = (key: string) => isDone(this.plugin.data.progress, path, key);
+    applyFolds(f, key => isFolded(this.folds, path, key, ticked(key)), reachOf(this.folds));
+  }
+
+  /** The chevron on a heading: fold that section away, or bring it back. */
+  foldHeading(path: string, index: number) {
+    const h = this.headingsOf(path)[index];
+    if (!h) return;
+    toggleFold(this.folds, path, h.key);
+    this.refold(f => f.path === path);
+  }
+
+  /** Revise mode, in two strengths. Pressed, it goes through them: what you have
+   *  already ticked off closes first, because that is revising — what is left to learn
+   *  stays in front of you — and pressed again every answer goes. */
+  toggleRevise(want?: ReviseScope | 'off') {
+    const now: ReviseScope | 'off' = this.folds.revise ? this.folds.scope : 'off';
+    const next = want ?? (now === 'off' ? 'done' : now === 'done' ? 'all' : 'off');
+    if (next === now) return;
+    setRevise(this.folds, next !== 'off', next === 'off' ? 'done' : next);
+    this.refold(() => true);
+    new Notice(next === 'done' ? 'Revise mode: ticked sections closed'
+      : next === 'all' ? 'Revise mode: every answer hidden'
+      : 'Revise mode off');
+  }
+
+  // Fold the flows that changed, then let the browser recount their pages. Where the
+  // reader is standing is kept by its block, not its page number, because the page a
+  // block sits on is exactly what folding changes.
+  private refold(which: (f: Flow) => boolean) {
+    const anchor = this.captureAnchor();
+    for (const f of this.flows.values()) {
+      if (!f.rendered || !which(f)) continue;
+      const e = this.entries[this.entryIndex.get(f.id) ?? -1];
+      // Keep the flow's version in step, or the next look at it throws the layout away.
+      if (e) f.version = this.versionOf(e);
+      this.applyFoldsTo(f);
+      this.remeasure(f, false);
+    }
+    this.rebuildMap();
+    if (anchor) this.restoreAnchor(anchor);
+    this.renderSpread();
+    this.contents.refreshSoon();
+    void this.countPages();
   }
 
   private syncChecks(f: Flow) {
@@ -969,13 +1438,41 @@ export class ReaderView extends ItemView {
     this.pos = this.map.clamp(pos);
     this.annotator.closeCard();
     this.renderSpread();
+    // Upright, the page that was asked for is the one brought into view: a heading on the
+    // right-hand page of its spread shows the right-hand page.
+    if (this.upright()) {
+      this.side = this.map.toGlobal(this.pos) === this.map.spreadStart(this.pos, true) ? 0 : 1;
+      window.cancelAnimationFrame(this.placeFrame);
+      this.placeFrame = window.requestAnimationFrame(() => this.placeSide(false));
+    }
   }
 
   turn(dir: number) {
+    this.trace('turn', { dir, upright: this.upright() });
+    if (this.upright()) {
+      // Within the spread: the notebook moves, the page does not turn.
+      if (dir > 0 && this.side === 0) { this.side = 1; this.placeSide(440); return; }
+      if (dir < 0 && this.side === 1) { this.side = 0; this.placeSide(440); return; }
+    }
     this.travelToken++;
     const g = this.geo;
-    const next = this.map.step(this.pos, dir, !!g?.double);
-    if (next.entry === this.pos.entry && next.local === this.pos.local) return;
+    let next = this.map.step(this.pos, dir, !!g?.double);
+    // Folding a note leaves the pages at its end with nothing on them, until the quiet
+    // count catches up with how short it has become. Turning carries straight on over
+    // those, in the same direction, to the next page that still has something to read.
+    for (let i = 0; i < 80 && this.blankSpread(next); i++) {
+      const after = this.map.step(next, dir, !!g?.double);
+      if (after.entry === next.entry && after.local === next.local) break;
+      next = after;
+    }
+    if (next.entry === this.pos.entry && next.local === this.pos.local) {
+      // A closed book turns over: onwards on the back cover to its front, back on the front
+      // cover to its back.
+      const here = this.entries[this.pos.entry]?.kind;
+      if (dir > 0 && here === 'back') void this.flipOver(true);
+      else if (dir < 0 && here === 'cover') void this.flipOver(false);
+      return;
+    }
     // A page only turns when what is under it is already laid out, which prefetching
     // makes the usual case. Otherwise the book simply opens at the next pages.
     const ready = !!g && this.map.spread(next, g.double).every(sl => {
@@ -984,13 +1481,56 @@ export class ReaderView extends ItemView {
       return !!f && f.rendered && f.version === this.versionOf(e);
     });
     const motion = this.plugin.data.settings.pageTurn !== false && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!g || !ready || !motion) { this.finishTurn(); this.show(next); return; }
+    this.trace('turning', { ready, motion, to: this.map.toGlobal(next) });
+    if (!g || !ready || !motion) { this.finishTurn(); this.show(next); this.followTurn(dir); return; }
     this.finishTurn();
-    const before = this.spreadEl.cloneNode(true) as HTMLElement;
+    const before = this.snapSpread();
     const oldStart = this.map.spreadStart(this.pos, g.double);
     this.show(next);
-    const after = this.spreadEl.cloneNode(true) as HTMLElement;
+    const after = this.snapSpread();
     this.playTurn(dir, before, after, g, oldStart);
+    this.followTurn(dir);
+  }
+
+  // ── turning the closed book over ────────────────────────────────────────
+  //
+  // From the back cover to the front, or the front to the back: the whole book turns about
+  // its own middle, lifting a little as it goes. Halfway, edge on, one cover becomes the
+  // other, and both halves turn about the same point on the screen, so nothing jumps.
+
+  private flipping = false;
+
+  private async flipOver(toFront: boolean) {
+    const g = this.geo;
+    if (!g || this.flipping || !this.map.total) return;
+    const to: Pos = toFront ? { entry: 0, local: 0 } : this.map.fromGlobal(this.map.total - 1);
+    const motion = this.plugin.data.settings.pageTurn !== false && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!motion) { this.show(to); return; }
+    this.flipping = true;
+    const spread = this.spreadEl;
+    // The line a cover turns about is the middle of its own page: on a spread the front
+    // cover is the right page, the back cover the left one.
+    const centreOf = (front: boolean) => (g.double && front ? g.pageW * 1.5 : g.pageW / 2);
+    const turnAbout = (pageCentre: number) => {
+      const m = /translateX\(([-\d.]+)px\)/.exec(spread.style.transform || '');
+      const shift = m ? parseFloat(m[1]) : 0;
+      const cx = pageCentre * g.scale;
+      return (deg: number, lift: number) =>
+        `translateX(${shift}px) translateX(${cx}px) perspective(${Math.round(2600 * g.scale)}px) rotateY(${deg}deg) translateX(${-cx}px) scale(${g.scale * lift})`;
+    };
+    // Back to front turns right over left; front to back the other way.
+    const way = toFront ? 1 : -1;
+    try {
+      spread.removeClass('is-sliding');
+      const from = turnAbout(centreOf(!toFront));
+      await spread.animate([{ transform: from(0, 1) }, { transform: from(90 * way, 1.04) }], { duration: 330, easing: 'cubic-bezier(0.5, 0, 0.9, 0.6)' }).finished;
+      // Edge on: the other cover goes where this one was, without sliding there.
+      this.lastShift = null;
+      this.show(to);
+      const into = turnAbout(centreOf(toFront));
+      await spread.animate([{ transform: into(-90 * way, 1.04) }, { transform: into(0, 1) }], { duration: 380, easing: 'cubic-bezier(0.1, 0.4, 0.2, 1)' }).finished;
+    } catch { this.show(to); }
+    finally { this.flipping = false; }
   }
 
   // ── turning a page ──────────────────────────────────────────────────────
@@ -1038,7 +1578,7 @@ export class ReaderView extends ItemView {
     const dir = toStart > fromStart ? 1 : -1;
     const spreads = Math.max(1, Math.round(Math.abs(toStart - fromStart) / (g.double ? 2 : 1)));
     const flips = spreads <= 3 ? spreads : Math.min(7, 3 + Math.round(Math.log2(spreads / 3) * 1.5));
-    const ms = flips === 1 ? undefined : Math.max(170, Math.min(430, 1300 / flips));
+    const ms = flips === 1 ? undefined : Math.max(140, Math.min(340, 1000 / flips));
     try {
       for (let k = 1; k <= flips; k++) {
         if (token !== this.travelToken) return;
@@ -1053,13 +1593,35 @@ export class ReaderView extends ItemView {
     }
   }
 
+  // What a turning page shows: the open spread, and only what can be seen of it. A long note
+  // lies in one flow, every page of it, so a plain copy carries every diagram in the note;
+  // the turn makes some twenty copies (a face per strip), and with a dozen diagrams that
+  // costs more than the turn lasts, so the page only flipped. Drawings off the open pages
+  // are emptied, their boxes kept so nothing moves, and what comes after the open pages is
+  // left out: the columns fill in order, so nothing before it moves either.
+  private snapSpread(): HTMLElement {
+    const live = this.spreadEl;
+    const box = live.getBoundingClientRect();
+    const away = (r: DOMRect) => (r.width === 0 && r.height === 0)
+      || r.right <= box.left || r.left >= box.right || r.bottom <= box.top || r.top >= box.bottom;
+    const svgs = Array.from(live.querySelectorAll('svg')).map(el => away(el.getBoundingClientRect()));
+    const blocks = Array.from(live.querySelectorAll<HTMLElement>('.sb-viewport .sb-body > *'))
+      .map(el => el.getBoundingClientRect().left >= box.right - 1);
+    const snap = live.cloneNode(true) as HTMLElement;
+    const svgCopies = Array.from(snap.querySelectorAll('svg'));
+    const blockCopies = Array.from(snap.querySelectorAll<HTMLElement>('.sb-viewport .sb-body > *'));
+    if (svgCopies.length === svgs.length) svgCopies.forEach((el, i) => { if (svgs[i]) el.replaceChildren(); });
+    if (blockCopies.length === blocks.length) blockCopies.forEach((el, i) => { if (blocks[i]) el.remove(); });
+    return snap;
+  }
+
   private turnTo(next: Pos, dir: number, ms?: number): Promise<void> {
     const g = this.geo!;
     this.finishTurn();
-    const before = this.spreadEl.cloneNode(true) as HTMLElement;
+    const before = this.snapSpread();
     const oldStart = this.map.spreadStart(this.pos, g.double);
     this.show(next);
-    const after = this.spreadEl.cloneNode(true) as HTMLElement;
+    const after = this.snapSpread();
     return this.playTurn(dir, before, after, g, oldStart, ms);
   }
 
@@ -1086,7 +1648,9 @@ export class ReaderView extends ItemView {
     const done = new Promise<void>(resolve => { this.turnDone = resolve; });
     const fwd = dir > 0;
     const double = g.double;
-    const N = document.body.hasClass('is-mobile') ? 6 : 10;
+    // Each strip carries a whole page drawn again; a phone turns with four, which still
+    // bends, and does not stall the first frame the way six did.
+    const N = document.body.hasClass('is-phone') ? 4 : document.body.hasClass('is-mobile') ? 6 : 8;
     const sw = g.pageW / N;
     // Which page turns, and what is on its back.
     const frontSide = double ? (fwd ? 1 : 0) : 0;
@@ -1120,12 +1684,32 @@ export class ReaderView extends ItemView {
     cast.style.width = `${g.pageW}px`;
 
     // One strip: a slice of the front page and the matching slice of the back.
+    //
+    // Every strip needs its own copy of the page it shows, and those copies are the whole
+    // cost of starting a turn: made of the full spread, both pages and the forty rings of
+    // the spiral each time, they kept the page still for most of a tenth of a second after
+    // the key. Each face only ever shows one page, so each copy is made of that page alone:
+    // the paper and that side's text, nothing else.
+    const onlySide = new Map<string, HTMLElement>();
+    const pageOf = (snap: HTMLElement, side: number): HTMLElement => {
+      const key = `${snap === before ? 'b' : 'a'}${side}`;
+      const have = onlySide.get(key);
+      if (have) return have;
+      const out = createDiv();
+      for (const child of Array.from(snap.children) as HTMLElement[]) {
+        if (child.matches('.sb-spiral, .sb-edge, .sb-turn-layer, .sb-tear-layer')) continue;
+        if (child.matches('.sb-viewport') && Math.round((parseFloat(child.style.left) || 0) / g.pageW) !== side) continue;
+        out.appendChild(child.cloneNode(true));
+      }
+      onlySide.set(key, out);
+      return out;
+    };
     const strips: Array<{ el: HTMLElement; front: HTMLElement; back: HTMLElement | null; frontShade: HTMLElement; backShade: HTMLElement }> = [];
     const face = (snap: HTMLElement, side: number, sliceX: number, cls: string) => {
       const f = createDiv({ cls: `sb-strip-face ${cls}` });
       f.style.width = `${Math.ceil(sw) + 1}px`;
       f.style.height = `${g.pageH}px`;
-      const inner = snap.cloneNode(true) as HTMLElement;
+      const inner = pageOf(snap, side).cloneNode(true) as HTMLElement;
       inner.className = 'sb-snap';
       inner.removeAttribute('style');
       inner.style.left = `${-(side * g.pageW + sliceX)}px`;
@@ -1162,8 +1746,11 @@ export class ReaderView extends ItemView {
       parent = el;
     }
 
-    const ms = duration ?? (double ? 760 : 560);
-    const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    // A page flicks over: it leaves quickly and settles, rather than easing out of rest.
+    // Three quarters of a second is how long a page takes to turn in a film; in the hand
+    // it is nearer four hundred milliseconds, and that is what a reader expects.
+    const ms = duration ?? (double ? 470 : 380);
+    const ease = (t: number) => 1 - Math.pow(1 - t, 4);
     const sign = hingeLeft ? -1 : 1;
     const start = performance.now();
     // Turning back on one page is the same motion played in reverse.
@@ -1203,6 +1790,7 @@ export class ReaderView extends ItemView {
   }
 
   private renderSpread() {
+    this.trace('render');
     const g = this.geo;
     if (!g || !this.book) return;
     for (const f of this.flows.values()) if (f.el.parentElement !== this.stashEl) this.stashEl.appendChild(f.el);
@@ -1222,8 +1810,11 @@ export class ReaderView extends ItemView {
     // A closed book lies in the middle of the desk: the cover alone, on the right of a
     // spread, is moved half a page left. Opened, the book slides over to show both pages,
     // in step with the cover turning.
-    const coverAlone = g.double && !g.overflow && this.map.spreadStart(this.pos, g.double) < 0;
-    const shift = coverAlone ? -(g.pageW * g.scale) / 2 : 0;
+    // The same at the other end: the back cover alone, on the left, moves half a page right.
+    const first = this.map.spreadStart(this.pos, g.double);
+    const frontAlone = g.double && !g.overflow && first < 0;
+    const backAlone = g.double && !g.overflow && first >= 0 && first + 1 >= this.map.total;
+    const shift = frontAlone ? -(g.pageW * g.scale) / 2 : backAlone ? (g.pageW * g.scale) / 2 : 0;
     if (this.lastShift !== null && this.lastShift !== shift) {
       spread.addClass('is-sliding');
       this.later('slide', 800, () => spread.removeClass('is-sliding'));
@@ -1242,11 +1833,12 @@ export class ReaderView extends ItemView {
       const sheet = spread.createDiv({ cls: 'sb-sheet' });
       sheet.style.left = `${have[0] * g.pageW}px`;
       sheet.style.width = `${have.length * g.pageW}px`;
+      this.drawEdges(spread, g, start, have);
     }
     for (let side = 0; side < pages; side++) this.drawPage(side, start + side, pages);
     // Spiral-bound: rings down the spine, through both pages of a spread, or down the
     // left edge of a single page.
-    if (this.plugin.data.settings.binding !== 'normal' && have.length) {
+    if (this.plugin.lookOf(this.root).binding !== 'normal' && have.length) {
       const spiral = spread.createDiv({ cls: 'sb-spiral' + (g.double ? ' is-spine' : '') });
       if (g.double) spiral.style.left = `${g.pageW - 20}px`;
       const rings = Math.max(6, Math.floor((g.pageH - 40) / 21));
@@ -1254,10 +1846,24 @@ export class ReaderView extends ItemView {
     }
 
     const want: string[] = [];
+    // The book's colour is put on the whole view as well as on its pages, so the chrome
+    // around the book (the toolbar, the ask bar) belongs to the book it is open at.
+    const lead = this.map.spread(this.pos, g.double)[0];
+    const leadEntry = lead ? this.entries[lead.entry] : undefined;
+    if (leadEntry) {
+      const accent = this.accentOf(leadEntry);
+      for (const c of Array.from(this.contentEl.classList)) {
+        if (/^sb-a(\d|-none|-)/.test(c) && c !== accent) this.contentEl.removeClass(c);
+      }
+      this.contentEl.addClass(accent);
+    }
     for (const slot of this.map.spread(this.pos, g.double)) {
       const e = this.entries[slot.entry];
       if (!e) continue;
       const vp = spread.createDiv({ cls: `sb-viewport ${this.accentOf(e)}` });
+      vp.dataset.path = e.kind === 'file' ? e.node.path : '';
+      vp.dataset.local = String(slot.local);
+      vp.dataset.pages = String(slot.pages);
       vp.style.left = `${slot.side * g.pageW}px`;
       vp.style.top = `${g.bodyTop}px`;
       vp.style.width = `${slot.pages * g.pageW}px`;
@@ -1277,12 +1883,47 @@ export class ReaderView extends ItemView {
       }
     }
 
+    this.drawRibbons();
     if (turning) spread.appendChild(turning);
     if (tearing) spread.appendChild(tearing);
     this.updateChrome(start, pages);
     this.contents.markCurrent();
     this.later('prefetch', 250, () => this.prefetch());
     this.later('save-pos', 1200, () => this.savePosition());
+  }
+
+  // The rest of the book, seen edge on: the pages already turned stacked at one outer edge,
+  // the ones still to come at the other, each line the edge of one page. The stack is
+  // thicker where more of the book is, so a glance says how far in you are.
+  private drawEdges(spread: HTMLElement, g: Geometry, start: number, have: number[]) {
+    const firstSide = have[0], lastSide = have[have.length - 1];
+    const before = start + firstSide;
+    const after = this.map.total - 1 - (start + lastSide);
+    // Paper piles up quickly at first and then hardly at all, as a real stack does.
+    const depth = (n: number) => (n <= 0 ? 0 : Math.max(2.5, Math.min(g.pageW * 0.034, Math.sqrt(n) * 1.5)));
+    const edge = (side: 'left' | 'right', n: number) => {
+      const d = depth(n);
+      if (d < 2.5) return;
+      const el = spread.createDiv({ cls: `sb-edge is-${side}` });
+      // It runs a little way under the page, so page and paper are one piece of a book
+      // rather than two shapes side by side.
+      const under = 3;
+      el.style.width = `${(d + under).toFixed(1)}px`;
+      el.style.top = '0';
+      el.style.height = `${g.pageH}px`;
+      el.style.left = side === 'left'
+        ? `${firstSide * g.pageW - d}px`
+        : `${(lastSide + 1) * g.pageW - under}px`;
+      // Full height against the page and shorter at its outer edge: a stack seen from a
+      // little above, each page below the one before it.
+      const taper = Math.min(20, 4 + d * 0.8).toFixed(1);
+      const [outer, inner] = side === 'left' ? ['0%', '100%'] : ['100%', '0%'];
+      el.style.clipPath = `polygon(${inner} 0, ${outer} ${taper}px, ${outer} calc(100% - ${taper}px), ${inner} 100%)`;
+    };
+    // On one page the rings run down the left edge; the paper there would sit under them.
+    const rings = this.plugin.lookOf(this.root).binding !== 'normal' && !g.double;
+    if (!rings) edge('left', before);
+    edge('right', after);
   }
 
   private drawPage(side: number, global: number, pages: number) {
@@ -1298,7 +1939,7 @@ export class ReaderView extends ItemView {
       // A blank page still carries the book's band, like any page of it; nothing else.
       page.addClass('is-blank');
       const next = this.entries[this.map.fromGlobal(global).entry];
-      if (next && next.kind !== 'cover') {
+      if (next && next.kind !== 'cover' && next.kind !== 'back') {
         page.addClass(this.accentOf(next));
         page.createDiv({ cls: 'sb-band', text: this.bandOf(next) });
       }
@@ -1309,6 +1950,7 @@ export class ReaderView extends ItemView {
     if (!e) return;
     page.addClass(this.accentOf(e));
     if (e.kind === 'cover') { page.addClass('is-cover'); page.appendChild(coverArt()); return; }
+    if (e.kind === 'back') { page.addClass('is-cover', 'is-back'); return; }
     page.createDiv({ cls: 'sb-band', text: this.bandOf(e) });
     const foot = page.createDiv({ cls: 'sb-foot' });
     foot.createSpan({ cls: 'sb-foot-title', text: this.titleOf(e) });
@@ -1331,23 +1973,37 @@ export class ReaderView extends ItemView {
       return b;
     };
     const lead = bar.createDiv({ cls: 'sb-bar-group' });
-    button(lead, 'list', 'Contents and notes', () => this.toggleContents());
-    bar.createDiv({ cls: 'sb-bar-sep' });
-    const left = bar.createDiv({ cls: 'sb-bar-group' });
-    // A tool button turns its tool on the first time; once it is on, it opens the tool's
-    // menu (the chevron says so).
-    this.markerBtn = button(left, 'highlighter', 'Highlighter (H)', () => {
-      if (this.annotator.mode) this.openToolMenu('marker', this.markerBtn);
+    // One way in to "where is that": the contents, the notes, the bookmarks and the
+    // book's own words are all one panel, and this opens it with the cursor in its
+    // field. Two buttons that both answered the same question were one too many.
+    button(lead, 'search', 'Find in this book (⌘F)', () => this.contents.openSearch());
+    // The bookmarks: the list of what is kept, and any of it shown large where you are.
+    const marksBtn = button(lead, 'bookmark', 'Bookmarks', () => this.marks.toggle(marksBtn), 'sb-marks-btn');
+    // Ask stands with contents and search, because all three answer a question about the
+    // book; this one asks it of Claude, about the chapter in front of you.
+    this.askBtn = button(lead, '', 'Ask about this chapter', () => {
+      // Pressing it while it is open folds it back into the bar; pressing it on a folded
+      // thread opens that thread again, rather than starting a new one.
+      if (this.askbar.open) { this.askbar.collapse(); return; }
+      if (this.askbar.resume()) return;
+      const here = this.currentChapter();
+      if (here) this.askbar.askChapter(here.path, here.heading, this.askBtn);
+    }, 'sb-ask-btn');
+    sparkIcon(this.askBtn);
+    // The only button on the bar that says its name: asking is the one thing here a
+    // reader has to be told is on offer, and a sparkle on its own does not say it.
+    this.askBtn.createSpan({ cls: 'sb-ask-btn-t', text: 'Ask' });
+    bar.createDiv({ cls: 'sb-bar-sep sb-bar-wide' });
+    const left = bar.createDiv({ cls: 'sb-bar-group sb-bar-wide' });
+    // One button for marking the book up. The highlighter is what it does — press it and
+    // you are highlighting — and everything else about marking a page up (its colours,
+    // the pen, the eraser) is one press further in, under the chevron. Three buttons for
+    // three tools made the bar a tool chest; this is a pencil case.
+    this.markerBtn = button(left, 'highlighter', 'Mark up the page (H)', () => {
+      if (this.annotator.mode || this.inker.tool) this.openToolMenu('marks', this.markerBtn);
       else this.annotator.setMode('yellow');
     }, 'sb-bar-tool-btn');
     this.markerBtn.createSpan({ cls: 'sb-bar-chev' });
-    this.inkBtn = button(left, 'pen-tool', 'Annotate (A)', () => {
-      if (this.inker.tool && this.inker.tool !== 'eraser') this.openToolMenu('ink', this.inkBtn);
-      else { this.inker.color = 'blue'; this.inker.setTool('arrow'); }
-    }, 'sb-bar-tool-btn');
-    this.inkBtn.createSpan({ cls: 'sb-bar-chev' });
-    // One eraser for both: it takes away highlights and drawings alike.
-    this.eraserBtn = button(left, 'eraser', 'Eraser (E)', () => this.inker.setTool(this.inker.tool === 'eraser' ? null : 'eraser'));
     this.toolMenu = this.contentEl.createDiv({ cls: 'sb-toolmenu' });
     this.registerDomEvent(document, 'pointerdown', e => {
       const t = e.target as HTMLElement;
@@ -1364,27 +2020,35 @@ export class ReaderView extends ItemView {
     bar.createDiv({ cls: 'sb-bar-sep' });
 
     const right = bar.createDiv({ cls: 'sb-bar-group' });
-    this.fullBtn = button(right, 'maximize-2', 'Full screen (F)', () => this.toggleFullscreen());
+    this.fullBtn = button(right, 'maximize-2', 'Full screen (F)', () => this.toggleFullscreen(), 'sb-bar-wide');
+    // Revise mode: every answer folded away, so the book reads as the list of what it asks.
+    this.reviseBtn = button(right, 'graduation-cap', 'Revise mode (R)', () => this.toggleRevise(), 'sb-bar-wide');
     button(right, 'more-horizontal', 'More', e => this.showMenu(e));
+  }
+
+  /** The ask panel folded away: the button keeps a dot while its thread is still there. */
+  askRested(kept: boolean) {
+    this.askBtn?.toggleClass('is-kept', kept);
   }
 
   modeChanged() {
     const mode = this.annotator?.mode ?? null;
     const tool = this.inker?.tool ?? null;
-    this.markerBtn.toggleClass('is-active', !!mode);
-    this.inkBtn.toggleClass('is-active', !!tool && tool !== 'eraser');
-    this.eraserBtn?.toggleClass('is-active', tool === 'eraser');
-    this.markerBtn.style.setProperty('--tool-dot', mode ? `var(--hl-${mode})` : 'transparent');
-    this.inkBtn.style.setProperty('--tool-dot', tool && tool !== 'eraser' ? `var(--ink-${this.inker.color})` : 'transparent');
+    this.markerBtn.toggleClass('is-active', !!mode || !!tool);
+    // The one button wears the colour of whatever is in hand, so the bar still says what
+    // a press on the page will do.
+    this.markerBtn.style.setProperty('--tool-dot',
+      mode ? `var(--hl-${mode})` : tool && tool !== 'eraser' ? `var(--ink-${this.inker.color})` : 'transparent');
     if (!mode && !tool) this.closeToolMenu();
     else if (this.toolMenu?.hasClass('is-shown')) this.fillToolMenu();
   }
 
   // ── the tool menu: colours, and for annotate its tools ──────────────────
 
-  private menuKind: 'marker' | 'ink' | null = null;
+  private menuKind: 'marks' | null = null;
+  private lastHl: Color = 'yellow';
 
-  private openToolMenu(kind: 'marker' | 'ink', anchor: HTMLElement) {
+  private openToolMenu(kind: 'marks', anchor: HTMLElement) {
     if (this.menuKind === kind && this.toolMenu.hasClass('is-shown')) { this.closeToolMenu(); return; }
     this.menuKind = kind;
     this.fillToolMenu();
@@ -1406,38 +2070,61 @@ export class ReaderView extends ItemView {
   private fillToolMenu() {
     const m = this.toolMenu;
     m.empty();
+    if (this.menuKind !== 'marks') return;
     const iconBtn = (parent: HTMLElement, icon: string, label: string, active: boolean, fn: () => void) => {
-      const b = parent.createEl('button', { cls: 'sb-tm-btn' + (active ? ' is-active' : ''), attr: { type: 'button', 'aria-label': label } });
+      const b = parent.createEl('button', { cls: 'sb-tm-btn' + (active ? ' is-active' : ''), attr: { type: 'button', 'aria-label': label, title: label } });
       setIcon(b, icon);
-      b.onclick = fn;
+      b.onmousedown = e => e.preventDefault();
+      b.onclick = () => { fn(); this.fillToolMenu(); };
       return b;
     };
-    if (this.menuKind === 'marker') {
-      const row = m.createDiv({ cls: 'sb-tm-row' });
-      for (const c of ['yellow', 'green', 'blue', 'pink', 'purple'] as const) {
-        const dot = row.createEl('button', { cls: `sb-tm-dot sb-c-${c}` + (this.annotator.mode === c ? ' is-current' : ''), attr: { type: 'button', 'aria-label': c } });
-        dot.onmousedown = e => e.preventDefault();
-        dot.onclick = () => { this.annotator.setMode(c); this.closeToolMenu(); };
-      }
-      row.createDiv({ cls: 'sb-tm-sep' });
-      iconBtn(row, 'x', 'Stop highlighting (H)', false, () => this.annotator.setMode(null));
-    } else if (this.menuKind === 'ink') {
-      const tools = m.createDiv({ cls: 'sb-tm-row' });
-      // The eraser has its own button in the bar, for highlights and drawings alike.
-      for (const [t, label] of [['pen', 'Pen'], ['arrow', 'Arrow'], ['text', 'Text']] as const) {
-        const b = tools.createEl('button', { cls: 'sb-tm-btn' + (this.inker.tool === t ? ' is-active' : ''), attr: { type: 'button', 'aria-label': label } });
-        inkIcon(b, t as InkTool);
-        b.onclick = () => this.inker.setTool(t);
-      }
-      tools.createDiv({ cls: 'sb-tm-sep' });
-      iconBtn(tools, 'undo-2', 'Undo (⌘Z)', false, () => this.inker.undo());
-      iconBtn(tools, 'x', 'Stop annotating (A)', false, () => this.inker.setTool(null));
-      const colors = m.createDiv({ cls: 'sb-tm-row' });
+
+    // One row of tools, in the order a hand reaches for them, then one row of colours
+    // that belongs to whatever is in hand. Two palettes side by side only ever asked
+    // "which of these ten?", which is not a question the page can answer.
+    const tools = m.createDiv({ cls: 'sb-tm-row sb-tm-tools' });
+    const mode = this.annotator.mode;
+    const tool = this.inker.tool;
+    const marker = tools.createEl('button', {
+      cls: 'sb-tm-btn sb-tm-hl' + (mode ? ' is-active' : ''),
+      attr: { type: 'button', 'aria-label': 'Highlighter (H)', title: 'Highlighter (H)' },
+    });
+    setIcon(marker, 'highlighter');
+    marker.onmousedown = e => e.preventDefault();
+    marker.onclick = () => { this.annotator.setMode(mode ? null : this.lastHl); this.fillToolMenu(); };
+    for (const [t, label] of [['pen', 'Pen (P)'], ['arrow', 'Arrow'], ['text', 'Text']] as const) {
+      const b = tools.createEl('button', { cls: 'sb-tm-btn' + (tool === t ? ' is-active' : ''), attr: { type: 'button', 'aria-label': label, title: label } });
+      inkIcon(b, t as InkTool);
+      b.onmousedown = e => e.preventDefault();
+      b.onclick = () => { this.inker.setTool(tool === t ? null : t); this.fillToolMenu(); };
+    }
+    tools.createDiv({ cls: 'sb-tm-sep' });
+    // One eraser for both: it takes away highlights and drawings alike.
+    iconBtn(tools, 'eraser', 'Eraser (E)', tool === 'eraser', () => this.inker.setTool(tool === 'eraser' ? null : 'eraser'));
+    iconBtn(tools, 'undo-2', 'Undo (⌘Z)', false, () => this.inker.undo());
+    tools.createDiv({ cls: 'sb-tm-sep' });
+    iconBtn(tools, 'x', 'Put everything down', false, () => {
+      this.annotator.setMode(null);
+      this.inker.setTool(null);
+      this.closeToolMenu();
+    });
+
+    const inking = tool === 'pen' || tool === 'arrow' || tool === 'text';
+    const swatches = m.createDiv({ cls: 'sb-tm-row sb-tm-swatches' });
+    if (inking) {
       for (const c of INK_COLORS) {
-        const dot = colors.createEl('button', { cls: `sb-tm-dot sb-ink-${c}` + (this.inker.color === c ? ' is-current' : ''), attr: { type: 'button', 'aria-label': c } });
-        dot.onclick = () => this.inker.setColor(c);
+        const dot = swatches.createEl('button', { cls: `sb-tm-dot sb-ink-${c}` + (this.inker.color === c ? ' is-current' : ''), attr: { type: 'button', 'aria-label': c, title: c } });
+        dot.onmousedown = e => e.preventDefault();
+        dot.onclick = () => { this.inker.setColor(c); this.fillToolMenu(); };
+      }
+    } else {
+      for (const c of ['yellow', 'green', 'blue', 'pink', 'purple'] as const) {
+        const dot = swatches.createEl('button', { cls: `sb-tm-dot sb-c-${c}` + (mode === c ? ' is-current' : ''), attr: { type: 'button', 'aria-label': c, title: c } });
+        dot.onmousedown = e => e.preventDefault();
+        dot.onclick = () => { this.lastHl = c; this.annotator.setMode(c); this.fillToolMenu(); };
       }
     }
+    swatches.createDiv({ cls: 'sb-tm-what', text: inking ? (tool === 'text' ? 'Text' : tool === 'arrow' ? 'Arrow' : 'Pen') : 'Highlighter' });
   }
 
   private updateChrome(start: number, pages: number) {
@@ -1452,6 +2139,11 @@ export class ReaderView extends ItemView {
     setIcon(this.fullBtn, this.isFullscreen() ? 'minimize-2' : 'maximize-2');
     this.fullBtn.setAttr('aria-label', this.isFullscreen() ? 'Leave full screen (F)' : 'Full screen (F)');
     this.fullBtn.toggleClass('is-active', this.isFullscreen());
+    this.reviseBtn.toggleClass('is-active', this.folds.revise);
+    this.reviseBtn.setAttr('aria-pressed', String(this.folds.revise));
+    this.reviseBtn.setAttr('aria-label', this.folds.revise
+      ? (this.folds.scope === 'done' ? 'Revise: ticked sections closed (R)' : 'Revise: every answer hidden (R)')
+      : 'Revise mode (R)');
     this.prevBtn.toggleClass('is-disabled', start <= 0);
     this.nextBtn.toggleClass('is-disabled', last >= total);
     const frac = total > 1 ? start / (total - 1) : 0;
@@ -1513,6 +2205,25 @@ export class ReaderView extends ItemView {
     if (h) this.blink([h]);
   }
 
+  // A search result: the page the words are on, and then the words themselves pulsing.
+  // The heading is where to turn to; the line found is where exactly, when it can still be
+  // seen (a line inside a folded answer cannot, so the heading has to do).
+  async goToHit(hit: Hit) {
+    const i = this.entryIndex.get(hit.path);
+    if (i === undefined || !this.geo) return;
+    const f = await this.ensureFlow(i);
+    let local = hit.headIndex >= 0 ? this.measures.get(hit.path)?.headPages[hit.headIndex] ?? 0 : 0;
+    const head = hit.headIndex >= 0 ? f?.headingEls[hit.headIndex] ?? null : null;
+    let found: HTMLElement | null = null;
+    if (f && hit.quote.trim()) {
+      found = findText(f.el, hit.quote);
+      if (found) local = pageOf(found, f.el, this.geo.pageW);
+    }
+    await this.travel({ entry: i, local });
+    const blink = found ? [found] : head ? [head] : [];
+    if (blink.length) this.blink(blink);
+  }
+
   async goToAnnotation(path: string, id: string) {
     const i = this.entryIndex.get(path);
     if (i === undefined || !this.geo) return;
@@ -1569,6 +2280,66 @@ export class ReaderView extends ItemView {
     if (!file) { new Notice('This page is not a note.'); return; }
     const leaf = beside ? this.app.workspace.getLeaf('split', 'vertical') : this.app.workspace.getLeaf('tab');
     await leaf.openFile(file, beside ? { state: { mode: 'source' } } : undefined);
+    // In full screen everything but the book is hidden, a new pane with it: there the note
+    // opens as a window floating over the book instead.
+    if (beside && this.isFullscreen()) this.floatLeaf(leaf);
+  }
+
+  // ── a note floating over the book in full screen ────────────────────────
+  //
+  // Obsidian's own editor, in its own pane, lifted out of the hidden layout: the pane is fixed
+  // over the book, and everything between it and the book's pane is let through without
+  // taking any room. Dragged by its title; closed with its button, or turned back into an
+  // ordinary pane beside the book when full screen ends.
+
+  private floating: { el: HTMLElement; leaf: WorkspaceLeaf; carriers: HTMLElement[]; close: HTMLElement; off: () => void } | null = null;
+
+  private floatLeaf(leaf: WorkspaceLeaf) {
+    this.unfloat();
+    // The pane itself: the view's container sits directly inside it.
+    const el = leaf.view.containerEl.closest<HTMLElement>('.workspace-leaf');
+    if (!el) return;
+    const carriers: HTMLElement[] = [];
+    for (let p = el.parentElement; p && p !== document.body && !p.hasClass('sb-fs-path'); p = p.parentElement) {
+      p.addClass('sb-fs-carrier');
+      carriers.push(p);
+    }
+    el.addClass('sb-fs-float');
+    const close = el.createDiv({ cls: 'sb-float-close clickable-icon', attr: { 'aria-label': 'Close' } });
+    setIcon(close, 'x');
+    close.onclick = () => { leaf.detach(); this.unfloat(); };
+    // Dragging by the title bar, kept on the screen.
+    const header = el.querySelector<HTMLElement>('.view-header');
+    const down = (e: PointerEvent) => {
+      if ((e.target as HTMLElement).closest('button, .clickable-icon, input, [contenteditable]')) return;
+      e.preventDefault();
+      const r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+      const move = (m: PointerEvent) => {
+        el.style.left = `${Math.max(0, Math.min(window.innerWidth - r.width, m.clientX - dx))}px`;
+        el.style.top = `${Math.max(0, Math.min(window.innerHeight - 60, m.clientY - dy))}px`;
+        el.style.right = 'auto';
+      };
+      const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    };
+    header?.addEventListener('pointerdown', down);
+    // Closed some other way (a command, a hotkey): nothing is left floating.
+    const ref = this.app.workspace.on('layout-change', () => { if (!el.isConnected) this.unfloat(); });
+    this.floating = { el, leaf, carriers, close, off: () => { header?.removeEventListener('pointerdown', down); this.app.workspace.offref(ref); } };
+    this.app.workspace.setActiveLeaf(leaf, { focus: true });
+  }
+
+  private unfloat() {
+    const f = this.floating;
+    if (!f) return;
+    this.floating = null;
+    f.off();
+    f.close.remove();
+    f.carriers.forEach(c => c.removeClass('sb-fs-carrier'));
+    const el = f.el;
+    el.removeClass('sb-fs-float');
+    for (const k of ['left', 'top', 'right']) el.style.removeProperty(k);
   }
 
   toggleContents() { this.contents.toggle(); }
@@ -1588,27 +2359,227 @@ export class ReaderView extends ItemView {
     this.setFullscreen(!this.isFullscreen());
   }
 
+  /** Opened by a double-click on the shelf: full screen, two facing pages, until full
+   *  screen is left; the reader's own layout setting is not changed by it. */
+  private presenting = false;
+
+  present() {
+    this.presenting = true;
+    this.setFullscreen(true);
+  }
+
+  // Going full screen is done in three movements, one thing at a time, so the eye can
+  // follow it and nothing moves while something else is moving:
+  //
+  //   1. the sidebars fold away;
+  //   2. the app's own chrome goes and the book grows into the room that leaves;
+  //   3. the window takes the screen, and the book grows again into that.
+  //
+  // Leaving runs the same three backwards: the window gives the screen back first, then the
+  // chrome returns, then the sidebars. While the room is changing size the book holds still
+  // and is laid out once, at the end of each movement, from the place it was last seen, so
+  // it never reflows mid-flight.
+  private fsToken = 0;
+  private fsMoving = false;
+  private folded: Array<{ collapse(): void; expand(): void }> = [];
+
   setFullscreen(on: boolean) {
+    if (!on) { this.presenting = false; this.unfloat(); }
+    const token = ++this.fsToken;
+    const motion = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!motion) { this.fsSwitch(on); this.fsWindow(on); this.later('resize', 80, () => this.relayout()); return; }
     const body = document.body;
-    for (const el of this.fsPath) el.removeClass('sb-fs-path');
-    this.fsPath = [];
-    if (on) {
-      for (let el: HTMLElement | null = this.containerEl; el && el !== body; el = el.parentElement) {
-        el.addClass('sb-fs-path');
-        this.fsPath.push(el);
+    body.addClass('sb-fs-anim');
+    void (on ? this.fsEnter(token) : this.fsLeave(token)).finally(() => {
+      window.setTimeout(() => { if (token === this.fsToken) body.removeClass('sb-fs-anim'); }, 700);
+    });
+  }
+
+  /** One movement: the room changes, the book holds still, then it is laid out and grows
+   *  into the room from where it was. */
+  private async move(token: number, change: () => void): Promise<boolean> {
+    this.fsMoving = true;
+    change();
+    await this.settle();
+    if (token !== this.fsToken) return false;
+    this.grow();
+    return true;
+  }
+
+  private async fsEnter(token: number) {
+    const body = document.body;
+    this.markFsPath(true);
+    // The book holds still from here until the end of a movement, so the pane changing
+    // width under it does not set off a relayout of its own.
+    this.fsMoving = true;
+    // 1. The sidebars fold the way Obsidian folds them, and are opened again on the way out.
+    const ws = this.app.workspace as unknown as Record<string, { collapsed?: boolean; collapse?(): void; expand?(): void } | undefined>;
+    this.folded = [];
+    for (const k of ['leftSplit', 'rightSplit']) {
+      const side = ws[k];
+      if (side && side.collapsed === false && side.collapse && side.expand) {
+        this.folded.push(side as { collapse(): void; expand(): void });
       }
     }
-    body.toggleClass('sb-fs', on);
+    if (this.folded.length) {
+      // Slid shut by hand, then folded for real behind the closed door.
+      body.addClass('sb-fs-fold');
+      await wait(320);
+      if (token !== this.fsToken) return;
+      for (const side of this.folded) side.collapse();
+      body.removeClass('sb-fs-fold');
+      // The book takes the room the sidebars left.
+      if (!await this.move(token, () => undefined)) return;
+      await wait(240);
+      if (token !== this.fsToken) return;
+    }
+
+    // 2. The app around the book fades out, and the book grows into the pane it leaves.
+    body.addClass('sb-fs-fade');
+    await wait(240);
+    if (token !== this.fsToken) return;
+    if (!await this.move(token, () => this.fsSwitch(true))) return;
+    body.removeClass('sb-fs-fade');
+    // Let that movement land before the next one starts: two at once is the thing that
+    // made this feel like a stumble rather than a step.
+    await wait(400);
+    if (token !== this.fsToken) return;
+
+    // 3. The window takes the screen, and the book grows once more, into the whole of it.
+    await this.move(token, () => this.fsWindow(true));
+  }
+
+  private async fsLeave(token: number) {
+    const body = document.body;
+    // 1. The screen goes back to the rest of the machine.
+    if (!await this.move(token, () => this.fsWindow(false))) return;
+    await wait(260);
+    if (token !== this.fsToken) return;
+
+    // 2. The app comes back around the book.
+    body.addClass('sb-fs-fade');
+    const ok = await this.move(token, () => this.fsSwitch(false));
+    body.removeClass('sb-fs-fade');
+    if (!ok) return;
+
+    // 3. And last the sidebars, which is how they went: the book gives that room back the
+    // same way it took it.
+    if (!this.folded.length) return;
+    await wait(200);
+    if (token !== this.fsToken) return;
+    body.addClass('sb-fs-fold');
+    for (const side of this.folded) side.expand();
+    this.folded = [];
+    await new Promise(r => window.requestAnimationFrame(() => window.requestAnimationFrame(r)));
+    if (token !== this.fsToken) return;
+    body.removeClass('sb-fs-fold');
+    await this.move(token, () => undefined);
+  }
+
+  /** Out of full screen at once, with nothing to animate: the book is closing. */
+  private leaveNow() {
+    this.fsToken++;
+    this.fsMoving = false;
+    this.presenting = false;
+    this.unfloat();
+    this.fsSwitch(false);
+    this.fsWindow(false);
+    for (const side of this.folded) side.expand();
+    this.folded = [];
+    document.body.removeClass('sb-fs-fade', 'sb-fs-anim');
+  }
+
+  private markFsPath(on: boolean) {
+    for (const el of this.fsPath) el.removeClass('sb-fs-path');
+    this.fsPath = [];
+    if (!on) return;
+    for (let el: HTMLElement | null = this.containerEl; el && el !== document.body; el = el.parentElement) {
+      el.addClass('sb-fs-path');
+      this.fsPath.push(el);
+    }
+  }
+
+  /** The book's own state: Obsidian around it hidden, or shown. */
+  private fsSwitch(on: boolean) {
+    this.markFsPath(on);
+    document.body.toggleClass('sb-fs', on);
     this.containerEl.toggleClass('sb-fs-leaf', on);
+    if (this.geo) this.updateChrome(this.map.spreadStart(this.pos, this.geo.double), this.geo.double ? 2 : 1);
+  }
+
+  /** The window: the whole screen, or back. */
+  private fsWindow(on: boolean) {
     const root = document.documentElement;
     if (on && !document.fullscreenElement && root.requestFullscreen) {
-      root.requestFullscreen().then(() => { this.nativeFs = true; }, () => { /* no full-screen window here: the book still fills Obsidian */ });
+      root.requestFullscreen().then(() => { this.nativeFs = true; this.holdEsc(true); }, () => { /* no full-screen window here: the book still fills Obsidian */ });
+    } else if (on && document.fullscreenElement) {
+      this.nativeFs = true;
+      this.holdEsc(true);
     } else if (!on && this.nativeFs && document.fullscreenElement) {
       this.nativeFs = false;
+      this.holdEsc(false);
       void document.exitFullscreen().catch(() => undefined);
     }
-    this.later('resize', 80, () => this.relayout());
-    if (this.geo) this.updateChrome(this.map.spreadStart(this.pos, this.geo.double), this.geo.double ? 2 : 1);
+  }
+
+  // Escape belongs to the book, not to the window.
+  //
+  // A window in its own full screen leaves it the moment Escape is pressed, before any
+  // script sees the key, so one press would close a diagram and drop out of full screen
+  // together. Keyboard lock hands Escape back to the page while it lasts (holding it still
+  // leaves, which is the browser's own way out). Where it is not allowed, nothing is lost:
+  // the key still closes the diagram, the window just leaves its full screen as well.
+  private holdEsc(on: boolean) {
+    const kb = (navigator as Navigator & { keyboard?: { lock(keys: string[]): Promise<void>; unlock(): void } }).keyboard;
+    if (!kb?.lock) return;
+    try {
+      if (on) void kb.lock(['Escape']).catch(() => undefined);
+      else kb.unlock();
+    } catch {
+      /* not allowed here */
+    }
+  }
+
+  // Until the desk has kept one size for a few frames: the window's own full-screen
+  // animation and the sidebars folding both take a moment.
+  private async settle() {
+    let last = '';
+    let still = 0;
+    const until = performance.now() + 1600;
+    while (performance.now() < until && still < 8) {
+      await new Promise(r => window.requestAnimationFrame(r));
+      const r = this.deskEl.getBoundingClientRect();
+      const now = `${Math.round(r.width)}x${Math.round(r.height)}@${Math.round(r.left)},${Math.round(r.top)}`;
+      still = now === last ? still + 1 : 0;
+      last = now;
+    }
+  }
+
+  // Lays the book out for the room it now has and lets it grow (or shrink) there from where
+  // it was on the screen a moment ago.
+  private grow() {
+    const from = this.spreadEl.getBoundingClientRect();
+    this.fsMoving = false;
+    this.relayout();
+    const to = this.spreadEl.getBoundingClientRect();
+    const desk = this.deskEl.getBoundingClientRect();
+    if (!from.width || !to.width) return;
+    const k = from.width / to.width;
+    const tx = from.left - desk.left - k * (to.left - desk.left);
+    const ty = from.top - desk.top - k * (to.top - desk.top);
+    const d = this.deskEl;
+    d.removeClass('is-growing');
+    d.style.transformOrigin = '0 0';
+    d.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`;
+    void d.offsetWidth;
+    // Laying the book out again is a real reflow, and starting the movement in the same
+    // frame spends its first frames on that work, which is the stutter at the top of the
+    // growth. Two frames of waiting and it starts on a quiet thread.
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+      d.addClass('is-growing');
+      d.style.transform = '';
+      window.setTimeout(() => { d.removeClass('is-growing'); d.style.transformOrigin = ''; }, 620);
+    }));
   }
 
   toggleLayout() {
@@ -1626,7 +2597,7 @@ export class ReaderView extends ItemView {
     const flowEl = t.closest<HTMLElement>('.sb-flow');
     const id = flowEl?.dataset.id || '';
     const path = flowEl?.dataset.path || id.replace(/^(folder|map):/, '');
-    if (!path || id === 'cover' || id === 'contents') return;
+    if (!path || id === 'cover' || id === 'contents' || id === 'back') return;
     evt.preventDefault();
     let heading: number | undefined;
     const f = this.flows.get(id);
@@ -1636,6 +2607,50 @@ export class ReaderView extends ItemView {
       });
     }
     const menu = new Menu();
+    // Right-click inside a block and the whole of it can be asked about: the callout, the
+    // table, the listing, the diagram. The block is named so it is clear what will go.
+    const block = flowEl?.dataset.path ? t.closest<HTMLElement>('.sb-body > *') : null;
+    if (block && AskBar.possible() && !/^H[1-6]$/.test(block.tagName)) {
+      const kind = block.matches('.callout') ? 'this callout'
+        : block.tagName === 'TABLE' ? 'this table'
+        : block.tagName === 'PRE' ? 'this code'
+        : block.matches('.mermaid, .sb-diagram, .sb-ph') ? 'this diagram'
+        : block.matches('ul, ol') ? 'this list'
+        : 'this passage';
+      menu.addItem(i => i.setTitle(`Ask Claude about ${kind}`).setIcon('sparkles').onClick(() => this.askbar.askBlock(block, path)));
+      menu.addSeparator();
+    }
+    // Bookmarks: the picture or line under the pointer, and always the page itself.
+    if (flowEl?.dataset.path) {
+      // A drawing has no button of its own, so it is kept by its place among the note's
+      // drawings: the third diagram in the note, and so on.
+      const body = flowEl.querySelector<HTMLElement>('.sb-body');
+      const drawing = body ? drawingsOf(body).find(d => d.contains(t)) : undefined;
+      if (drawing && body) {
+        const key = `dia:${drawingsOf(body).indexOf(drawing)}`;
+        const on = this.plugin.data.bookmarks.some(b => b.path === path && b.key === key);
+        // A drawing's words are its boxes, and run together they read as one long word
+        // ("ViewView modelUse case"). Named one by one, three of them say what it is.
+        const said = labelOfDrawing(drawing);
+        menu.addItem(i => i.setTitle(on ? 'Remove bookmark from this diagram' : 'Bookmark this diagram').setIcon('bookmark')
+          .onClick(() => {
+            const kept = this.plugin.toggleBookmark({ kind: 'image', path, key, label: `Diagram: ${said || 'drawing'}` });
+            if (kept) this.nameBookmark(path, key, drawing!.getBoundingClientRect());
+          }));
+      }
+      const host = drawing ? null : t.closest<HTMLElement>('[data-sb-mark]');
+      if (host) {
+        const kind = host.dataset.sbMarkKind === 'image' ? (host.matches('.mermaid, .sb-anim, .sb-diagram, .sb-ph') ? 'diagram' : 'picture') : 'line';
+        const on = host.hasClass('is-marked');
+        menu.addItem(i => i.setTitle(on ? `Remove bookmark from this ${kind}` : `Bookmark this ${kind}`)
+          .setIcon('bookmark').onClick(() => this.bookmarkHost(flowEl.dataset.path!, host)));
+      }
+      const local = this.geo ? pageOf(t, flowEl, this.geo.pageW) : 0;
+      const pageOn = this.plugin.data.bookmarks.some(b => b.path === path && b.key === pageKey(local));
+      menu.addItem(i => i.setTitle(pageOn ? 'Remove bookmark from this page' : 'Bookmark this page')
+        .setIcon('bookmark-plus').onClick(() => this.bookmarkPage(path, local)));
+      menu.addSeparator();
+    }
     const topic = heading !== undefined ? this.headingsOf(path)[heading]?.text : undefined;
     menu.addItem(i => i.setTitle(topic ? `Copy location of “${topic.length > 32 ? topic.slice(0, 31) + '…' : topic}”` : 'Copy location').setIcon('copy').onClick(() => this.plugin.copyLocation(path, heading)));
     if (topic) menu.addItem(i => i.setTitle('Copy location of the note').setIcon('file').onClick(() => this.plugin.copyLocation(path)));
@@ -1650,37 +2665,80 @@ export class ReaderView extends ItemView {
     menu.showAtMouseEvent(evt);
   }
 
+  // The rest of the book's controls. What is used while reading stands at the top; the
+  // three sets that are set once and left alone — how the page is laid out, what it is
+  // set in, what the book itself is called — each fold into one line, so the menu is
+  // read at a glance instead of scanned.
   private showMenu(evt: MouseEvent) {
     const menu = new Menu();
-    menu.addItem(i => i.setTitle(this.isFullscreen() ? 'Leave full screen' : 'Read full screen').setIcon(this.isFullscreen() ? 'minimize-2' : 'maximize-2').onClick(() => this.toggleFullscreen()));
-    menu.addItem(i => i.setTitle(this.annotator.mode ? 'Stop highlighting' : 'Highlighter').setIcon('highlighter').onClick(() => this.annotator.toggleMode()));
-    menu.addItem(i => i.setTitle(this.inker.tool ? 'Stop annotating' : 'Annotate').setIcon('pen-tool').onClick(() => this.inker.setTool(this.inker.tool ? null : 'arrow')));
-    menu.addItem(i => i.setTitle('Book colour…').setIcon('palette').onClick(() => this.pickColor()));
-    if (this.root) menu.addItem(i => i.setTitle('Rename book…').setIcon('pencil-line').onClick(() => this.plugin.renameBook(this.root)));
-    menu.addSeparator();
-    menu.addItem(i => i.setTitle('Contents').setIcon('list').onClick(() => this.contents.open('contents')));
-    menu.addItem(i => i.setTitle('Highlights and notes').setIcon('sticky-note').onClick(() => this.contents.open('notes')));
-    menu.addSeparator();
     const st = this.plugin.data.settings;
-    // Typeface, binding and pages: each a small set to choose one from.
-    const pick = <T extends string>(title: string, icon: string, current: T, value: T, apply: () => void) =>
-      menu.addItem(i => i.setTitle(title).setIcon(icon).setChecked(current === value).onClick(apply));
-    pick('Default', 'type', st.font, 'default', () => this.plugin.setLook({ font: 'default' }));
-    pick('Serif', 'type', st.font, 'serif', () => this.plugin.setLook({ font: 'serif' }));
-    pick('Handwriting', 'pen-line', st.font, 'hand', () => this.plugin.setLook({ font: 'hand' }));
-    menu.addSeparator();
-    pick('Spiral binding', 'notebook', st.binding ?? 'spiral', 'spiral', () => this.plugin.setLook({ binding: 'spiral' }));
-    pick('Normal binding', 'book', st.binding ?? 'spiral', 'normal', () => this.plugin.setLook({ binding: 'normal' }));
-    menu.addSeparator();
-    pick('Two pages', 'book-open', st.layout, 'double', () => this.plugin.setLook({ layout: 'double' }));
-    pick('One page', 'file', st.layout, 'single', () => this.plugin.setLook({ layout: 'single' }));
-    pick('Fit to the pane', 'maximize', st.layout, 'auto', () => this.plugin.setLook({ layout: 'auto' }));
-    const zoom = Math.round((this.plugin.data.settings.zoom ?? 1) * 100);
-    menu.addItem(i => i.setTitle(`Bigger (${zoom}%)`).setIcon('zoom-in').onClick(() => this.plugin.setZoom((this.plugin.data.settings.zoom ?? 1) * 1.1)));
-    menu.addItem(i => i.setTitle('Smaller').setIcon('zoom-out').onClick(() => this.plugin.setZoom((this.plugin.data.settings.zoom ?? 1) / 1.1)));
-    if (zoom !== 100) menu.addItem(i => i.setTitle('Fit (100%)').setIcon('scan').onClick(() => this.plugin.setZoom(1)));
-    menu.addSeparator();
+
     menu.addItem(i => i.setTitle('Mark these pages done').setIcon('check-check').onClick(() => this.markSpread(true)));
+    menu.addItem(i => i.setTitle('Find, contents and notes').setIcon('search').onClick(() => this.contents.openSearch()));
+    menu.addItem(i => i.setTitle(this.isFullscreen() ? 'Leave full screen' : 'Read full screen')
+      .setIcon(this.isFullscreen() ? 'minimize-2' : 'maximize-2').onClick(() => this.toggleFullscreen()));
+
+    const here: ReviseScope | 'off' = this.folds.revise ? this.folds.scope : 'off';
+    menu.addItem(i => {
+      i.setTitle('Revise mode').setIcon('graduation-cap');
+      const sub = (i as MenuItem & { setSubmenu(): Menu }).setSubmenu();
+      const way = (title: string, what: ReviseScope | 'off') =>
+        sub.addItem((x: MenuItem) => x.setTitle(title).setChecked(here === what).onClick(() => this.toggleRevise(what)));
+      way('Close the sections I have ticked', 'done');
+      way('Hide every answer', 'all');
+      way('Off', 'off');
+    });
+    menu.addSeparator();
+
+    menu.addItem(i => {
+      i.setTitle('How the page is laid out').setIcon('book-open');
+      const sub = (i as MenuItem & { setSubmenu(): Menu }).setSubmenu();
+      const lay = (title: string, icon: string, value: 'double' | 'single' | 'auto') =>
+        sub.addItem((x: MenuItem) => x.setTitle(title).setIcon(icon).setChecked(st.layout === value).onClick(() => this.plugin.setLook({ layout: value })));
+      lay('Two pages', 'book-open', 'double');
+      lay('One page', 'file', 'single');
+      lay('Fit to the pane', 'maximize', 'auto');
+      sub.addSeparator();
+      // Text size sets the words again, larger or smaller on the same page; zoom only
+      // shows the whole book larger or smaller.
+      const text = st.textSize ?? 18;
+      sub.addItem((x: MenuItem) => x.setTitle(`Text bigger (${text} px)`).setIcon('a-large-small')
+        .setDisabled(text >= TEXT_SIZES[TEXT_SIZES.length - 1]).onClick(() => this.plugin.stepText(1)));
+      sub.addItem((x: MenuItem) => x.setTitle('Text smaller').setIcon('a-large-small')
+        .setDisabled(text <= TEXT_SIZES[0]).onClick(() => this.plugin.stepText(-1)));
+      if (text !== 18) sub.addItem((x: MenuItem) => x.setTitle('Text size as the book (18 px)').setIcon('rotate-ccw').onClick(() => this.plugin.setLook({ textSize: 18 })));
+      sub.addSeparator();
+      const zoom = Math.round((st.zoom ?? 1) * 100);
+      sub.addItem((x: MenuItem) => x.setTitle(`Zoom in (${zoom}%)`).setIcon('zoom-in').onClick(() => this.plugin.setZoom((st.zoom ?? 1) * 1.1)));
+      sub.addItem((x: MenuItem) => x.setTitle('Zoom out').setIcon('zoom-out').onClick(() => this.plugin.setZoom((st.zoom ?? 1) / 1.1)));
+      if (zoom !== 100) sub.addItem((x: MenuItem) => x.setTitle('Fit (100%)').setIcon('scan').onClick(() => this.plugin.setZoom(1)));
+    });
+
+    menu.addItem(i => {
+      i.setTitle(this.root ? 'Type and paper, this book' : 'Type and paper').setIcon('type');
+      const sub = (i as MenuItem & { setSubmenu(): Menu }).setSubmenu();
+      const look = this.plugin.lookOf(this.root);
+      const set = (patch: { font?: 'default' | 'serif' | 'hand'; binding?: 'spiral' | 'normal' }) =>
+        this.plugin.setBookLook(this.root, patch);
+      const face = (title: string, icon: string, value: 'default' | 'serif' | 'hand') =>
+        sub.addItem((x: MenuItem) => x.setTitle(title).setIcon(icon).setChecked(look.font === value).onClick(() => set({ font: value })));
+      face('Default', 'type', 'default');
+      face('Serif', 'type', 'serif');
+      face('Handwriting', 'pen-line', 'hand');
+      sub.addSeparator();
+      const bind = (title: string, icon: string, value: 'spiral' | 'normal') =>
+        sub.addItem((x: MenuItem) => x.setTitle(title).setIcon(icon).setChecked(look.binding === value).onClick(() => set({ binding: value })));
+      bind('Spiral binding', 'notebook', 'spiral');
+      bind('Normal binding', 'book', 'normal');
+      sub.addSeparator();
+      sub.addItem((x: MenuItem) => x.setTitle('Book colour…').setIcon('palette').onClick(() => this.pickColor()));
+      if (this.root) sub.addItem((x: MenuItem) => x.setTitle('Rename book…').setIcon('pencil-line').onClick(() => this.plugin.renameBook(this.root)));
+    });
+    menu.addSeparator();
+
+    menu.addItem(i => i.setTitle('Undo (\u2318Z)').setIcon('undo-2').setDisabled(!this.plugin.history.canUndo()).onClick(() => void this.plugin.undo()));
+    menu.addItem(i => i.setTitle('Redo (\u21e7\u2318Z)').setIcon('redo-2').setDisabled(!this.plugin.history.canRedo()).onClick(() => void this.plugin.redo()));
+    menu.addSeparator();
     menu.addItem(i => i.setTitle('Open this note').setIcon('file-text').onClick(() => this.openNote(false)));
     menu.addItem(i => i.setTitle('Edit beside the book').setIcon('pencil').onClick(() => this.openNote(true)));
     menu.showAtMouseEvent(evt);
@@ -1692,11 +2750,18 @@ export class ReaderView extends ItemView {
     const t = e.target as HTMLElement;
     const check = t.closest<HTMLElement>('[data-sb-check]');
     const flowEl = t.closest<HTMLElement>('.sb-flow');
+    const fold = t.closest<HTMLElement>('[data-sb-fold]');
+    if (fold && flowEl?.dataset.path) {
+      e.preventDefault();
+      this.foldHeading(flowEl.dataset.path, Number(fold.dataset.sbFold));
+      return;
+    }
     const task = t.closest<HTMLElement>('[data-sb-task]');
     if (task && flowEl?.dataset.path) {
       e.preventDefault();
       const path = flowEl.dataset.path;
-      const done = !task.closest('li')?.hasClass('is-done');
+      const owner = task.closest<HTMLElement>('li') || task.closest<HTMLElement>('[data-sb-blk]');
+      const done = !owner?.hasClass('is-done');
       if (done) { task.addClass('sb-tick-new'); window.setTimeout(() => task.removeClass('sb-tick-new'), 700); }
       this.plugin.setTask(path, task.dataset.sbTask!, done, task.dataset.sbOrig === '1');
       for (const f of this.flows.values()) if (f.el.dataset.path === path) taskState(f.el, this.plugin.data.tasks[path]);
@@ -1712,6 +2777,19 @@ export class ReaderView extends ItemView {
       // The note's own title stands for the whole note.
       if (check.parentElement?.hasClass('sb-lead')) this.toggleFile(flowEl.dataset.path);
       else this.toggleHeading(flowEl.dataset.path, Number(check.dataset.sbCheck));
+      return;
+    }
+    const markBtn = t.closest<HTMLElement>('.sb-mark');
+    if (markBtn && flowEl?.dataset.path) {
+      e.preventDefault();
+      const host = markBtn.closest<HTMLElement>('[data-sb-mark]');
+      if (host) this.bookmarkHost(flowEl.dataset.path, host);
+      return;
+    }
+    const askDot = t.closest<HTMLElement>('.sb-ask-dot');
+    if (askDot && flowEl?.dataset.path && askDot.dataset.ask) {
+      e.preventDefault();
+      this.askbar.openThread(flowEl.dataset.path, askDot.dataset.ask);
       return;
     }
     if (this.annotator.click(t)) return;
@@ -1738,25 +2816,70 @@ export class ReaderView extends ItemView {
     if (!(document.getSelection()?.isCollapsed ?? true)) return;
     const slice = t.closest<HTMLElement>('[data-sb-map]');
     if (slice?.dataset.sbMap) { this.openMap(slice.dataset.sbMap); return; }
-    const svg = t.closest<HTMLElement>('.mermaid')?.querySelector('svg');
-    if (svg) {
-      const copy = svg.cloneNode(true) as SVGSVGElement;
+    const box = t.closest<HTMLElement>('.mermaid');
+    const svg = box?.querySelector<SVGSVGElement>(':scope > .sb-diagram svg') ?? box?.querySelector('svg');
+    if (box && svg) {
       const size = svgSize(svg);
-      copy.setAttribute('width', String(size.w));
-      copy.setAttribute('height', String(size.h));
-      copy.style.maxWidth = 'none';
-      copy.style.maxHeight = 'none';
-      // Inside Obsidian's own diagram container, so the copy keeps the styles it was drawn with.
-      const host = createDiv({ cls: 'sb-viewer-diagram markdown-rendered' });
-      host.createDiv({ cls: 'mermaid' }).appendChild(copy);
-      new Viewer(this.app, host, size, 'Diagram').open();
+      // The part that was clicked (a diagram split over pages has one per page) is where it
+      // grows from; every part is the whole drawing, shifted, so its box is the drawing's.
+      const hit = t.closest<SVGSVGElement>('.sb-diagram svg') ?? svg;
+      const natural = (el: SVGSVGElement) => {
+        el.setAttribute('width', String(size.w));
+        el.setAttribute('height', String(size.h));
+        for (const [k, v] of [['width', `${size.w}px`], ['height', `${size.h}px`], ['max-width', 'none'],
+          ['max-height', 'none'], ['margin', '0'], ['display', 'block']]) el.style.setProperty(k, v, 'important');
+        return el;
+      };
+      // Inside Obsidian's own diagram container, so a copy keeps the styles it was drawn with.
+      const holder = (el: SVGSVGElement, cls: string) => {
+        const host = createDiv({ cls: `sb-viewer-diagram markdown-rendered ${cls}` });
+        host.createDiv({ cls: 'mermaid' }).appendChild(el);
+        return host;
+      };
+      // As the book draws it: every colour, line and letter it has on the page, written onto
+      // the copy, because the book's styles only reach inside the book.
+      const book = holder(natural(bakedCopy(svg, 'view')), 'is-book');
+      const paper = paperOf(box);
+      book.style.background = paper.bg;
+      book.style.color = paper.ink;
+      const plain = holder(natural(detachedCopy(svg, 'plain')), 'is-plain');
+      const path = flowEl?.dataset.path || '';
+      const whole = (box.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 1200);
+      // A drawing too tall for one page is cut into strips, and each strip is a window on
+      // to the same picture: the strip is what the reader sees, so that is what the
+      // picture comes out of and goes back into, not the whole drawing behind it.
+      const source = (hit.closest<HTMLElement>('.sb-dstrip') as HTMLElement | null) || (box as HTMLElement);
+      const rectNow = (): DOMRect | null => {
+        if (!source.isConnected) return null;
+        const r = source.getBoundingClientRect();
+        if (r.width < 4 || r.height < 4) return null;
+        if (r.bottom < 8 || r.top > window.innerHeight - 8) return null;
+        if (r.right < 8 || r.left > window.innerWidth - 8) return null;
+        return r;
+      };
+      new Viewer(this.app, book, size, 'Diagram', {
+        from: rectNow() || hit.getBoundingClientRect(),
+        back: rectNow,
+        plain,
+        onAsk: path && AskBar.possible()
+          ? text => this.askbar.askNode(path, text, whole, box)
+          : undefined,
+      }).open();
       return;
     }
     const img = t.closest<HTMLImageElement>('.sb-flow img');
     if (img && img.naturalWidth) {
       const copy = img.cloneNode() as HTMLImageElement;
       copy.addClass('sb-viewer-img');
-      new Viewer(this.app, copy, { w: img.naturalWidth, h: img.naturalHeight }, img.alt || 'Image').open();
+      const cs = getComputedStyle(img);
+      copy.style.filter = cs.filter;
+      copy.style.borderRadius = cs.borderRadius;
+      copy.style.width = `${img.naturalWidth}px`;
+      copy.style.height = `${img.naturalHeight}px`;
+      copy.style.maxWidth = 'none';
+      copy.style.maxHeight = 'none';
+      new Viewer(this.app, copy, { w: img.naturalWidth, h: img.naturalHeight }, img.alt || 'Image',
+        { from: img.getBoundingClientRect(), maxFit: 1.5 }).open();
     }
   }
 
@@ -1784,31 +2907,55 @@ export class ReaderView extends ItemView {
     });
   }
 
-  // A wheel or a trackpad turns a page per gesture: the momentum that follows a swipe is
-  // the same gesture, so nothing more turns until the wheel has been still for a moment.
+  // A wheel or a trackpad turns a page per gesture. Two fingers swiped left turn onwards,
+  // swiped right turn back (with macOS's natural scrolling a leftward swipe reads as a
+  // positive deltaX), and up and down do the same as a mouse wheel. The momentum after a
+  // swipe belongs to it, so nothing more turns until it dies away, but a fresh swipe made
+  // while it is still dying turns again: momentum only ever slows, a new swipe speeds up.
   private onWheel(e: WheelEvent) {
     if (this.contents.isOverlay) return;
+    // A pinch arrives as a wheel with ctrl held; that is zoom, not a turn.
+    if (e.ctrlKey) return;
     // Zoomed in past the desk: the wheel moves around the page; arrows and the toolbar turn.
     if (this.geo?.overflow) return;
     const t = e.target as HTMLElement;
     const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    const delta = sideways ? e.deltaX : e.deltaY;
+    // A wide table or code block scrolls first, and turns the page once it is at its end.
     const scroller = t.closest<HTMLElement>('table, pre, .sb-scroll-x');
-    if (scroller && sideways && scroller.scrollWidth > scroller.clientWidth) return;
+    // Only a box that really scrolls: a wide block set to `overflow: visible` (a listing,
+    // anything in a callout) still reports a scrollWidth past its edge, and would eat the
+    // swipe without ever moving.
+    const scrolls = !!scroller && /auto|scroll/.test(getComputedStyle(scroller).overflowX);
+    if (scroller && scrolls && sideways && scroller.scrollWidth > scroller.clientWidth + 1) {
+      const atStart = scroller.scrollLeft <= 0;
+      const atEnd = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 1;
+      if ((delta > 0 && !atEnd) || (delta < 0 && !atStart)) return;
+    }
     e.preventDefault();
     e.stopPropagation();
     const now = performance.now();
     const gap = now - this.lastWheel;
     this.lastWheel = now;
+    const size = Math.abs(delta);
     if (this.wheelLocked) {
-      if (gap < 180) return;
+      const quiet = gap > 160;
+      if (size < this.wheelPeak * 0.4) this.wheelFaded = true;
+      const fresh = this.wheelFaded && size > 6 && size > this.wheelLast * 2.2;
+      this.wheelLast = size;
+      this.wheelPeak = Math.max(this.wheelPeak, size);
+      if (!quiet && !fresh) return;
       this.wheelLocked = false;
       this.wheelAcc = 0;
     }
     if (gap > 300) this.wheelAcc = 0;
-    this.wheelAcc += sideways ? e.deltaX : e.deltaY;
-    if (Math.abs(this.wheelAcc) > 40) {
+    this.wheelAcc += delta;
+    this.wheelLast = size;
+    if (Math.abs(this.wheelAcc) > 30) {
       this.turn(this.wheelAcc > 0 ? 1 : -1);
       this.wheelLocked = true;
+      this.wheelFaded = false;
+      this.wheelPeak = size;
       this.wheelAcc = 0;
     }
   }
@@ -1824,9 +2971,320 @@ export class ReaderView extends ItemView {
       id = -1;
       if (!(document.getSelection()?.isCollapsed ?? true)) return;
       const dx = e.clientX - x, dy = e.clientY - y;
-      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) this.turn(dx < 0 ? 1 : -1);
+      if (!(Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5)) return;
+      // Magnified, a sideways drag moves the glass across the page, and turns the page only
+      // once the glass is already against the edge it is being pushed past: the way a
+      // phone's own reader goes on to the next page when there is no more of this one.
+      const pinchedIn = this.upright() ? this.lens.s > this.pageViewScale() * 1.05 : this.lens.s > 1.01;
+      if (pinchedIn && !this.lensAtEdge(dx < 0 ? 1 : -1)) return;
+      this.turn(dx < 0 ? 1 : -1);
     });
+    this.listenForLens();
   }
+
+  // ── the lens (phones and tablets) ───────────────────────────────────────
+  //
+  // Two fingers pinch it, one finger moves it while it is magnified, and a double tap
+  // fills the screen with the page that was tapped (its width, read top to bottom), or
+  // goes back to the whole spread. The book underneath is never laid out again.
+
+  private setLens(s: number, x: number, y: number, ease: boolean | number = false, free = false) {
+    const desk = this.deskEl.getBoundingClientRect();
+    s = Math.max(1, Math.min(6, s));
+    // The glass never shows desk beyond the book's edge: it stops where the page stops.
+    if (!free) {
+      const minX = desk.width - desk.width * s, minY = desk.height - desk.height * s;
+      x = s <= 1 ? 0 : Math.max(minX, Math.min(0, x));
+      y = s <= 1 ? 0 : Math.max(minY, Math.min(0, y));
+    }
+    this.lens = { s, x, y };
+    this.lensEl.style.transitionDuration = typeof ease === 'number' ? `${ease}ms` : '';
+    this.lensEl.toggleClass('is-easing', !!ease);
+    this.lensEl.style.transform = s <= 1 ? '' : `translate(${x}px, ${y}px) scale(${s})`;
+    this.deskEl.toggleClass('is-lensed', s > 1.01);
+    if (ease) window.setTimeout(() => this.lensEl.removeClass('is-easing'), (typeof ease === 'number' ? ease : 300) + 20);
+  }
+
+  /** How much of the bottom of the view Obsidian's own phone bar covers. */
+  navBarCover(): number {
+    if (!document.body.hasClass('is-mobile')) return 0;
+    const nav = document.querySelector<HTMLElement>('.mobile-navbar');
+    const view = this.contentEl.getBoundingClientRect();
+    if (!nav || !nav.offsetParent) { this.contentEl.style.setProperty('--sb-nav-h', '0px'); return 0; }
+    const r = nav.getBoundingClientRect();
+    const cover = Math.max(0, Math.round(view.bottom - r.top));
+    // The toolbar is lifted clear of it too: it was sitting behind it, out of reach.
+    this.contentEl.style.setProperty('--sb-nav-h', `${cover}px`);
+    return cover;
+  }
+
+  // What the phone reported the last time the book was laid out on it, kept in the
+  // plugin's data, which syncs: the one way to see from the desk what a phone is doing.
+  private noteDevice() {
+    // Once per opening, never on every layout: a save that follows every layout is the
+    // loop that froze the phone.
+    if (!document.body.hasClass('is-mobile') || this.deviceNoted) return;
+    this.deviceNoted = true;
+    window.clearTimeout(this.deviceTimer);
+    this.deviceTimer = window.setTimeout(() => {
+      const r = this.deskEl.getBoundingClientRect();
+      const g = this.geo;
+      (this.plugin.data as unknown as Record<string, unknown>).device = {
+        at: new Date().toISOString(),
+        phone: { bodyClass: document.body.hasClass('is-phone'), platform: Platform.isPhone, tablet: Platform.isTablet, screen: [window.screen.width, window.screen.height], onPhone: onPhone() },
+        desk: [Math.round(r.width), Math.round(r.height)],
+        nav: this.navBarCover(),
+        geo: g ? { sig: g.sig, double: g.double, scale: +g.scale.toFixed(3), left: g.left, top: g.top } : null,
+        upright: this.upright(),
+        lens: { ...this.lens, s: +this.lens.s.toFixed(2) },
+        side: this.side,
+      };
+      this.plugin.save();
+    }, 1500);
+  }
+  private deviceTimer = 0;
+  private deviceNoted = false;
+
+  // A phone's last thirty steps, kept in the plugin's data (which syncs) so what the book
+  // did on the phone can be read on the desk: what was turned, what was waiting to load,
+  // where the glass was. Only on a phone, and saved at most every two seconds.
+  private traceStart = performance.now();
+  private traceRing: Array<Record<string, unknown>> = [];
+  private traceTimer = 0;
+  trace(e: string, extra: Record<string, unknown> = {}) {
+    if (!document.body.hasClass('is-mobile')) return;
+    this.traceRing.push({
+      t: Math.round(performance.now() - this.traceStart), e, side: this.side,
+      s: +this.lens.s.toFixed(2), page: this.map?.total ? this.map.toGlobal(this.pos) : null,
+      loading: this.spreadEl?.querySelectorAll('.sb-loading').length ?? 0, ...extra,
+    });
+    if (this.traceRing.length > 30) this.traceRing.shift();
+    if (this.traceTimer) return;
+    this.traceTimer = window.setTimeout(() => {
+      this.traceTimer = 0;
+      (this.plugin.data as unknown as Record<string, unknown>).trace = this.traceRing;
+      this.plugin.save();
+    }, 2000);
+  }
+
+  // ── a phone held upright ────────────────────────────────────────────────
+  //
+  // The book is still the open spread, laid out exactly as on the desktop. The phone
+  // looks at one page of it at a time, the binding at that page's inner edge: the left
+  // page with the rings on its right, the right page with them on its left. Next first
+  // moves the notebook across to the right-hand page; next again turns the page, and the
+  // notebook comes back to the left-hand page of the new spread. The picture of the open
+  // book stays the same in the reader's head, which is what makes it easy to read.
+
+  /** Whether this is a phone held upright, showing the spread a page at a time. */
+  private upright(): boolean {
+    const g = this.geo;
+    if (!g?.double || !onPhone()) return false;
+    const r = this.deskEl.getBoundingClientRect();
+    return r.height > r.width;
+  }
+
+  /** How far the glass has to grow for one page to fill the width. */
+  private pageViewScale(): number {
+    const g = this.geo;
+    if (!g) return 1;
+    const r = this.deskEl.getBoundingClientRect();
+    return Math.max(1, (r.width - 12) / (g.pageW * g.scale));
+  }
+
+  /** The glass on one page of the spread: the left one or the right one. */
+  private placeSide(ease: boolean | number = false) {
+    const g = this.geo;
+    this.trace('place', { ease: String(ease), geo: !!g });
+    if (!g) return;
+    const desk = this.deskEl.getBoundingClientRect();
+    const spread = this.spreadEl.getBoundingClientRect();
+    const s = this.pageViewScale();
+    // Measured with the glass at rest, so the spread's own place on the desk is known.
+    const k = this.lens.s || 1;
+    const left = (spread.left - desk.left - this.lens.x) / k;
+    const top = (spread.top - desk.top - this.lens.y) / k;
+    const pageW = g.pageW * g.scale, pageH = g.pageH * g.scale;
+    const x = this.side === 0 ? 6 - left * s : desk.width - 6 - (left + 2 * pageW) * s;
+    // Centred top to bottom, and never with the top of the page above the screen.
+    const y = (desk.height - g.chromeTop - pageH * s) / 2 - top * s;
+    this.setLens(s, x, Math.max(y, 8 - top * s), ease, true);
+  }
+
+  // Held upright, the glass sits on a page; turned on its side, the whole spread shows
+  // again. Not while the glass is moving: that move already knows where it is going.
+  private wasUpright = false;
+  private lensForLayout() {
+    this.noteDevice();
+    this.trace('layout', { up: this.upright(), easing: this.lensEl.hasClass('is-easing'), desk: [Math.round(this.deskEl.clientWidth), Math.round(this.deskEl.clientHeight)] });
+    if (this.lensEl.hasClass('is-easing')) return;
+    const up = this.upright();
+    if (up) this.placeSide(false);
+    else if (this.wasUpright) this.resetLens();
+    this.wasUpright = up;
+  }
+
+  /** Whether the glass is already as far as it goes towards the next (1) or last (-1) page. */
+  private lensAtEdge(dir: number): boolean {
+    const desk = this.deskEl.getBoundingClientRect();
+    const minX = desk.width - desk.width * this.lens.s;
+    return dir > 0 ? this.lens.x <= minX + 2 : this.lens.x >= -2;
+  }
+
+  // After a turn the glass stays as large as it was and goes to where reading carries on:
+  // the top of the left page going forward, the top of the right page coming back.
+  private followTurn(dir: number) {
+    const g = this.geo;
+    if (this.upright()) {
+      // The page is seen to turn, and only then does the notebook move to where reading
+      // carries on: starting both at once, the eye could follow neither.
+      window.cancelAnimationFrame(this.placeFrame);
+      window.clearTimeout(this.followTimer);
+      this.side = dir > 0 ? 0 : 1;
+      this.followTimer = window.setTimeout(() => this.placeSide(420), 220);
+      return;
+    }
+    if (!g || this.lens.s <= 1.01) return;
+    const desk = this.deskEl.getBoundingClientRect();
+    const spread = this.spreadEl.getBoundingClientRect();
+    const pageW = g.pageW * g.scale;
+    const onRight = g.double && dir < 0;
+    const pageLeft = spread.left - desk.left + (onRight ? pageW : 0);
+    this.setLens(this.lens.s, 4 - pageLeft * this.lens.s, 0, true);
+  }
+
+  /** The glass back to the whole spread. */
+  resetLens(ease = false) {
+    if (this.lens.s !== 1) this.setLens(1, 0, 0, ease);
+  }
+
+  // Obsidian opens its sidebars on a sideways swipe, and listens for that on the whole
+  // window with touch events. The book listens with pointer events, which are a separate
+  // stream, so one swipe used to turn the page and pull a sidebar in as well. Touches on
+  // the book stop here: the page is the only thing a finger on it moves.
+  private keepTouches() {
+    // Caught at the window, on the way in, so nothing else in the app sees them first; and
+    // only a touch that begins on this book. Lifting the finger is left alone: picking
+    // text listens for that, and it does not move a sidebar.
+    let ours = false, sx = 0, sy = 0;
+    this.registerDomEvent(window, 'touchstart', (e: TouchEvent) => {
+      ours = !!(e.target instanceof Node && this.deskEl.contains(e.target)) && !document.querySelector('.modal-container');
+      if (!ours) return;
+      const t = e.touches[0];
+      if (t) { sx = t.clientX; sy = t.clientY; }
+      e.stopPropagation();
+    }, { capture: true, passive: true });
+    this.registerDomEvent(window, 'touchmove', (e: TouchEvent) => {
+      if (!ours) return;
+      e.stopPropagation();
+      const t = e.touches[0];
+      // Sideways, or two fingers: the page's alone, not even the window bouncing.
+      if (e.touches.length > 1 || (t && Math.abs(t.clientX - sx) > Math.abs(t.clientY - sy))) e.preventDefault();
+    }, { capture: true, passive: false });
+  }
+
+  private listenForLens() {
+    this.keepTouches();
+    const touches = new Map<number, { x: number; y: number }>();
+    let start: { d: number; s: number; x: number; y: number; cx: number; cy: number } | null = null;
+    let drag: { px: number; py: number; x: number; y: number } | null = null;
+    let lastTap = 0, tapX = 0, tapY = 0, tapTimer = 0;
+    let downAt: { x: number; y: number } | null = null;
+    const desk = this.deskEl;
+    const local = (cx: number, cy: number) => { const r = desk.getBoundingClientRect(); return { x: cx - r.left, y: cy - r.top }; };
+
+    desk.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'touch' || this.inker?.tool) return;
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size === 1) downAt = { x: e.clientX, y: e.clientY };
+      if (touches.size === 2) {
+        const [a, b] = [...touches.values()];
+        const mid = local((a.x + b.x) / 2, (a.y + b.y) / 2);
+        start = { d: Math.hypot(a.x - b.x, a.y - b.y), s: this.lens.s, x: this.lens.x, y: this.lens.y, cx: mid.x, cy: mid.y };
+        drag = null;
+      } else if (touches.size === 1 && this.lens.s > 1.01) {
+        drag = { px: e.clientX, py: e.clientY, x: this.lens.x, y: this.lens.y };
+      }
+    });
+    desk.addEventListener('pointermove', e => {
+      if (!touches.has(e.pointerId)) return;
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size === 2 && start) {
+        e.preventDefault();
+        const [a, b] = [...touches.values()];
+        const k = Math.hypot(a.x - b.x, a.y - b.y) / start.d;
+        const s = Math.max(1, Math.min(5, start.s * k));
+        // The point between the fingers stays under the fingers.
+        const mid = local((a.x + b.x) / 2, (a.y + b.y) / 2);
+        const bx = (start.cx - start.x) / start.s, by = (start.cy - start.y) / start.s;
+        this.setLens(s, mid.x - bx * s, mid.y - by * s);
+      } else if (drag && touches.size === 1) {
+        e.preventDefault();
+        this.setLens(this.lens.s, drag.x + e.clientX - drag.px, drag.y + e.clientY - drag.py);
+      }
+    }, { passive: false });
+    const up = (e: PointerEvent) => {
+      if (!touches.has(e.pointerId)) return;
+      const p = touches.get(e.pointerId)!;
+      touches.delete(e.pointerId);
+      if (touches.size < 2) start = null;
+      if (touches.size === 0) drag = null;
+      // A double tap: the tapped page fills the screen's width, or back to the spread.
+      if (e.type !== 'pointerup' || touches.size) return;
+      const moved = Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10 || (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 10);
+      if (moved) return;
+      const now = performance.now();
+      const near = Math.hypot(p.x - tapX, p.y - tapY) < 30;
+      window.clearTimeout(tapTimer);
+      if (now - lastTap < 300 && near) {
+        lastTap = 0;
+        this.doubleTap(p.x, p.y);
+        return;
+      }
+      lastTap = now; tapX = p.x; tapY = p.y;
+      // A single tap near either side of a phone turns, the way every reading app does:
+      // it is the one control that cannot be hidden behind anything.
+      const t = e.target as HTMLElement;
+      if (!document.body.hasClass('is-mobile') || t.closest('a, button, input, textarea, .sb-ask, .sb-bar, mark, .sb-note-dot, .mermaid, .sb-anim')) return;
+      if (!(document.getSelection()?.isCollapsed ?? true)) return;
+      const r = desk.getBoundingClientRect();
+      const at = (p.x - r.left) / r.width;
+      const dir = at < 0.25 ? -1 : at > 0.75 ? 1 : 0;
+      if (!dir) return;
+      tapTimer = window.setTimeout(() => {
+        const pinchedIn = this.upright() ? this.lens.s > this.pageViewScale() * 1.05 : this.lens.s > 1.01;
+        if (!pinchedIn) this.turn(dir);
+      }, 300);
+    };
+    desk.addEventListener('pointerup', up);
+    desk.addEventListener('pointercancel', up);
+  }
+
+  private doubleTap(cx: number, cy: number) {
+    const g = this.geo;
+    if (!g) return;
+    if (this.upright()) {
+      const page = this.pageViewScale();
+      if (this.lens.s > page * 1.05) { this.placeSide(true); return; }
+      const desk = this.deskEl.getBoundingClientRect();
+      const px = cx - desk.left, py = cy - desk.top, s = page * 1.8;
+      const bx = (px - this.lens.x) / this.lens.s, by = (py - this.lens.y) / this.lens.s;
+      this.setLens(s, px - bx * s, py - by * s, true, true);
+      return;
+    }
+    if (this.lens.s > 1.01) { this.setLens(1, 0, 0, true); return; }
+    const desk = this.deskEl.getBoundingClientRect();
+    const spread = this.spreadEl.getBoundingClientRect();
+    const pageW = g.pageW * g.scale;
+    // Which page was tapped, and how far it has to grow to fill the width.
+    const right = g.double && cx - spread.left > pageW;
+    const pageLeft = spread.left - desk.left + (right ? pageW : 0);
+    const s = Math.min(5, (desk.width - 8) / pageW);
+    const y = -((cy - desk.top) * s - (cy - desk.top));
+    this.setLens(s, 4 - pageLeft * s, Math.min(0, y), true);
+  }
+
+
 
   private buildScrubber() {
     const scrub = this.deskEl.createDiv({ cls: 'sb-scrub', attr: { 'aria-label': 'Go to page' } });
@@ -1841,7 +3299,7 @@ export class ReaderView extends ItemView {
     const tip = (clientY: number) => {
       const g = pageAt(clientY);
       const e = this.entries[this.map.fromGlobal(g).entry];
-      this.scrubTip.setText(`${e ? (e.kind === 'cover' ? 'Cover' : this.titleOf(e)) : ''} · ${g + 1}`);
+      this.scrubTip.setText(`${e ? (e.kind === 'cover' ? 'Cover' : e.kind === 'back' ? 'Back cover' : this.titleOf(e)) : ''} · ${g + 1}`);
       this.scrubTip.style.top = `${clientY - scrub.getBoundingClientRect().top}px`;
     };
     let dragging = false;
@@ -1858,7 +3316,40 @@ export class ReaderView extends ItemView {
 
   // ── the vault changed ───────────────────────────────────────────────────
 
+  // ── a note that changed under the reader ────────────────────────────────
+  //
+  // A copy of the spread exactly as it stands, laid over itself. The book goes on
+  // working underneath: pages are thrown away, laid out again and drawn, and none of
+  // that is seen. What is seen is the page being read, with a light passing over it,
+  // and then the new page fading up through it.
+
+  private holdPage(): HTMLElement | null {
+    if (!this.spreadEl?.childElementCount) return null;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
+    const ghost = this.spreadEl.cloneNode(true) as HTMLElement;
+    ghost.addClass('sb-reflow');
+    ghost.setAttr('aria-hidden', 'true');
+    // The spread is a point with its pages hung off it, so the copy is given the size of
+    // the pages: the light has to have something to pass over.
+    const g = this.geo;
+    if (g) {
+      ghost.style.width = `${(g.double ? 2 : 1) * g.pageW}px`;
+      ghost.style.height = `${g.pageH}px`;
+    }
+    // Anything that draws itself is already drawn in the copy; nothing in it may move.
+    for (const el of Array.from(ghost.querySelectorAll('.sb-ribbon, .sb-ask-dot, .sb-mark'))) el.remove();
+    this.lensEl.appendChild(ghost);
+    return ghost;
+  }
+
+  private letGo(ghost: HTMLElement | null) {
+    if (!ghost) return;
+    ghost.addClass('is-going');
+    window.setTimeout(() => ghost.remove(), 520);
+  }
+
   fileModified(file: TFile) {
+    this.find?.invalidate(file.path);
     if (!this.entryIndex.has(file.path)) return;
     this.later('mod:' + file.path, 300, async () => {
       const i = this.entryIndex.get(file.path);
@@ -1867,6 +3358,10 @@ export class ReaderView extends ItemView {
       if (reconcileHeadings(this.plugin.data.progress, file.path, headings)) this.plugin.save();
       const shown = this.map.spread(this.pos, !!this.geo?.double).some(s => s.entry === i);
       const anchor = shown ? this.captureAnchor() : null;
+      // The note is about to be laid out again, which empties the page and fills it back
+      // in. Held over the desk while that happens, the reader sees the page they were
+      // reading, lit by a slow sweep, and then the new one under it.
+      const held = shown ? this.holdPage() : null;
       const f = this.flows.get(file.path);
       if (f) { destroyFlow(f); this.flows.delete(file.path); }
       this.measures.delete(file.path);
@@ -1875,6 +3370,7 @@ export class ReaderView extends ItemView {
         this.rebuildMap();
         if (anchor) this.restoreAnchor(anchor);
         this.renderSpread();
+        this.letGo(held);
       } else {
         this.mapChanged();
       }
@@ -1884,6 +3380,7 @@ export class ReaderView extends ItemView {
   }
 
   structureChanged() {
+    this.find?.invalidate();
     this.later('structure', 300, () => {
       const e = this.entries[this.pos.entry];
       void this.loadBook(this.afterTear || (e ? { id: e.id, local: this.pos.local } : undefined));
@@ -2000,12 +3497,173 @@ export class ReaderView extends ItemView {
   }
 
   reload() {
+    this.find?.invalidate();
     const e = this.entries[this.pos.entry];
     void this.loadBook(e ? { id: e.id, local: this.pos.local } : undefined).then(() => this.progressChanged());
   }
 }
 
+// A search hit's words in the laid-out page: the element the words start in, so the page it
+// fell on can be worked out and the reader's eye taken straight to it. Diagrams and the
+// reader's own marks are not the note's text, exactly as for a highlight.
+const FIND_SKIP = 'svg, .mermaid, button, .sb-check, .copy-code-button, .sb-note-dot, .sb-ph, .math, .sb-ink';
+
+function findText(flowEl: HTMLElement, quote: string): HTMLElement | null {
+  const want = quote.replace(/\s+/g, ' ').trim().toLowerCase();
+  if (want.length < 3) return null;
+  const walker = document.createTreeWalker(flowEl, NodeFilter.SHOW_TEXT, {
+    acceptNode: n => (n.parentElement?.closest(FIND_SKIP) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+  });
+  // The line is looked for whole first, then by its opening words, because what the note
+  // says in Markdown and what the page shows are never quite the same string.
+  for (const needle of [want, want.slice(0, 40), want.slice(0, 18)]) {
+    if (needle.length < 6) continue;
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const text = (n as Text).data.replace(/\s+/g, ' ').toLowerCase();
+      if (text.includes(needle.trim())) {
+        const el = (n as Text).parentElement;
+        const block = el?.closest<HTMLElement>('p, li, td, th, pre, blockquote, h1, h2, h3, h4, h5, h6, .callout');
+        return block || el || null;
+      }
+    }
+    (walker as unknown as { currentNode: Node }).currentNode = flowEl;
+  }
+  return null;
+}
+
 // Obsidian draws a diagram a moment after the text; this waits for it, a few seconds at most.
+const TURN_DIAGRAMS = false;
+
+// Where a drawing can be cut across without cutting through a box or a label: the gaps
+// between its rows, in its own pixels from the top. Returned as the strips between those
+// cuts, the smallest merged into their neighbours.
+function stripsOf(svg: SVGSVGElement, h: number, least: number): Array<[number, number]> | null {
+  const box = svg.getBoundingClientRect();
+  if (!box.height || !h) return null;
+  const k = box.height / h;
+  // Boxes and labels of every kind of diagram: flowchart nodes and edge labels, sequence
+  // actors, messages and notes, states. Not lifelines or activation bars, which run the
+  // whole height and may be cut across like any line.
+  const parts = svg.querySelectorAll([
+    '.pele-node', '.pele-edge-labels > *', '.pele-cluster-title', '.pele-actor', '.pele-message', '.pele-note',
+    '.pele-state', '.pele-entity', '.pele-class', 'g.node', 'g.edgeLabel', '.mindmap-node', 'g.cluster-label',
+  ].join(', '));
+  const spans = Array.from(parts)
+    .map(n => n.getBoundingClientRect())
+    .filter(r => r.height > 0)
+    .map(r => [(r.top - box.top) / k - 5, (r.bottom - box.top) / k + 5] as [number, number])
+    .sort((a, b) => a[0] - b[0]);
+  if (spans.length < 2) return null;
+  // Everything that is drawn, as one run of covered rows; what is left between are gaps.
+  const covered: Array<[number, number]> = [];
+  for (const sp of spans) {
+    const last = covered[covered.length - 1];
+    if (last && sp[0] <= last[1]) last[1] = Math.max(last[1], sp[1]);
+    else covered.push([sp[0], sp[1]]);
+  }
+  const cuts = covered.slice(1).map((c, j) => Math.round((covered[j][1] + c[0]) / 2)).filter(y => y > 0 && y < h);
+  const strips: Array<[number, number]> = [];
+  let from = 0;
+  for (const y of [...cuts, h]) {
+    if (y - from < least && y !== h) continue;
+    strips.push([from, y]);
+    from = y;
+  }
+  // A last strip too small to stand alone joins the one before.
+  if (strips.length > 1 && strips[strips.length - 1][1] - strips[strips.length - 1][0] < least) {
+    const tail = strips.pop()!;
+    strips[strips.length - 1][1] = tail[1];
+  }
+  return strips;
+}
+
+// The drawing as strips, one under the other, each a window onto its own part of it: the
+// page may end between any two, and the drawing goes on at the top of the next.
+function sliceInto(el: HTMLElement, holder: HTMLElement, svg: SVGSVGElement, w: number, strips: Array<[number, number]>) {
+  holder.empty();
+  strips.forEach(([a, b], n) => {
+    const strip = holder.createDiv({ cls: 'sb-dstrip' });
+    strip.style.width = `${w}px`;
+    strip.style.height = `${b - a}px`;
+    const part = (n === 0 ? svg : svg.cloneNode(true)) as SVGSVGElement;
+    part.style.setProperty('margin-top', `${-a}px`, 'important');
+    strip.appendChild(part);
+  });
+  el.addClass('is-sliced');
+  el.style.breakInside = 'auto';
+}
+
+// What a drawing looks like on the page, carried onto a copy of it: the computed colour,
+// line, and letter of every part, written inline so they hold outside the book.
+const BAKED = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-opacity',
+  'stroke-linecap', 'stroke-linejoin', 'opacity', 'filter', 'font-family', 'font-size', 'font-weight',
+  'font-style', 'letter-spacing', 'color', 'background-color', 'line-height', 'white-space', 'text-anchor',
+  'dominant-baseline', 'visibility', 'overflow', 'paint-order'];
+function bakedCopy(svg: SVGSVGElement, tag: string): SVGSVGElement {
+  const copy = detachedCopy(svg, tag);
+  const from = [svg, ...Array.from(svg.querySelectorAll<Element>('*'))];
+  const to = [copy, ...Array.from(copy.querySelectorAll<Element>('*'))];
+  if (from.length !== to.length) return copy;
+  from.forEach((src, i) => {
+    const dst = to[i] as HTMLElement | SVGElement;
+    if (src.localName === 'style' || src.localName === 'defs') return;
+    const cs = getComputedStyle(src);
+    for (const p of BAKED) {
+      const v = cs.getPropertyValue(p);
+      if (v) dst.style.setProperty(p, v, 'important');
+    }
+    if (cs.display === 'none') dst.style.setProperty('display', 'none', 'important');
+  });
+  return copy;
+}
+
+// The paper and ink a picture sits on in the book.
+function paperOf(el: HTMLElement): { bg: string; ink: string } {
+  const cs = getComputedStyle(el);
+  const ink = cs.getPropertyValue('--sb-ink').trim() || cs.color;
+  // The page's paper is a token, not a background on a box above the drawing: the paper
+  // and the viewport are separate layers, so walking up the tree finds the desk, which is
+  // the dark board the book lies on, and a drawing lifted onto it came out black.
+  const paper = cs.getPropertyValue('--sb-paper').trim();
+  if (paper) return { bg: paper, ink };
+  for (let n: HTMLElement | null = el; n; n = n.parentElement) {
+    if (n.classList.contains('sb-desk') || n.classList.contains('sb-spread')) break;
+    const bg = getComputedStyle(n).backgroundColor;
+    if (bg && bg !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(bg)) return { bg, ink };
+  }
+  return { bg: 'var(--background-primary)', ink };
+}
+
+// A copy of a drawing that nothing else will touch: its ids renamed, and every reference to
+// them with them, so its arrowheads and fills point at its own and not at the original's.
+/** A phone: Obsidian marks the page with is-phone; Platform says the same, when it says. */
+function onPhone(): boolean {
+  return document.body.hasClass('is-phone') || Platform.isPhone
+    || (document.body.hasClass('is-mobile') && Math.min(window.screen.width, window.screen.height) < 600);
+}
+
+const wait = (ms: number) => new Promise<void>(r => window.setTimeout(r, ms));
+
+function detachedCopy(svg: SVGSVGElement, tag: string): SVGSVGElement {
+  const copy = svg.cloneNode(true) as SVGSVGElement;
+  const named = [copy, ...Array.from(copy.querySelectorAll<Element>('[id]'))].filter(e => e.id);
+  const map = new Map(named.map(e => [e.id, `${e.id}-${tag}`] as const));
+  if (!map.size) return copy;
+  const ids = [...map.keys()].sort((a, b) => b.length - a.length);
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const rename = (text: string) => ids.reduce((t, id) => t.replace(new RegExp(`#${esc(id)}(?![\\w-])`, 'g'), `#${map.get(id)}`), text);
+  for (const e of named) e.id = map.get(e.id)!;
+  for (const e of [copy, ...Array.from(copy.querySelectorAll<Element>('*'))]) {
+    for (const a of Array.from(e.attributes)) {
+      if (a.name === 'id' || !a.value.includes('#')) continue;
+      const next = rename(a.value);
+      if (next !== a.value) e.setAttribute(a.name, next);
+    }
+    if (e.localName === 'style' && e.textContent?.includes('#')) e.textContent = rename(e.textContent);
+  }
+  return copy;
+}
+
 function waitForSvg(el: HTMLElement, ms = 3000): Promise<SVGSVGElement | null> {
   const found = () => el.querySelector<SVGSVGElement>(':scope svg[viewBox], :scope svg');
   return new Promise(resolve => {
@@ -2038,4 +3696,21 @@ function findHeading(headings: KeyedHeading[], subpath: string): number {
   if (!last || last.startsWith('^')) return -1;
   const key = baseKey(last);
   return headings.findIndex(h => keyOf(h.key) === key);
+}
+
+// The size of the words in a diagram as it was drawn: its labels' type, in its own units.
+// How much a diagram may be grown. A sparse one is left at the size it was drawn; a
+// crowded one, whose labels shrink as it fills, is allowed the full rescue.
+function growLimit(svg: SVGSVGElement): number {
+  const parts = svg.querySelectorAll('.node, .actor, .statediagram-state, .task, .classGroup, .entityBox').length;
+  if (parts <= 4) return 1;
+  if (parts <= 9) return 1.2;
+  return 1.7;
+}
+
+function diagramFontSize(svg: SVGSVGElement): number {
+  const label = svg.querySelector<SVGElement | HTMLElement>('text, .nodeLabel, foreignObject span, foreignObject div');
+  // The computed size is the one the diagram was laid out in, before any scaling to fit.
+  const px = label ? parseFloat(getComputedStyle(label).fontSize) : NaN;
+  return Math.max(9, Math.min(24, Number.isFinite(px) && px > 0 ? px : 14));
 }

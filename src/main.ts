@@ -8,17 +8,33 @@
 import { FileSystemAdapter, FuzzySuggestModal, Notice, Plugin, TFile, TFolder, type App, type TAbstractFile, type WorkspaceLeaf } from 'obsidian';
 import { keyHeadings, parseHeadings, type KeyedHeading } from './core/headings.ts';
 import { renameInList, renamePath, setFile, setHeading, type Progress } from './core/progress.ts';
-import { renameAnnotations, type Annotation, type Annotations, type Color } from './core/anchors.ts';
+import { locate, newId, renameAnnotations, type Annotation, type Annotations, type Color } from './core/anchors.ts';
 import { ReaderView, VIEW_TYPE } from './ui/reader.ts';
+import { AskBar } from './ui/ask.ts';
+import { NewBookModal } from './ui/newbook.ts';
 import { StudyBookSettingTab } from './ui/settings.ts';
 import { LIBRARY_TYPE, LibraryView } from './ui/library.ts';
+import { buildNotePrompt, buildOutlinePrompt, KIND_LOOK, NOTE_SYSTEM, OUTLINE_SYSTEM, parseOutline, planFiles, safeName, bookFolder, type BookKind, type BookPlan, type BookWish } from './core/newbook.ts';
 import { PALETTE } from './ui/colors.ts';
+import { TEXT_SIZES } from './ui/geometry.ts';
 import { RenameModal } from './ui/rename.ts';
+import { History, type Data as HistoryData, type Step, type Store } from './core/history.ts';
 import { buildBook } from './core/book.ts';
+import { mergeLists, mergeMaps, remapMoved } from './core/remap.ts';
+import { handleUri, STATUS_FILE, StudyBookApi } from './ui/api.ts';
 import type { Ink, InkColor, InkStore } from './core/ink.ts';
+import { ASK_DEFAULTS, buildPrompt, cleanGloss, cliArgs, contextFor, GLOSS, GLOSS_SYSTEM, putAsk, readResult, SYSTEM, trailOf, uuid, type Ask, type AskSettings, type Asks } from './core/ask.ts';
+import { cliPath, runClaude } from './core/claude.ts';
+import { readText, type Scan } from './core/disk.ts';
+import { arrange, importFiles, type ImportPlan } from './core/import.ts';
+import { dropBookmark, renameBookmarks, toggleBookmark, type Bookmark } from './core/bookmarks.ts';
+import { applyEdits, buildEditPrompt, chapterOf, CHAPTER_SYSTEM, EDIT_SYSTEM, noteForPrompt, outline, parseEdits, type Edit, type EditPlan } from './core/edit.ts';
+
 
 export interface Settings {
   fontSize: number;
+  /** The reading text size on the page, in book pixels; 18 is the book's own. */
+  textSize?: number;
   /** The book's typeface: Apple's system face, a serif, or a handwriting face (Kalam). */
   font: 'default' | 'serif' | 'hand';
   /** How the pages are bound: rings down the spine, or a sewn spine. */
@@ -39,21 +55,42 @@ export interface Settings {
   justify: boolean;
   /** File names left out of every book. */
   alwaysSkip: string[];
+  /** Asking Claude about a passage, through the CLI this machine is signed in to. */
+  ask: AskSettings;
+  /** On a phone: the same book as on the desktop (the default), or a page of its own. */
+  phone?: 'book' | 'reflow';
 }
 
 export interface BookState {
   exclude: string[];
   order: string[];
   position?: { id: string; local: number };
+  /**
+   * The paper this one book is read on. A book made as a notebook stays a notebook
+   * without making every other book one, and the app's own setting is what a book
+   * without this falls back to.
+   */
+  look?: { font?: Settings['font']; binding?: Settings['binding'] };
+  /** What was asked for when it was made, so it can be said again or changed. */
+  wish?: BookWish;
 }
 
 const BACKUP_DIR = '.studybook';
 const BACKUP = `${BACKUP_DIR}/data.json`;
+/** This run of the app, so its own writes can be told from another device's. */
+const SESSION = Math.random().toString(36).slice(2, 10);
 const SNAPSHOTS = `${BACKUP_DIR}/backups`;
+
+// The title a note is given when it was brought in without one: its own file name, as the
+// book will show it in the contents.
+function titleFor(path: string): string {
+  const name = path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, '');
+  return name.replace(/^\d+[-_. ]+/, '') || name;
+}
 
 // Something worth keeping: any tick, highlight, drawing or colour at all.
 function hasWork(d: Data): boolean {
-  return [d.progress, d.annotations, d.ink, d.colors, d.tasks].some(o => Object.keys(o || {}).length > 0);
+  return [d.progress, d.annotations, d.ink, d.colors, d.tasks, d.asks, d.bookmarks].some(o => Object.keys(o || {}).length > 0);
 }
 
 export interface Data {
@@ -74,12 +111,16 @@ export interface Data {
   /** Checklist items ticked or unticked in the book, by note path and item text; the
    *  note's own [x] stays as it was written. */
   tasks: Record<string, Record<string, boolean>>;
+  /** Threads asked about a passage, by note path. */
+  asks: Asks;
+  /** Lines, pictures and pages kept to come back to. */
+  bookmarks: Bookmark[];
   lastBook?: string;
 }
 
 const DEFAULTS: Data = {
   version: 1,
-  settings: { fontSize: 18, font: 'default', binding: 'spiral', layout: 'auto', justify: false, alwaysSkip: ['CLAUDE.md', 'AGENTS.md'] },
+  settings: { fontSize: 18, font: 'default', binding: 'spiral', layout: 'auto', justify: false, alwaysSkip: ['CLAUDE.md', 'AGENTS.md'], ask: { ...ASK_DEFAULTS } },
   books: {},
   progress: {},
   annotations: {},
@@ -88,6 +129,8 @@ const DEFAULTS: Data = {
   shelf: [],
   archived: [],
   tasks: {},
+  asks: {},
+  bookmarks: [],
 };
 
 // What every note's headings are, read once per change. The reader, the contents and the
@@ -128,21 +171,32 @@ export class HeadingIndex {
 export default class StudyBookPlugin extends Plugin {
   data: Data = structuredClone(DEFAULTS);
   index!: HeadingIndex;
+  /**
+   * What everything else talks to: another plugin, a script, an agent. Reachable as
+   * `app.plugins.plugins.studybook.api`, and documented in docs/API.md.
+   */
+  api!: StudyBookApi;
+  private statusTimer: number | null = null;
   private saveTimer: number | null = null;
 
   async onload() {
     this.index = new HeadingIndex(this.app);
+    this.api = new StudyBookApi(this.app, this);
+    this.registerObsidianProtocolHandler('studybook', params => handleUri(this, params as Record<string, string>));
     await this.load_();
+    this.recordPhoneErrors();
     // The copy in the vault is made at once, not only at the next change.
     void this.writeBackup();
 
     this.registerView(VIEW_TYPE, leaf => new ReaderView(leaf, this));
     this.registerView(LIBRARY_TYPE, leaf => new LibraryView(leaf, this));
+
     this.registerHoverLinkSource(VIEW_TYPE, { display: 'StudyBook', defaultMod: false });
     this.addSettingTab(new StudyBookSettingTab(this.app, this));
 
     this.addRibbonIcon('book-open', 'StudyBook library', () => void this.openLibrary());
 
+    this.addCommand({ id: 'new-book', name: 'Make a new book…', callback: () => this.newBook() });
     this.addCommand({ id: 'open-library', name: 'Open the library', callback: () => void this.openLibrary() });
     this.addCommand({ id: 'continue-reading', name: 'Continue reading', callback: () => this.continueReading() });
     this.addCommand({ id: 'open-book', name: 'Open a folder as a book…', callback: () => new BookPicker(this.app, this).open() });
@@ -166,13 +220,19 @@ export default class StudyBookPlugin extends Plugin {
     this.addCommand({ id: 'next-page', name: 'Next page', checkCallback: inReader(v => v.turn(1)) });
     this.addCommand({ id: 'previous-page', name: 'Previous page', checkCallback: inReader(v => v.turn(-1)) });
     this.addCommand({ id: 'toggle-contents', name: 'Show or hide contents', checkCallback: inReader(v => v.toggleContents()) });
+    this.addCommand({ id: 'search-book', name: 'Search this book', checkCallback: inReader(v => v.find.open()) });
     this.addCommand({ id: 'toggle-layout', name: 'Switch between one and two pages', checkCallback: inReader(v => v.toggleLayout()) });
-    this.addCommand({ id: 'text-bigger', name: 'Bigger (zoom in)', checkCallback: inReader(() => this.setZoom((this.data.settings.zoom ?? 1) * 1.1)) });
-    this.addCommand({ id: 'text-smaller', name: 'Smaller (zoom out)', checkCallback: inReader(() => this.setZoom((this.data.settings.zoom ?? 1) / 1.1)) });
+    this.addCommand({ id: 'undo', name: 'Undo', checkCallback: inReader(() => void this.undo()) });
+    this.addCommand({ id: 'redo', name: 'Redo', checkCallback: inReader(() => void this.redo()) });
+    this.addCommand({ id: 'text-bigger', name: 'Text bigger', checkCallback: inReader(() => this.stepText(1)) });
+    this.addCommand({ id: 'text-smaller', name: 'Text smaller', checkCallback: inReader(() => this.stepText(-1)) });
+    this.addCommand({ id: 'zoom-in', name: 'Zoom in', checkCallback: inReader(() => this.setZoom((this.data.settings.zoom ?? 1) * 1.1)) });
+    this.addCommand({ id: 'zoom-out', name: 'Zoom out', checkCallback: inReader(() => this.setZoom((this.data.settings.zoom ?? 1) / 1.1)) });
     this.addCommand({ id: 'zoom-fit', name: 'Fit the book to the pane', checkCallback: inReader(() => this.setZoom(1)) });
     this.addCommand({ id: 'annotate', name: 'Annotate on or off (starts with the arrow)', checkCallback: inReader(v => v.inker.setTool(v.inker.tool ? null : 'arrow')) });
     this.addCommand({ id: 'highlighter', name: 'Highlighter on or off', checkCallback: inReader(v => v.annotator.toggleMode()) });
     this.addCommand({ id: 'full-screen', name: 'Read full screen', checkCallback: inReader(v => v.toggleFullscreen()) });
+    this.addCommand({ id: 'revise-mode', name: 'Revise mode: hide the answers', checkCallback: inReader(v => v.toggleRevise()) });
     this.addCommand({ id: 'mark-spread-done', name: 'Mark the topics on these pages done', checkCallback: inReader(v => v.markSpread(true)) });
 
     this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => {
@@ -192,6 +252,12 @@ export default class StudyBookPlugin extends Plugin {
     // Vault events only after the vault has loaded: before that, every file in it arrives
     // as a "create", which is not news.
     this.app.workspace.onLayoutReady(() => {
+      // The library is a tab of the sidebar from the moment the plugin is on, and goes back
+      // if something takes it away.
+      void this.ensureLibrary();
+      this.registerEvent(this.app.workspace.on('layout-change', () => void this.ensureLibrary()));
+      this.rehomeMoved();
+      void this.writeStatus();
       this.registerEvent(this.app.vault.on('create', f => this.vaultChanged(f)));
       this.registerEvent(this.app.vault.on('delete', f => { this.index.forget(f.path); this.vaultChanged(f); this.views().forEach(v => v.deleted(f.path)); }));
       this.registerEvent(this.app.vault.on('rename', (f, old) => this.renamed(f, old)));
@@ -204,7 +270,86 @@ export default class StudyBookPlugin extends Plugin {
   }
 
   onunload() {
+    this.unloading = true;
+    if (this.statusTimer !== null) window.clearTimeout(this.statusTimer);
     if (this.saveTimer !== null) { window.clearTimeout(this.saveTimer); void this.saveData(this.data); void this.writeBackup(); }
+  }
+
+  // Notes moved while Obsidian was closed, by a script or in Finder, arrive as a deletion
+  // and a creation rather than as a rename, so everything kept for them is stranded on a
+  // path that is no longer there. Each one whose file name points at exactly one note in
+  // the vault is brought home; anything doubtful is left exactly as it is, so nobody has to
+  // wonder whether their highlights were quietly moved somewhere wrong.
+  private rehomeMoved() {
+    const stores: Array<[string, Record<string, unknown>]> = [
+      ['progress', this.data.progress as unknown as Record<string, unknown>],
+      ['annotations', this.data.annotations as unknown as Record<string, unknown>],
+      ['ink', this.data.ink as unknown as Record<string, unknown>],
+      ['tasks', this.data.tasks as unknown as Record<string, unknown>],
+    ];
+    const saved = new Set<string>();
+    for (const [, store] of stores) for (const k of Object.keys(store || {})) if (k.endsWith('.md')) saved.add(k);
+    if (!saved.size) return;
+
+    const vault = this.app.vault.getMarkdownFiles().map(f => f.path);
+    const moves = remapMoved([...saved], vault);
+    if (!moves.length) return;
+
+    // One store at a time: a note already ticked at its new path can still take back the
+    // highlights stranded at its old one. Where both ends hold the same kind of mark, the
+    // one already at the new path stays and the stranded one is left where it is, because
+    // merging two sets of highlights is not something to guess at.
+    let brought = 0, left = 0, merged = 0;
+    const touched = new Set<string>();
+    for (const m of moves) {
+      for (const [, store] of stores) {
+        if (!store || store[m.from] === undefined) continue;
+        const stranded = store[m.from];
+        const already = store[m.to];
+        if (already === undefined) store[m.to] = stranded;
+        else if (Array.isArray(already) && Array.isArray(stranded)) {
+          const before = already.length;
+          store[m.to] = mergeLists(already as Array<{ id: string }>, stranded as Array<{ id: string }>);
+          merged += (store[m.to] as unknown[]).length - before;
+        } else if (already && stranded && typeof already === 'object' && typeof stranded === 'object') {
+          const before = Object.keys(already).length;
+          store[m.to] = mergeMaps(already as Record<string, unknown>, stranded as Record<string, unknown>);
+          merged += Object.keys(store[m.to] as object).length - before;
+        } else { left++; continue; }
+        delete store[m.from];
+        brought++;
+        touched.add(m.to);
+      }
+    }
+    if (!brought && !left) return;
+    this.history.clear();
+    this.save();
+    this.views().forEach(v => v.structureChanged());
+    this.libraries().forEach(l => l.refreshSoon());
+    console.info('StudyBook: notes that moved while it was closed', { moves, brought, left, merged });
+    const note = touched.size === 1 ? '1 note' : `${touched.size} notes`;
+    new Notice(brought
+      ? `StudyBook: ${note} had moved; what was marked on ${touched.size === 1 ? 'it' : 'them'} came back${merged ? `, ${merged} joined with marks already there` : ''}`
+      : 'StudyBook: some marks belong to notes that moved, and were left alone');
+  }
+
+
+  // A small, readable summary of the same facts the api answers with, kept in the vault so
+  // anything that can only read files, including while Obsidian is shut, can see where the
+  // reading has got to. It is a report, never a source of truth: deleting it loses nothing.
+  async writeStatus() {
+    try {
+      const a = this.app.vault.adapter;
+      if (!(await a.exists(BACKUP_DIR))) await a.mkdir(BACKUP_DIR);
+      await a.write(STATUS_FILE, JSON.stringify(this.api.status(), null, 2));
+    } catch (e) {
+      console.warn('StudyBook: could not write .studybook/status.json', e);
+    }
+  }
+
+  statusSoon() {
+    if (this.statusTimer !== null) window.clearTimeout(this.statusTimer);
+    this.statusTimer = window.setTimeout(() => { this.statusTimer = null; void this.writeStatus(); }, 2000);
   }
 
   // ── data ────────────────────────────────────────────────────────────────
@@ -288,15 +433,28 @@ export default class StudyBookPlugin extends Plugin {
       shelf: raw?.shelf || [],
       archived: raw?.archived || [],
       tasks: raw?.tasks || {},
+      asks: raw?.asks || {},
+      bookmarks: Array.isArray(raw?.bookmarks) ? raw!.bookmarks : [],
     };
+    // A book opened before there was anything to ask has no settings for it.
+    data.settings.ask = { ...ASK_DEFAULTS, ...(raw?.settings?.ask || {}) };
+    // What an earlier version kept here for reading the job market.
+    const old = data as unknown as Record<string, unknown>;
+    delete old.market; delete old.keys; delete old.libraryName;
     // Earlier names for the typeface.
     const f = data.settings.font as string;
     if (f !== 'serif' && f !== 'hand') data.settings.font = 'default';
     return data;
   }
 
-  // Another device (iCloud, Sync) wrote the data file: take its version.
+  // Another device (iCloud, Sync) wrote the data file: take its version. Not our own
+  // write coming back: on a phone iCloud reports those as changes too, and loading the
+  // book again for each one, while something on the page saves after each load, kept the
+  // phone reloading the whole book every two seconds until the app stopped answering.
   async onExternalSettingsChange() {
+    const raw = (await this.loadData()) as { stamp?: string } | null;
+    if (raw?.stamp && this.ownStamps.has(raw.stamp)) return;
+    this.history.clear();
     await this.load_();
     this.views().forEach(v => v.reload());
   }
@@ -305,9 +463,17 @@ export default class StudyBookPlugin extends Plugin {
     if (this.saveTimer !== null) window.clearTimeout(this.saveTimer);
     this.saveTimer = window.setTimeout(() => {
       this.saveTimer = null;
+      // Every write carries a stamp: who wrote it and which write it was. When the file
+      // comes back as "changed elsewhere", which iCloud does to a phone's own writes, the
+      // stamp says it was ours and it is not loaded again.
+      const stamp = `${SESSION}:${++this.writes}`;
+      (this.data as unknown as { stamp?: string }).stamp = stamp;
+      this.ownStamps.add(stamp);
       void this.saveData(this.data).then(() => this.writeBackup());
     }, 400);
   }
+  private writes = 0;
+  private ownStamps = new Set<string>();
 
   book(root: string): BookState {
     return (this.data.books[root] ||= { exclude: [], order: [] });
@@ -317,13 +483,38 @@ export default class StudyBookPlugin extends Plugin {
     return this.app.workspace.getLeavesOfType(VIEW_TYPE).map(l => l.view).filter((v): v is ReaderView => v instanceof ReaderView);
   }
 
+  /** One step bigger (+1) or smaller (-1) in the reading text size. */
+  stepText(dir: number) {
+    const now = this.data.settings.textSize ?? 18;
+    const i = TEXT_SIZES.findIndex(s => s >= now);
+    const at = i < 0 ? TEXT_SIZES.length - 1 : i;
+    const next = TEXT_SIZES[Math.max(0, Math.min(TEXT_SIZES.length - 1, at + dir))];
+    if (next !== now) this.setLook({ textSize: next });
+  }
+
   setFontSize(size: number) {
     this.setZoom(size / 18);
   }
 
+  /** The paper a book is read on: its own, where it has one, and the app's where it has not. */
+  lookOf(root: string): { font: Settings['font']; binding: NonNullable<Settings['binding']> } {
+    const s = this.data.settings;
+    const own = root ? this.data.books[root]?.look : undefined;
+    return { font: own?.font ?? s.font, binding: own?.binding ?? s.binding ?? 'spiral' };
+  }
+
+  /** The same change, made to this book alone. */
+  setBookLook(root: string, patch: { font?: Settings['font']; binding?: Settings['binding'] }) {
+    if (!root) { this.setLook(patch); return; }
+    const b = this.book(root);
+    b.look = { ...b.look, ...patch };
+    this.save();
+    this.views().forEach(v => v.relayout());
+  }
+
   // A different typeface sets the text again, so the book is counted again for it; the
   // binding only changes the look.
-  setLook(patch: Partial<Pick<Settings, 'font' | 'binding' | 'layout'>>) {
+  setLook(patch: Partial<Pick<Settings, 'font' | 'binding' | 'layout' | 'textSize'>>) {
     Object.assign(this.data.settings, patch);
     this.save();
     this.views().forEach(v => v.relayout());
@@ -340,16 +531,19 @@ export default class StudyBookPlugin extends Plugin {
   // ── progress ────────────────────────────────────────────────────────────
 
   setHeading(path: string, headings: KeyedHeading[], index: number, done: boolean) {
-    setHeading(this.data.progress, path, headings, index, done);
+    this.track('progress', [path], 'Tick', () => setHeading(this.data.progress, path, headings, index, done));
     this.progressChanged();
   }
 
   setFiles(items: Array<{ path: string; headings: KeyedHeading[] }>, done: boolean) {
-    for (const it of items) setFile(this.data.progress, it.path, it.headings, done);
+    this.track('progress', items.map(it => it.path), items.length > 1 ? 'Ticks' : 'Tick', () => {
+      for (const it of items) setFile(this.data.progress, it.path, it.headings, done);
+    });
     this.progressChanged();
   }
 
   progressChanged() {
+    this.statusSoon();
     this.save();
     this.views().forEach(v => v.progressChanged());
     this.libraries().forEach(l => l.refreshSoon());
@@ -357,6 +551,34 @@ export default class StudyBookPlugin extends Plugin {
 
   libraries(): LibraryView[] {
     return this.app.workspace.getLeavesOfType(LIBRARY_TYPE).map(l => l.view).filter((v): v is LibraryView => v instanceof LibraryView);
+  }
+
+  /** A new book: a folder of notes, planned first and written only when it is agreed. */
+  newBook(parent = '') {
+    new NewBookModal(this.app, this, parent).open();
+  }
+
+  /** Whether asking is possible at all here: the CLI's own check, and the setting. */
+  canAsk(): boolean {
+    return AskBar.possible() && this.data.settings.ask.enabled;
+  }
+
+  // The library is one of the sidebar's tabs, beside the files, the search and the
+  // bookmarks, and it stays there: a reading tool that has to be summoned from a palette
+  // is a tool nobody remembers they have.
+  private ensuring = false;
+  private unloading = false;
+
+  async ensureLibrary() {
+    if (this.ensuring || this.unloading) return;
+    if (this.app.workspace.getLeavesOfType(LIBRARY_TYPE).length) return;
+    this.ensuring = true;
+    try {
+      const leaf = this.app.workspace.getLeftLeaf(false);
+      if (leaf) await leaf.setViewState({ type: LIBRARY_TYPE, active: false });
+    } finally {
+      this.ensuring = false;
+    }
   }
 
   // The library lives in the left sidebar, beside the file explorer.
@@ -372,15 +594,81 @@ export default class StudyBookPlugin extends Plugin {
 
   // ── highlights and sticky notes ─────────────────────────────────────────
 
+  // ── undo and redo ───────────────────────────────────────────────────────
+
+  history = new History();
+
+  /** A change to the book, made so it can be undone. */
+  private track<T>(store: Store, paths: string[], label: string, fn: () => T, key?: string): T {
+    const data = this.data as unknown as HistoryData;
+    const changes = this.history.snapshot(data, store, paths);
+    const out = fn();
+    this.history.record(data, label, changes, key, Date.now(), this.activeReader()?.whereNow());
+    return out;
+  }
+
+  /** For changes made elsewhere (several ticks on a spread at once). */
+  trackProgress(paths: string[], fn: () => void) {
+    this.track('progress', paths, 'Ticks', fn);
+    this.progressChanged();
+  }
+
+  // Undo and redo happen where the change was made: if that is another page, the pages
+  // turn to it first, and then it is undone in front of the reader.
+  private historyBusy = false;
+
+  async undo() { await this.stepHistory(true); }
+  async redo() { await this.stepHistory(false); }
+
+  private async stepHistory(back: boolean) {
+    if (this.historyBusy) return;
+    this.historyBusy = true;
+    try {
+      const next = back ? this.history.nextUndo() : this.history.nextRedo();
+      const reader = this.activeReader();
+      // Somewhere else: turn there, show what is about to change, then change it, and show
+      // what has come back.
+      const turned = !!(next?.where && reader && await reader.bringIntoView(next.where));
+      if (turned && next && reader) {
+        const there = reader.elementsOf(next);
+        if (there.length) { reader.pointAt(there); await new Promise(r => window.setTimeout(r, 950)); }
+      }
+      const data = this.data as unknown as HistoryData;
+      const step = back ? this.history.undo(data) : this.history.redo(data);
+      this.travelHistory(step, back ? 'Undo' : 'Redo');
+      if (turned && step && reader) window.setTimeout(() => reader.pointAt(reader.elementsOf(step)), 120);
+    } finally {
+      this.historyBusy = false;
+    }
+  }
+
+  /** The book being read: the one in front, else the last one read. */
+  activeReader(): ReaderView | null {
+    return this.app.workspace.getActiveViewOfType(ReaderView) ?? (this.lastReader?.view instanceof ReaderView ? this.lastReader.view : null) ?? this.views()[0] ?? null;
+  }
+
+  private travelHistory(step: Step | null, what: string) {
+    if (!step) { new Notice(what === 'Undo' ? 'Nothing to undo' : 'Nothing to redo', 1200); return; }
+    const paths = (store: Store) => [...new Set(step.changes.filter(c => c.store === store).map(c => c.path))];
+    paths('annotations').forEach(p => this.annotationsChanged(p));
+    paths('ink').forEach(p => this.inkChanged(p));
+    if (paths('tasks').length) this.views().forEach(v => paths('tasks').forEach(p => v.tasksChanged(p)));
+    if (paths('progress').length) this.progressChanged();
+    this.save();
+    new Notice(`${what}: ${step.label.toLowerCase()}`, 1200);
+  }
+
   addAnnotation(path: string, a: Annotation) {
-    (this.data.annotations[path] ||= []).push(a);
+    this.track('annotations', [path], 'Highlight', () => { (this.data.annotations[path] ||= []).push(a); });
     this.annotationsChanged(path);
   }
 
   /** Several highlights become one: the merged one in, the ones it swallowed out. */
   replaceAnnotations(path: string, remove: string[], add: Annotation) {
     const gone = new Set(remove);
-    this.data.annotations[path] = [...(this.data.annotations[path] || []).filter(x => !gone.has(x.id)), add];
+    this.track('annotations', [path], 'Highlight', () => {
+      this.data.annotations[path] = [...(this.data.annotations[path] || []).filter(x => !gone.has(x.id)), add];
+    });
     this.annotationsChanged(path);
   }
 
@@ -389,7 +677,9 @@ export default class StudyBookPlugin extends Plugin {
     if (!a) return;
     const recolour = (patch.color !== undefined && patch.color !== a.color) || (patch.quote !== undefined && patch.quote !== a.quote);
     const renote = patch.note !== undefined && !!patch.note.trim() !== !!a.note.trim();
-    Object.assign(a, patch, { updated: Date.now() });
+    // Typing saves as it goes: those saves are one step of the history.
+    const typing = patch.note !== undefined && patch.color === undefined && patch.quote === undefined;
+    this.track('annotations', [path], typing ? 'Note' : 'Highlight', () => { Object.assign(a, patch, { updated: Date.now() }); }, typing ? `note:${id}` : undefined);
     this.save();
     // Typing into a note only needs saving; a new colour or a note appearing or going
     // away changes what the page shows.
@@ -400,9 +690,331 @@ export default class StudyBookPlugin extends Plugin {
   deleteAnnotation(path: string, id: string) {
     const list = this.data.annotations[path];
     if (!list) return;
-    this.data.annotations[path] = list.filter(x => x.id !== id);
-    if (this.data.annotations[path].length === 0) delete this.data.annotations[path];
+    this.track('annotations', [path], 'Highlight', () => {
+      this.data.annotations[path] = list.filter(x => x.id !== id);
+      if (this.data.annotations[path].length === 0) delete this.data.annotations[path];
+    });
     this.annotationsChanged(path);
+  }
+
+  // On a phone there is no console to read. Whatever goes wrong in this plugin there is
+  // written into its own data, which syncs to the desktop, so it can be read there: the
+  // last eight, with the time, the message and where in the code it came from.
+  private recordPhoneErrors() {
+    if (!document.body.hasClass('is-mobile')) return;
+    const data = this.data as unknown as { errors?: Array<{ at: string; msg: string }> };
+    const keep = (msg: string) => {
+      data.errors = [...(data.errors || []), { at: new Date().toISOString(), msg: msg.slice(0, 1200) }].slice(-8);
+      this.save();
+    };
+    const ours = (stack: string) => /studybook/i.test(stack);
+    this.registerDomEvent(window, 'error', (e: ErrorEvent) => {
+      const stack = String(e.error?.stack || e.filename || '');
+      if (ours(stack)) keep(`${e.message}\n${stack}`);
+    });
+    this.registerDomEvent(window, 'unhandledrejection', (e: PromiseRejectionEvent) => {
+      const r = e.reason as { message?: string; stack?: string } | undefined;
+      const stack = String(r?.stack || '');
+      if (ours(stack)) keep(`${r?.message || String(e.reason)}\n${stack}`);
+    });
+    keep(`loaded ${this.manifest.version} · ${new Date().toISOString()}`);
+  }
+
+  // ── bookmarks ───────────────────────────────────────────────────────────
+
+  /** A line, a picture or a page kept, or let go if it already was. True when kept. */
+  toggleBookmark(b: Omit<Bookmark, 'id' | 'created'>): boolean {
+    const on = toggleBookmark(this.data.bookmarks, b);
+    this.save();
+    this.views().forEach(v => v.bookmarksChanged(b.path));
+    return on;
+  }
+
+  /** The words a bookmark is listed under, as the reader would say them. */
+  renameBookmark(id: string, label: string) {
+    const b = this.data.bookmarks.find(x => x.id === id);
+    if (!b || !label.trim()) return;
+    b.label = label.trim().slice(0, 120);
+    this.save();
+    this.views().forEach(v => v.bookmarksChanged(b.path));
+  }
+
+  dropBookmark(id: string) {
+    const b = this.data.bookmarks.find(x => x.id === id);
+    dropBookmark(this.data.bookmarks, id);
+    this.save();
+    if (b) this.views().forEach(v => v.bookmarksChanged(b.path));
+  }
+
+  // ── asking Claude ───────────────────────────────────────────────────────
+  /** Where the vault is on disk, or nothing when it is not on a disk we can see. */
+  vaultPath(): string {
+    const adapter = this.app.vault.adapter;
+    return adapter instanceof FileSystemAdapter ? adapter.getBasePath() : '';
+  }
+
+
+  saveAsk(path: string, ask: Ask) {
+    ask.updated = Date.now();
+    putAsk(this.data.asks, path, ask);
+    this.save();
+  }
+
+  deleteAsk(path: string, id: string) {
+    const list = this.data.asks[path];
+    if (!list) return;
+    this.data.asks[path] = list.filter(a => a.id !== id);
+    if (this.data.asks[path].length === 0) delete this.data.asks[path];
+    this.save();
+    this.views().forEach(v => v.refreshAsks(path));
+  }
+
+  /** One question, answered by the CLI this machine is signed in to. */
+  async runAsk(p: { path: string; quote: string; heading: string; around: string; diagram?: boolean; selection?: boolean }, ask: Ask, question: string, image: string | null, files: string[] = []): Promise<string> {
+    const s = this.data.settings.ask;
+    // Everything the reader can see, so they never have to say it: which book, where in
+    // the note they are, and the part of the note the words sit in.
+    const file = this.app.vault.getAbstractFileByPath(p.path);
+    const text = file instanceof TFile ? await this.app.vault.cachedRead(file) : '';
+    const bits = p.path.split('/');
+    const note = bits[bits.length - 1].replace(/\.md$/, '');
+    let prompt = buildPrompt({
+      note, book: bits.length > 1 ? bits[bits.length - 2] : undefined,
+      trail: text ? trailOf(outline(text), p.heading || '') : (p.heading ? [p.heading] : []),
+      heading: p.heading || undefined, quote: p.quote,
+      context: text ? contextFor(text, p.quote, chapterOf(text, p.heading || '')) : '',
+      around: p.around, image: image || undefined, files, diagram: p.diagram, selection: p.selection,
+    }, question);
+    // A question that names a chapter with # is sent that chapter with it.
+    const named = [...question.matchAll(/#([^\n#]{2,60})/g)].map(m => m[1].trim()).filter(Boolean);
+    if (named.length) {
+      const parts = named.map(h => chapterOf(text, h)).filter(Boolean).slice(0, 3);
+      const fence = '"""';
+      if (parts.length) {
+        prompt += `\n\nThe chapter${parts.length > 1 ? 's' : ''} they named:\n${fence}\n${parts.join('\n\n')}\n${fence}`;
+      }
+    }
+    const started = ask.turns.length > 1;
+    const cwd = this.vaultPath() || '.';
+    const run = (session: string, resume: boolean) => runClaude(cliPath(s.cli), cliArgs({
+      prompt, model: s.model, session, resume, withImage: !!image || files.length > 0, system: SYSTEM,
+    }), cwd);
+    let out: string;
+    try {
+      out = await run(ask.session, started);
+    } catch (e) {
+      // The CLI clears old sessions out. A thread whose session is gone starts a new one
+      // rather than refusing to answer; only what was said before it is lost.
+      if (!started) throw e;
+      ask.session = uuid();
+      out = await run(ask.session, false);
+    }
+    const res = readResult(out);
+    if (res.session) ask.session = res.session;
+    return res.text;
+  }
+
+  /** A question about the whole chapter, which may come back as changes to make. */
+  async runChapter(path: string, heading: string, ask: Ask, request: string, files: string[] = [], edit = false): Promise<{ text: string; plan: EditPlan | null }> {
+    const s = this.data.settings.ask;
+    const file = this.app.vault.getAbstractFileByPath(path);
+    const text = file instanceof TFile ? await this.app.vault.cachedRead(file) : '';
+    // A long note goes a part at a time: the sections the request names, else the one in
+    // front. The list of every heading always goes, so a section that was not sent can
+    // still be named back instead of being declared missing.
+    const sent = noteForPrompt(text, heading, 40_000, request);
+    const shown = sent.whole ? heading : `${sent.named.join(', ') || heading} (only ${sent.named.length > 1 ? 'these sections are' : 'this section is'} shown below)`;
+    let prompt = buildEditPrompt(path, shown, sent.text, request, outline(text).map(h => `${'#'.repeat(h.level)} ${h.text}`));
+    if (files.length) prompt += `\n\nThey attached ${files.length === 1 ? 'this file' : 'these files'}, read ${files.length === 1 ? 'it' : 'them'}:\n${files.join('\n')}`;
+    const cwd = this.vaultPath() || '.';
+    const started = ask.turns.length > 1;
+    const run = (session: string, resume: boolean) => runClaude(cliPath(s.cli), cliArgs({
+      prompt, model: s.model, session, resume, withImage: files.length > 0, system: edit ? EDIT_SYSTEM : CHAPTER_SYSTEM,
+    }), cwd);
+    let out: string;
+    try {
+      out = await run(ask.session, started);
+    } catch (e) {
+      if (!started) throw e;
+      ask.session = uuid();
+      out = await run(ask.session, false);
+    }
+    const res = readResult(out);
+    if (res.session) ask.session = res.session;
+    return { text: res.text, plan: parseEdits(res.text) };
+  }
+
+  // ── a new book ──────────────────────────────────────────────────────────
+  //
+  // The only place in StudyBook that creates files. Every path here is new: a folder that
+  // exists is never written into, and a note that exists is never overwritten.
+
+  /** The plan for a book, asked of the CLI. */
+  async runOutline(wish: BookWish): Promise<BookPlan | null> {
+    const s = this.data.settings.ask;
+    const out = await runClaude(cliPath(s.cli), cliArgs({
+      prompt: buildOutlinePrompt(wish), model: s.model, session: uuid(), resume: false,
+      withImage: false, system: OUTLINE_SYSTEM, web: wish.web,
+    }), this.vaultPath() || '.');
+    return parseOutline(readResult(out).text);
+  }
+
+  /** One note of a planned book, written out. */
+  async runNoteBody(plan: BookPlan, chapter: number, note: number, wish: BookWish): Promise<string> {
+    const s = this.data.settings.ask;
+    const ch = plan.chapters[chapter];
+    const n = ch?.notes[note];
+    if (!ch || !n) return '';
+    const out = await runClaude(cliPath(s.cli), cliArgs({
+      prompt: buildNotePrompt(plan, ch, n, wish), model: s.model, session: uuid(), resume: false,
+      withImage: false, system: NOTE_SYSTEM, web: wish.web,
+    }), this.vaultPath() || '.');
+    return readResult(out).text.trim();
+  }
+
+  /** A folder and one note in it, for somebody who would rather write it themselves. */
+  async createEmptyBook(title: string, parent = '', kind: BookKind = 'notes'): Promise<string> {
+    const name = safeName(title);
+    const root = [parent, name].filter(Boolean).join('/');
+    if (this.app.vault.getAbstractFileByPath(root)) throw new Error(`${root} already exists`);
+    await this.app.vault.createFolder(root);
+    await this.app.vault.create(`${root}/01-${name}.md`, `# ${name}\n\n## \n\n`);
+    this.book(root).look = { ...KIND_LOOK[kind] };
+    this.save();
+    this.libraries().forEach(l => l.refreshSoon());
+    return root;
+  }
+
+  /**
+   * A book made out of notes that already exist somewhere on this machine. The text is
+   * copied in exactly as it was written: nothing here asks the model for anything, and
+   * nothing is ever written back to where it came from.
+   */
+  async importBook(from: string, scan: Scan, name: string, parent: string, kind: BookKind, step: (said: string) => void): Promise<string> {
+    const folder = from.replace(/\/+$/, '');
+    const plan: ImportPlan = arrange(scan.files, name.trim() || folder.slice(folder.lastIndexOf('/') + 1));
+    const root = [parent, safeName(name) || safeName(plan.title)].filter(Boolean).join('/');
+    if (this.app.vault.getAbstractFileByPath(root)) throw new Error(`${root} already exists`);
+    const files = importFiles(plan, root);
+    if (!files.length) throw new Error('no notes in that folder');
+
+    await this.app.vault.createFolder(root);
+    for (const dir of new Set(files.map(f => f.to.slice(0, f.to.lastIndexOf('/'))))) {
+      if (!this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir);
+    }
+    const state = this.book(root);
+    state.look = { ...KIND_LOOK[kind] };
+    this.save();
+    step(`${root} made.`);
+
+    let brought = 0;
+    let missed = 0;
+    for (const f of files) {
+      const text = readText(`${folder}/${f.from}`);
+      if (text === null) { missed++; continue; }
+      if (this.app.vault.getAbstractFileByPath(f.to)) continue;
+      // A note with no heading of its own is given one, because the book is read by its
+      // headings and a note without one has nothing to tick.
+      const named = /^\s*#\s/.test(text) ? text : `# ${titleFor(f.to)}\n\n${text.replace(/^\s+/, '')}`;
+      await this.app.vault.create(f.to, named.endsWith('\n') ? named : `${named}\n`);
+      brought++;
+      if (brought % 10 === 0) step(`${brought} of ${files.length} brought in\u2026`);
+    }
+    step(`${brought} ${brought === 1 ? 'note' : 'notes'} brought in${missed ? `, ${missed} could not be read` : ''}.`);
+    if (scan.capped) step(`That folder holds more than ${files.length} notes; the rest were left behind.`);
+    this.libraries().forEach(l => l.refreshSoon());
+    return root;
+  }
+
+  /**
+   * The plan, made real: the folders, then the notes, each written as it arrives so the
+   * book can be opened while the rest is still coming.
+   */
+  async createBook(plan: BookPlan, parent: string, wish: BookWish, step: (said: string) => void): Promise<string> {
+    const root = bookFolder(plan, parent, wish.name);
+    if (this.app.vault.getAbstractFileByPath(root)) throw new Error(`${root} already exists`);
+    const files = planFiles(plan, parent, wish.name);
+    await this.app.vault.createFolder(root);
+    for (const dir of new Set(files.map(f => f.path.slice(0, f.path.lastIndexOf('/'))))) {
+      if (!this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir);
+    }
+    // How it was asked for is kept with the book: the paper it reads on, and the wish
+    // itself, so the same book can be asked for again or read differently later.
+    const state = this.book(root);
+    state.look = { ...KIND_LOOK[wish.kind] };
+    state.wish = { ...wish };
+    this.save();
+    step(`${root} made.`);
+    for (const f of files) {
+      if (this.app.vault.getAbstractFileByPath(f.path)) continue;
+      await this.app.vault.create(f.path, f.markdown);
+    }
+    step(`${files.length} ${files.length === 1 ? 'note' : 'notes'} laid out.`);
+    this.libraries().forEach(l => l.refreshSoon());
+
+    if (wish.write && this.canAsk()) {
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i];
+        if (!f.at) continue;
+        const title = plan.chapters[f.at.chapter]?.notes[f.at.note]?.title || f.path;
+        step(`Writing ${title}  (${i + 1} of ${files.length})`);
+        let body = '';
+        try {
+          body = await this.runNoteBody(plan, f.at.chapter, f.at.note, wish);
+        } catch (e) {
+          step(`${title} could not be written: ${e instanceof Error ? e.message : String(e)}`);
+          continue;
+        }
+        const file = this.app.vault.getAbstractFileByPath(f.path);
+        if (body && file instanceof TFile) await this.app.vault.modify(file, body.endsWith('\n') ? body : `${body}\n`);
+      }
+      step('Written.');
+    }
+    this.libraries().forEach(l => l.refreshSoon());
+    return root;
+  }
+
+  /** The changes, made to the note itself. Gives back the new text of what changed. */
+  async applyToNote(path: string, edits: Edit[]): Promise<{ done: Edit[]; missed: Edit[] }> {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile)) return { done: [], missed: edits };
+    let result: { done: Edit[]; missed: Edit[] } = { done: [], missed: edits };
+    await this.app.vault.process(file, text => {
+      const r = applyEdits(text, edits);
+      result = { done: r.done, missed: r.missed };
+      return r.done.length ? r.text : text;
+    });
+    return result;
+  }
+
+  /** The dozen words that would go into the note, asked of the thread that answered. */
+  async glossFor(ask: Ask): Promise<string> {
+    const s = this.data.settings.ask;
+    const out = await runClaude(cliPath(s.cli), cliArgs({
+      prompt: GLOSS, model: s.model, session: ask.session, resume: true, withImage: false,
+      system: GLOSS_SYSTEM,
+    }), this.vaultPath() || '.');
+    return cleanGloss(readResult(out).text);
+  }
+
+  /** The answer, kept as a sticky note on the words it is about. */
+  keepAsNote(path: string, at: Pick<Annotation, 'quote' | 'prefix' | 'suffix'>, note: string) {
+    const now = Date.now();
+    this.addAnnotation(path, { id: newId(now), ...at, color: 'yellow', note, created: now, updated: now });
+  }
+
+  /** The one place StudyBook writes to a note: a gloss in brackets, asked for by name. */
+  async writeGloss(path: string, ask: Ask, gloss: string): Promise<boolean> {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile) || !gloss) return false;
+    let done = false;
+    await this.app.vault.process(file, text => {
+      const at = locate(text, ask);
+      if (!at) return text;
+      done = true;
+      return `${text.slice(0, at.end)} (${gloss})${text.slice(at.end)}`;
+    });
+    return done;
   }
 
   // ── ink ─────────────────────────────────────────────────────────────────
@@ -434,31 +1046,37 @@ export default class StudyBookPlugin extends Plugin {
   }
 
   setTask(path: string, key: string, done: boolean, inNote: boolean) {
-    const made = { ...(this.data.tasks[path] || {}) };
-    if (done === inNote) delete made[key];
-    else made[key] = done;
-    if (Object.keys(made).length) this.data.tasks[path] = made;
-    else delete this.data.tasks[path];
+    this.track('tasks', [path], 'Tick', () => {
+      const made = { ...(this.data.tasks[path] || {}) };
+      if (done === inNote) delete made[key];
+      else made[key] = done;
+      if (Object.keys(made).length) this.data.tasks[path] = made;
+      else delete this.data.tasks[path];
+    });
     this.save();
   }
 
   addInk(path: string, ink: Ink) {
-    (this.data.ink[path] ||= []).push(ink);
+    this.track('ink', [path], 'Drawing', () => { (this.data.ink[path] ||= []).push(ink); });
     this.inkChanged(path);
   }
 
   updateInk(path: string, id: string, patch: Partial<Pick<Ink, 'text' | 'color' | 'pts'>>) {
     const ink = this.data.ink[path]?.find(x => x.id === id);
     if (!ink) return;
-    Object.assign(ink, patch);
+    // Words written on the page save as they are typed: one step, like a note.
+    const typing = patch.text !== undefined && patch.pts === undefined;
+    this.track('ink', [path], 'Drawing', () => { Object.assign(ink, patch); }, typing ? `ink:${id}` : undefined);
     this.inkChanged(path);
   }
 
   deleteInk(path: string, id: string) {
     const list = this.data.ink[path];
     if (!list) return;
-    this.data.ink[path] = list.filter(x => x.id !== id);
-    if (this.data.ink[path].length === 0) delete this.data.ink[path];
+    this.track('ink', [path], 'Drawing', () => {
+      this.data.ink[path] = list.filter(x => x.id !== id);
+      if (this.data.ink[path].length === 0) delete this.data.ink[path];
+    });
     this.inkChanged(path);
   }
 
@@ -522,6 +1140,15 @@ export default class StudyBookPlugin extends Plugin {
 
   // A book opens where it already is; otherwise in the reader tab last used, which turns
   // to the new book; a tab of its own only when asked for, or when no reader is open.
+  // A double-click on the shelf: the book, full screen, on two facing pages. The reader asks
+  // for the full-screen window itself, a moment later, once the sidebars have folded; the
+  // click still counts as the reader's own doing by then.
+  async presentBook(root: string) {
+    await this.openBook(root);
+    const view = this.views().find(v => v.root === root);
+    view?.present();
+  }
+
   async openBook(root: string, target?: string, newTab = false) {
     const readers = this.app.workspace.getLeavesOfType(VIEW_TYPE);
     let leaf: WorkspaceLeaf | null = readers.find(l => l.view instanceof ReaderView && l.view.root === root) || null;
@@ -551,10 +1178,16 @@ export default class StudyBookPlugin extends Plugin {
   // everything that names it by path follows it here: progress, custom order, exclusions,
   // reading positions, and a book whose own folder moved.
   private renamed(f: TAbstractFile, old: string) {
-    const to = f.path;
+    this.movePath(old, f.path);
+  }
+
+  /** Carry everything kept for one path over to another. */
+  movePath(old: string, to: string) {
+    this.history.clear();
     this.index.rename(old, to);
     renamePath(this.data.progress, old, to);
     renameAnnotations(this.data.annotations, old, to);
+    renameBookmarks(this.data.bookmarks, old, to);
     renameAnnotations(this.data.ink, old, to);
     this.data.shelf = renameInList(this.data.shelf, old, to);
     this.data.archived = renameInList(this.data.archived, old, to);

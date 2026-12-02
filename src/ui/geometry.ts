@@ -5,8 +5,10 @@
 // learning order never move. The page is then shown scaled to fit the pane (a smaller pane,
 // smaller type; a larger one, larger), times the reader's zoom.
 //
-// A phone gets a page of its own proportions, because a book page scaled to a phone's width
-// would be too small to read. That is the one thing that lays the book out again.
+// On a phone the same book is shown: the same page, the same two facing pages, every
+// heading and every line where it is on the desktop, scaled to fit and read by pinching
+// in. A phone page of its own proportions is still there for whoever wants the text set
+// again to the width of the phone, but it is a choice now, because it moves everything.
 
 export interface Geometry {
   double: boolean;
@@ -40,7 +42,10 @@ export interface Geometry {
   chromeTop: number;
 }
 
-type Opts = { layout: 'auto' | 'single' | 'double'; justify: boolean; zoom: number };
+type Opts = { layout: 'auto' | 'single' | 'double'; justify: boolean; zoom: number; text?: number; phone?: 'book' | 'reflow'; onPhone?: boolean; reserve?: number };
+
+/** The text sizes the reader steps through, in pixels of the book page (18 is the book's own). */
+export const TEXT_SIZES = [15, 16, 18, 20, 22, 24];
 
 const BOOK = { name: 'book', font: 18, colW: 640, margin: 52, ratio: 0.77, band: 32, gap: 36, foot: 52 };
 const PHONE = { name: 'phone', font: 17, colW: 340, margin: 20, ratio: 0.58, band: 28, gap: 18, foot: 40 };
@@ -51,15 +56,24 @@ export function toolbarRoom(deskW: number, deskH: number): number {
 }
 
 export function computeGeometry(deskW: number, deskH: number, opts: Opts): Geometry {
-  const L = deskW < 600 ? PHONE : BOOK;
+  // A phone is a phone in either orientation: held sideways it is wider than 600 pixels,
+  // and was being given a desktop's single page. Obsidian says which it is; the width is
+  // only the guess for when it does not.
+  const narrow = opts.onPhone ?? deskW < 600;
+  const L = narrow && opts.phone === 'reflow' ? PHONE : BOOK;
+  // The reader's text size, on the same page: larger type, fewer words to a page. The phone
+  // keeps its own a point smaller.
+  const font = Math.round((opts.text || 18) * L.font / 18);
   const pageW = L.colW + 2 * L.margin;
   const pageH = Math.round(pageW / L.ratio);
   const colH = pageH - L.band - L.gap - L.foot;
 
   const small = L === PHONE;
-  const padX = small ? 6 : Math.max(28, Math.round(deskW * 0.03));
+  const padX = narrow ? 6 : Math.max(28, Math.round(deskW * 0.03));
   const padTop = deskH < 560 ? 6 : Math.max(16, Math.round(deskH * 0.025));
-  const padBottom = toolbarRoom(deskW, deskH);
+  // Under the book: room for the toolbar, and on a phone for the app's own bar, which
+  // lies over the bottom of the view rather than beside it.
+  const padBottom = toolbarRoom(deskW, deskH) + (opts.reserve || 0);
   const availW = Math.max(120, deskW - 2 * padX);
   const availH = Math.max(160, deskH - padTop - padBottom);
 
@@ -68,9 +82,10 @@ export function computeGeometry(deskW: number, deskH: number, opts: Opts): Geome
   const fitTwo = Math.min(availW / (2 * pageW), availH / pageH);
   let double: boolean;
   if (small || opts.layout === 'single') double = false;
-  else if (opts.layout === 'double') double = true;
+  // The book's own page on a phone is always the spread: that is the point of keeping it.
+  else if (opts.layout === 'double' || narrow) double = true;
   // Two pages only while they stay comfortably readable: type at least about 13 pixels.
-  else double = fitTwo * L.font >= 13;
+  else double = fitTwo * font >= 13;
 
   const pages = double ? 2 : 1;
   const zoom = Math.max(0.5, Math.min(2.5, opts.zoom || 1));
@@ -96,9 +111,9 @@ export function computeGeometry(deskW: number, deskH: number, opts: Opts): Geome
     overflow,
     scrollW: Math.ceil(Math.max(deskW, left + shownW + padX)),
     scrollH: Math.ceil(Math.max(deskH, top + shownH + padBottom)),
-    font: L.font,
-    hang: L.margin >= Math.round(L.font * 1.6),
-    sig: `${L.name}${opts.justify ? 'j' : ''}`,
+    font,
+    hang: L.margin >= Math.round(font * 1.6),
+    sig: `${L.name}${opts.justify ? 'j' : ''}${font === L.font ? '' : '-' + font}`,
     chromeTop: 0,
   };
 }

@@ -13,7 +13,6 @@
 
 import { setIcon } from 'obsidian';
 import { arrowPaths, findBlock, newInkId, penPath, sample, thin, type Ink, type InkColor } from '../core/ink.ts';
-import type { Annotation } from '../core/anchors.ts';
 import type { ReaderView } from './reader.ts';
 
 export type InkTool = 'pen' | 'arrow' | 'text' | 'eraser';
@@ -57,8 +56,6 @@ export class Inker {
   private lastErase: { x: number; y: number } | null = null;
   /** The first click of a two-click arrow, waiting for the second. */
   private pending: { flowEl: HTMLElement; path: string; block: number; origin: DOMRect; font: number; pts: number[] } | null = null;
-  /** What ⌘Z takes back: something drawn, or something the eraser took away. */
-  private history: Array<{ path: string; id: string } | { path: string; ink: Ink } | { path: string; ann: Annotation }> = [];
   /** What has been picked up by a double-click, to be dragged. */
   private picked: { path: string; id: string; el: HTMLElement } | null = null;
 
@@ -154,13 +151,8 @@ export class Inker {
     this.view.modeChanged();
   }
 
-  undo() {
-    const last = this.history.pop();
-    if (!last) return;
-    if ('ink' in last) this.view.plugin.addInk(last.path, last.ink);
-    else if ('ann' in last) this.view.plugin.addAnnotation(last.path, last.ann);
-    else this.view.plugin.deleteInk(last.path, last.id);
-  }
+  /** ⌘Z from the tool menu: the book's own undo, which covers drawings among the rest. */
+  undo() { this.view.plugin.undo(); }
 
   // ── drawing into the page ───────────────────────────────────────────────
 
@@ -304,7 +296,6 @@ export class Inker {
       pts: thin(em),
       created: Date.now(),
     };
-    this.history.push({ path: s.path, id: ink.id });
     this.view.plugin.addInk(s.path, ink);
   }
 
@@ -317,7 +308,6 @@ export class Inker {
       block: { i: s.block, q: sample(textOf(blocks[s.block])) },
       pts: em, created: Date.now(),
     };
-    this.history.push({ path: s.path, id: ink.id });
     this.view.plugin.addInk(s.path, ink);
     // The label goes where the arrow points.
     const dx = x - s.pts[0];
@@ -348,23 +338,18 @@ export class Inker {
     const hits = document.elementsFromPoint(x, y);
     this.pad.style.pointerEvents = '';
     // The eraser takes whatever is on top where it touches: a drawing, or a highlight
-    // (with its note). ⌘Z puts it back.
+    // (with its note). ⌘Z puts it back, through the book's history.
     for (const h of hits) {
       const notePath = (h.closest('.sb-flow') as HTMLElement | null)?.dataset.path;
       if (!notePath) continue;
       const id = (h as HTMLElement).dataset?.ink || h.getAttribute('data-ink');
       if (id) {
-        const ink = this.view.plugin.data.ink[notePath]?.find(x => x.id === id);
-        if (ink) this.history.push({ path: notePath, ink: structuredClone(ink) });
         this.view.plugin.deleteInk(notePath, id);
         return;
       }
       const mark = h.closest<HTMLElement>('mark.sb-hl[data-ann]');
       if (mark) {
-        const annId = mark.dataset.ann!;
-        const ann = this.view.plugin.data.annotations[notePath]?.find(a => a.id === annId);
-        if (ann) this.history.push({ path: notePath, ann: structuredClone(ann) });
-        this.view.plugin.deleteAnnotation(notePath, annId);
+        this.view.plugin.deleteAnnotation(notePath, mark.dataset.ann!);
         return;
       }
     }
@@ -423,7 +408,6 @@ export class Inker {
         pts: [Math.round(((left - at.origin.left) / at.font) * 100) / 100, Math.round(((y - 10 - at.origin.top) / at.font) * 100) / 100],
         text, created: Date.now(),
       };
-      this.history.push({ path: at.path, id: ink.id });
       this.view.plugin.addInk(at.path, ink);
     };
     box.addEventListener('keydown', e => {

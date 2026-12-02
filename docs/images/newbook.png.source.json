@@ -1,0 +1,11 @@
+{
+  "tool": "design-book/vector (headless Chrome)",
+  "made": "2026-12-02",
+  "from": "docs/images/src/card.html",
+  "screen": "shots/newbook.png",
+  "note": "Product shot framed by the card template.",
+  "words": "Start a new book — Say what it is about and how you want to study it.",
+  "size": "1080x720 at 2x",
+  "commit": "a9a8cb7",
+  "licence": "MIT, with Kalam under the SIL Open Font License 1.1"
+}

@@ -2,7 +2,8 @@
 //
 // Each book shows its colour, how many notes and topics it holds, and how much of it has
 // been studied. The one last read is at the top, to carry on with. Folders inside a folder
-// are books too, under it. Choosing one opens it in the reader.
+// are books too, under it. Choosing one opens it in the reader; a double-click opens it full
+// screen, on two facing pages.
 //
 // The shelf can be arranged: drag a book up or down, or right-click it for Move up, Move
 // down and its colour. The order is kept in the plugin's data; the folders never move.
@@ -11,7 +12,7 @@
 // the bottom, until it is brought back. Nothing happens to its notes or its progress.
 
 import { ItemView, Menu, Notice, TFolder, setIcon, type WorkspaceLeaf } from 'obsidian';
-import { basename, dirname, renumber } from '../core/names.ts';
+import { basename, dirname, naturalCompare, parseName, renumber } from '../core/names.ts';
 import { ColorModal } from './colors.ts';
 import type StudyBookPlugin from '../main.ts';
 import { buildBook, filesUnder, type BookNode } from '../core/book.ts';
@@ -67,12 +68,21 @@ export class LibraryView extends ItemView {
     el.empty();
     const s = this.plugin.data.settings;
     const shelf = buildBook(this.app.vault.getMarkdownFiles().map(f => f.path), { root: '', exclude: [], alwaysSkip: s.alwaysSkip, order: [] }, this.app.vault.getName());
+    // A folder with no notes in it yet is a book too, only an empty one: it stands on the
+    // shelf in its place, so a new book shows the moment its folder is made.
+    const have = new Set(shelf.nodes.map(n => n.path));
+    const empty = this.app.vault.getRoot().children
+      .filter((c): c is TFolder => c instanceof TFolder && !c.name.startsWith('.') && !have.has(c.path) && !s.alwaysSkip.includes(c.name))
+      .map(c => { const { num, title } = parseName(c.name); return { kind: 'folder' as const, path: c.path, name: c.name, num, title, depth: 1, children: [], chapter: -1 }; });
+    // Names on the saved order whose folders are gone (renamed or removed outside Obsidian)
+    // are dropped, so they cannot hold places on the shelf.
+    const exists = (p: string) => this.app.vault.getFolderByPath(p) !== null;
+    const live = this.plugin.data.shelf.filter(exists);
+    if (live.length !== this.plugin.data.shelf.length) { this.plugin.data.shelf = live; this.plugin.save(); }
     // The shelf in the reader's chosen order; a folder nobody placed follows in name order.
     const rank = new Map(this.plugin.data.shelf.map((p, i) => [p, i] as const));
-    const all = shelf.nodes.filter(n => n.kind === 'folder')
-      .map((n, i) => ({ n, i }))
-      .sort((a, b) => (rank.get(a.n.path) ?? Infinity) - (rank.get(b.n.path) ?? Infinity) || a.i - b.i)
-      .map(x => x.n);
+    const all = [...shelf.nodes.filter(n => n.kind === 'folder'), ...empty]
+      .sort((a, b) => (rank.get(a.path) ?? Infinity) - (rank.get(b.path) ?? Infinity) || naturalCompare(a.name, b.name));
     const put = new Set(this.plugin.data.archived);
     const books = all.filter(n => !put.has(n.path));
     const archived = all.filter(n => put.has(n.path));
@@ -82,7 +92,13 @@ export class LibraryView extends ItemView {
     head.createDiv({ cls: 'sb-lib-vault', text: shelf.title });
     const total = this.stats({ kind: 'folder', path: '', name: '', num: '', title: '', depth: 0, children: books, chapter: -1 });
     this.bar(head, total, 'sb-lib-total');
-    head.createDiv({ cls: 'sb-lib-sub', text: `${this.pct(total)}% studied · ${total.done} of ${total.total} topics · ${books.length} books` });
+    head.createDiv({ cls: 'sb-lib-sub', text: `${this.pct(total)}% studied · ${books.length} books` });
+
+    // Making a book belongs here, where the books are, not in a palette somewhere.
+    const make = el.createEl('button', { cls: 'sb-lib-new', attr: { type: 'button' } });
+    setIcon(make.createSpan({ cls: 'sb-lib-new-i' }), 'plus');
+    make.createSpan({ cls: 'sb-lib-new-t', text: 'New book' });
+    make.onclick = () => this.plugin.newBook();
 
     el.createDiv({ cls: 'sb-lib-label', text: 'Books' });
     const list = el.createDiv({ cls: 'sb-lib-list' });
@@ -95,6 +111,7 @@ export class LibraryView extends ItemView {
     info.createDiv({ cls: 'sb-lib-title', text: `All of ${shelf.title}` });
     info.createDiv({ cls: 'sb-lib-meta', text: 'Every folder as one book' });
     whole.onclick = () => void this.plugin.openBook('');
+    whole.ondblclick = e => { e.preventDefault(); void this.plugin.presentBook(''); };
     whole.oncontextmenu = e => {
       e.preventDefault();
       const menu = new Menu();
@@ -236,7 +253,7 @@ export class LibraryView extends ItemView {
 
     const info = row.createDiv({ cls: 'sb-lib-info' });
     info.createDiv({ cls: 'sb-lib-title', text: n.title });
-    const meta = info.createDiv({ cls: 'sb-lib-meta', text: `${files} ${files === 1 ? 'note' : 'notes'}` });
+    const meta = info.createDiv({ cls: 'sb-lib-meta', text: files ? `${files} ${files === 1 ? 'note' : 'notes'}` : 'No notes yet' });
     // The book being read: a ribbon on its cover and a word beside its count, so the row
     // keeps the same height as every other.
     if (this.plugin.data.lastBook === n.path) {
@@ -256,6 +273,7 @@ export class LibraryView extends ItemView {
       if (open) sub.forEach(c => this.book(parent, c, depth + 1, shelf));
     }
     row.onclick = () => void this.plugin.openBook(n.path);
+    row.ondblclick = e => { e.preventDefault(); void this.plugin.presentBook(n.path); };
   }
 
   private bar(parent: HTMLElement, st: Stats, cls: string) {

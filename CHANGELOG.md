@@ -1,0 +1,66 @@
+# Changelog
+
+All notable changes to StudyBook. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.0.0]
+
+First public release.
+
+### The book
+
+- A folder of notes read as two facing pages, paginated by real measurement, with covers,
+  bands, running feet and page numbers.
+- One page or two, by pane width or by choice; a phone reads one page and swipes.
+- Full screen in three movements: the sidebars slide away, the book takes the pane, the
+  window takes the screen.
+- Chapter maps drawn from the vault's own canvases.
+- Diagrams and pictures open whole, at a readable size.
+
+### Studying
+
+- A tick on every heading, with progress per note and per book.
+- Revise mode in two strengths: close the sections already ticked, or every answer in the
+  book.
+- Highlights in five colours, a pen, an arrow and text on the page, and an eraser for both.
+- Bookmarks with a thumbnail of the thing kept, shown large where you are reading, without
+  turning the page.
+- Search across the book's text, its contents, its notes and its bookmarks, in one panel.
+- The library is a tab of the sidebar, beside the files and the search, and stays there.
+
+### Making a book
+
+- **New book** in the library: say what it is about, how much of it, what it is for and how
+  it should read, and the chapters, notes and headings come back as a plan to agree with.
+- What it is called and where it goes are yours to set; left blank, the name is the title
+  that was planned.
+- The paper it is read on is chosen when it is made — a notebook in handwriting on a spiral
+  pad, a textbook in serif on a sewn spine, or plain — and is kept with that book alone,
+  changeable afterwards from the book's own menu.
+- **Bring in notes you already have**: choose a folder on this machine — a repo with a
+  README, a docs folder, notes written elsewhere — and the book is made from those files,
+  in the order their own folders put them. The text is copied in exactly as it was
+  written, and nothing where it came from is read a second time or changed.
+- Nothing is created until the plan is on the screen. Every path it makes is a new one.
+- With the web turned on, the plan is looked up rather than remembered.
+- Each note can be drafted as the book is made, or left as headings to fill in.
+
+### Asking
+
+- Ask about the chapter, a selected passage, or a block, answered by the Claude CLI the
+  machine is already signed in to. Desktop only, and entirely optional.
+- Edit mode: the answer is a change to the note, shown as the note would read, applied only
+  when you press the button.
+- Asked to change the note with editing off, it asks for editing instead of answering a
+  question nobody asked: one button turns it on and sends the same request again.
+
+### Your notes
+
+- Nothing is written to a note except the two explicit actions above, both previewed first.
+- Progress, highlights, drawings and bookmarks live in the plugin's own data, with a
+  rolling backup and a restore picker.
+
+[Unreleased]: https://github.com/thekarandeveloper/studybook/compare/1.0.0...HEAD
+[1.0.0]: https://github.com/thekarandeveloper/studybook/releases/tag/1.0.0

@@ -1,0 +1,63 @@
+# A tag pushed here becomes a draft release carrying the three files Obsidian installs.
+# The tag is the version in manifest.json, with no "v" in front of it:
+#
+#   npm version patch        bumps package.json, manifest.json and versions.json
+#   git push --follow-tags   builds here, and leaves a draft release to publish
+name: Release
+
+on:
+  push:
+    tags:
+      - "*"
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck, test and build
+        run: npm run check
+
+      - name: The tag must be the version in the manifest
+        run: |
+          manifest=$(node -p "require('./manifest.json').version")
+          if [ "$manifest" != "${GITHUB_REF_NAME}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} but manifest.json says $manifest."
+            echo "Obsidian installs the release whose tag matches the manifest, so these must agree."
+            exit 1
+          fi
+
+      # Proof of where the files came from. Recommended for the directory, not required,
+      # so a change in the action never stands between a tag and its release.
+      - name: Attest the built files
+        continue-on-error: true
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
+
+      - name: Draft the release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" \
+            --title "$TAG" \
+            --draft \
+            --generate-notes \
+            main.js manifest.json styles.css

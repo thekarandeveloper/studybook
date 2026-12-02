@@ -1,0 +1,102 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  bookFolder, buildNotePrompt, buildOutlinePrompt, KIND_LOOK, noteCount, parseOutline,
+  planFiles, safeName, skeleton, type BookPlan, type BookWish,
+} from '../src/core/newbook.ts';
+
+const wish: BookWish = {
+  topic: 'SwiftUI state', name: '', kind: 'notes',
+  length: 'short', depth: 'interview', style: 'visual', web: true, write: true,
+};
+
+const plan: BookPlan = {
+  title: 'SwiftUI State',
+  about: 'How state is held and passed in SwiftUI.',
+  chapters: [
+    { title: 'Local state', notes: [{ title: 'State', headings: ['What @State owns', 'When it resets'] }] },
+    { title: 'Shared state', notes: [{ title: 'Observable', headings: ['The macro'] }, { title: 'Environment', headings: ['Reading it'] }] },
+  ],
+};
+
+test('the plan asks for what was wished for', () => {
+  const p = buildOutlinePrompt(wish);
+  assert.match(p, /SwiftUI state/);
+  assert.match(p, /4 to 6 chapters/);
+  assert.match(p, /Interview preparation/);
+  assert.match(p, /mermaid/);
+  assert.match(p, /use the web/);
+});
+
+test('without the web it never asks for it', () => {
+  assert.doesNotMatch(buildOutlinePrompt({ ...wish, web: false }), /web/);
+});
+
+test('a note is asked for with its own headings, in order', () => {
+  const p = buildNotePrompt(plan, plan.chapters[0], plan.chapters[0].notes[0], wish);
+  assert.match(p, /Chapter: Local state/);
+  assert.match(p, /- What @State owns\n- When it resets/);
+});
+
+test('a title becomes a name a vault will take', () => {
+  assert.equal(safeName('State/Binding: the pair'), 'State Binding the pair');
+  assert.equal(safeName('  spaces  '), 'spaces');
+  assert.equal(safeName('trailing dot.'), 'trailing dot');
+  assert.equal(safeName('a'.repeat(200)).length, 80);
+});
+
+test('the answer is read as a plan', () => {
+  const said = `Here it is:\n\`\`\`json\n${JSON.stringify({
+    title: 'Concurrency', about: 'Threads and tasks.',
+    chapters: [{ title: 'GCD', notes: [{ title: 'Queues', headings: ['## Serial', 'Concurrent', ''] }] }],
+  })}\n\`\`\`\nhope that helps`;
+  const got = parseOutline(said);
+  assert.ok(got);
+  assert.equal(got.title, 'Concurrency');
+  assert.deepEqual(got.chapters[0].notes[0].headings, ['Serial', 'Concurrent']);
+});
+
+test('nonsense is not a plan', () => {
+  assert.equal(parseOutline('I cannot do that'), null);
+  assert.equal(parseOutline('{"title": "No chapters"}'), null);
+  assert.equal(parseOutline('{ broken'), null);
+});
+
+test('a chapter with no notes is dropped rather than made as an empty folder', () => {
+  const got = parseOutline(JSON.stringify({
+    title: 'Book', chapters: [{ title: 'Empty', notes: [] }, { title: 'Real', notes: [{ title: 'One', headings: ['a'] }] }],
+  }));
+  assert.equal(got?.chapters.length, 1);
+  assert.equal(got?.chapters[0].title, 'Real');
+});
+
+test('the files are numbered in the order the book reads', () => {
+  const files = planFiles(plan, 'Study');
+  assert.deepEqual(files.map(f => f.path), [
+    'Study/SwiftUI State/01-Local state/01-State.md',
+    'Study/SwiftUI State/02-Shared state/01-Observable.md',
+    'Study/SwiftUI State/02-Shared state/02-Environment.md',
+  ]);
+  assert.deepEqual(files[2].at, { chapter: 1, note: 1 });
+  assert.equal(bookFolder(plan, 'Study'), 'Study/SwiftUI State');
+  assert.equal(bookFolder(plan), 'SwiftUI State');
+  assert.equal(noteCount(plan), 3);
+});
+
+test('a note starts as its own headings, ready to be ticked', () => {
+  assert.equal(skeleton(plan.chapters[0].notes[0]), '# State\n\n## What @State owns\n\n\n## When it resets\n\n');
+});
+
+test('the name it was given is the folder, not the planned title', () => {
+  assert.equal(bookFolder(plan, 'Study', 'Interview prep'), 'Study/Interview prep');
+  assert.equal(bookFolder(plan, '', 'State/Binding'), 'State Binding');
+  // Blank falls back to what was planned, so the field can be left alone.
+  assert.equal(bookFolder(plan, 'Study', '   '), 'Study/SwiftUI State');
+  assert.equal(planFiles(plan, 'Study', 'Interview prep')[0].path, 'Study/Interview prep/01-Local state/01-State.md');
+});
+
+test('each kind of book is a paper and a face', () => {
+  assert.deepEqual(KIND_LOOK.notes, { font: 'hand', binding: 'spiral' });
+  assert.deepEqual(KIND_LOOK.textbook, { font: 'serif', binding: 'normal' });
+  assert.deepEqual(KIND_LOOK.plain, { font: 'default', binding: 'normal' });
+});
