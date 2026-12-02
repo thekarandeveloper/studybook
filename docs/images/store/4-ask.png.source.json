@@ -1,0 +1,11 @@
+{
+  "tool": "design-book/vector (headless Chrome)",
+  "made": "2026-12-02",
+  "from": "docs/images/src/card.html",
+  "screen": "shots/ask.png",
+  "note": "Product shot framed by the card template.",
+  "words": "Ask — Answered by the Claude on your own machine. Nothing leaves it until you press Ask.",
+  "size": "1200x800 exactly, drawn at 2x",
+  "commit": "e69eb8f",
+  "licence": "MIT, with Kalam under the SIL Open Font License 1.1"
+}

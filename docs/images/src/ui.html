@@ -40,6 +40,7 @@
      28px of padding this page is drawn with. */
   /* The page carries on below the crop, so it fades into the paper rather than being
      chopped through a line of writing. */
+  .paper.is-whole::after { display: none; }
   .paper::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 120px;
     background: linear-gradient(rgba(255,255,255,0), #fff 70%); pointer-events: none; z-index: 1; }
   .paper { position: relative; border-radius: 6px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,.06), 0 10px 24px rgba(0,0,0,.11); }
@@ -430,8 +431,8 @@
 
   // One page, cut off part way down, so the ticks and the folded headings are at the size
   // they are really read at. Two headings are folded: that is what one press of Revise does.
-  const crop = (h, body) => `<div class="theme-light"><div class="sb-root sb-hang sb-justify sb-font-hand" style="${GEO}">
-    <div class="paper" style="width:744px;height:${h}px">
+  const crop = (h, body, fade = true) => `<div class="theme-light"><div class="sb-root sb-hang sb-justify sb-font-hand" style="${GEO}">
+    <div class="paper${fade ? '' : ' is-whole'}" style="width:744px;height:${h}px">
       <div class="sb-page is-single ${ACCENT}" style="left:0;height:${h}px">
         <div class="sb-band">How MySQL Is Built</div>
       </div>
@@ -458,7 +459,7 @@
       <div class="sb-end"></div>
     </div>`;
   };
-  const ticks = () => crop(590, revised());
+  const ticks = () => crop(590, revised(), false);
   // The page marked up, with the tool palette where it sits in the app: floating over the
   // foot of the book, not over the words being read.
   const markup = () => `<div style="position:relative;width:744px">

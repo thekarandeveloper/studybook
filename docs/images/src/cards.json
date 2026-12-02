@@ -111,6 +111,61 @@
       "shotw": 800,
       "line": "Say what it is about and how you want to study it.",
       "screen": "shots/newbook.png"
+    },
+    {
+      "name": "store/1-book",
+      "title": "Your notes, as a book",
+      "line": "Two facing pages, a printed contents, page numbers that stay put.",
+      "screen": "shots/spread.png",
+      "shotw": 917,
+      "w": 1200,
+      "h": 800,
+      "bare": true,
+      "exact": true
+    },
+    {
+      "name": "store/2-ticks",
+      "title": "Ticks",
+      "line": "A tick on every heading, and one press folds away what you have studied.",
+      "screen": "shots/ticks.png",
+      "shotw": 736,
+      "w": 1200,
+      "h": 800,
+      "bare": true,
+      "exact": true
+    },
+    {
+      "name": "store/3-marks",
+      "title": "Mark it up",
+      "line": "Five highlighters, a pen, sticky notes and bookmarks.",
+      "screen": "shots/markup.png",
+      "shotw": 706,
+      "w": 1200,
+      "h": 800,
+      "bare": true,
+      "exact": true
+    },
+    {
+      "name": "store/4-ask",
+      "title": "Ask",
+      "line": "Answered by the Claude on your own machine. Nothing leaves it until you press Ask.",
+      "screen": "shots/ask.png",
+      "shotw": 1000,
+      "w": 1200,
+      "h": 800,
+      "bare": true,
+      "exact": true
+    },
+    {
+      "name": "store/5-newbook",
+      "title": "Make a book",
+      "line": "Say what it is about and how you want to study it.",
+      "screen": "shots/newbook.png",
+      "shotw": 800,
+      "w": 1200,
+      "h": 800,
+      "bare": true,
+      "exact": true
     }
   ]
 }

@@ -96,7 +96,11 @@ for (const card of wanted) {
   if (card.shotw) q.set('shotw', String(card.shotw));
   if (has) q.set('screen', path.relative(src, shot));
   const file = path.join(out, `${card.name}.png`);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
   draw(`file://${path.join(src, 'card.html')}?${q.toString()}`, file, w, h, false);
+  // A listing that asks for a picture of an exact size gets one: drawn at twice the size
+  // and brought down to it, which is sharper than drawing it at the size.
+  if (card.exact) execFileSync('sips', ['-z', String(h), String(w), file], { stdio: 'ignore' });
 
   fs.writeFileSync(`${file}.source.json`, `${JSON.stringify({
     tool: 'design-book/vector (headless Chrome)',
@@ -107,11 +111,11 @@ for (const card of wanted) {
       ? 'Product shot framed by the card template.'
       : 'Frame only: no screenshot in place yet.',
     words: [card.title, card.line].filter(Boolean).join(' — '),
-    size: `${w}x${h} at 2x`,
+    size: card.exact ? `${w}x${h} exactly, drawn at 2x` : `${w}x${h} at 2x`,
     commit,
     licence: 'MIT, with Kalam under the SIL Open Font License 1.1',
   }, null, 2)}\n`);
 
   const kb = Math.round(fs.statSync(file).size / 1024);
-  console.log(`${has ? '✓' : '·'} ${card.name}.png  ${w}x${h}@2x  ${kb} KB${has ? '' : '  (waiting for a screenshot)'}`);
+  console.log(`${has ? '✓' : '·'} ${card.name}.png  ${w}x${h}${card.exact ? '' : '@2x'}  ${kb} KB${has ? '' : '  (waiting for a screenshot)'}`);
 }
