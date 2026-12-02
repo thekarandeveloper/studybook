@@ -92,6 +92,7 @@ export async function renderNote(
 
   flow.headingEls = matchHeadings(body, headings);
   if (lead !== null) flow.headingEls[lead]?.addClass('sb-lead');
+  dropRulesUnderHeadings(body);
   flow.headingEls.forEach((h, i) => {
     if (!h) return;
     h.addClass('sb-heading');
@@ -579,3 +580,17 @@ function blocksOf(flow: Flow): Element[] {
   return body ? [...head, ...Array.from(body.children)] : head;
 }
 
+
+
+/**
+ * The book underlines H1 to H3 itself, so a "---" right under one is not drawn twice. The
+ * rule may sit beside the heading (the stylesheet hides that one) or, where the renderer
+ * wrapped each block, alone in the wrapper after the heading's: that one is marked here.
+ */
+function dropRulesUnderHeadings(body: HTMLElement) {
+  for (const h of Array.from(body.querySelectorAll<HTMLElement>('h1, h2, h3, .sb-lead'))) {
+    const next = h.parentElement?.nextElementSibling;
+    const only = next && next.childElementCount === 1 ? next.firstElementChild : null;
+    if (only?.instanceOf(HTMLElement) && only.tagName === 'HR') only.addClass('sb-rule-gone');
+  }
+}

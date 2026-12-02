@@ -208,6 +208,7 @@ export class ReaderView extends ItemView {
     this.spreadEl.addEventListener('click', e => this.onClick(e));
     this.spreadEl.addEventListener('contextmenu', e => this.pageMenu(e));
     this.spreadEl.addEventListener('mouseover', e => this.onHover(e));
+    this.spreadEl.addEventListener('mouseleave', () => this.point(null));
     // Captured, so a diagram's own wheel-zoom does not swallow the page turn.
     this.deskEl.addEventListener('wheel', e => this.onWheel(e), { passive: false, capture: true });
     this.listenForSwipes();
@@ -955,6 +956,7 @@ export class ReaderView extends ItemView {
         placed = place(scale);
       }
     }
+    hideZoomControls(f.el);
     this.applyFoldsTo(f);
     this.remeasure(f);
   }
@@ -966,6 +968,7 @@ export class ReaderView extends ItemView {
     const mo = new MutationObserver(records => {
       // StudyBook's own highlights do not change the layout.
       if (records.every(r => [...Array.from(r.addedNodes), ...Array.from(r.removedNodes)].every(ours))) return;
+      hideZoomControls(f.el);
       again();
     });
     mo.observe(f.el, { childList: true, subtree: true });
@@ -2958,7 +2961,19 @@ export class ReaderView extends ItemView {
     await this.app.workspace.openLinkText(safeDecode(href), source, 'tab');
   }
 
+  /** The innermost list line and markable block under the pointer: only theirs show a ring. */
+  private pointed: HTMLElement[] = [];
+  private point(t: HTMLElement | null) {
+    const li = t?.closest<HTMLElement>('li');
+    const now = [li?.hasClass('sb-item') ? li : null, t?.closest<HTMLElement>('.sb-markable') ?? null]
+      .filter((x): x is HTMLElement => !!x);
+    for (const el of this.pointed) if (!now.includes(el)) el.removeClass('is-pointed');
+    for (const el of now) el.addClass('is-pointed');
+    this.pointed = now;
+  }
+
   private onHover(e: MouseEvent) {
+    this.point(e.target as HTMLElement);
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a.internal-link');
     if (!a) return;
     const source = a.closest<HTMLElement>('.sb-flow')?.dataset.path || '';
@@ -3780,3 +3795,14 @@ function diagramFontSize(svg: SVGSVGElement): number {
   const px = label ? parseFloat(getComputedStyle(label).fontSize) : NaN;
   return Math.max(9, Math.min(24, Number.isFinite(px) && px > 0 ? px : 14));
 }
+
+/** Obsidian's own diagram zoom buttons, with whatever holds them: the book opens a diagram
+ *  full screen instead. The stylesheet hides the buttons; this hides what they sat in. */
+function hideZoomControls(root: HTMLElement) {
+  root.querySelectorAll<HTMLElement>('.mermaid button[aria-label="Zoom in"], .mermaid button[aria-label="Reset zoom"]')
+    .forEach(b => {
+      const box = b.parentElement;
+      if (box && !box.hasClass('mermaid')) box.addClass('sb-zoom-gone');
+    });
+}
+

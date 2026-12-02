@@ -533,6 +533,8 @@ export class AskBar {
   // and opens into its place at the foot of the book. Closing is the same walk backwards,
   // so it is clear what the answer belonged to.
   private startTransform(): string {
+    // Asked for less motion: the panel only fades, from where it stands.
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 'translate(-50%, 0)';
     const rect = (this.from.el?.isConnected ? this.from.el.getBoundingClientRect() : null) || this.from.rect;
     const bar = this.el.getBoundingClientRect();
     if (!rect || !bar.width || !bar.height || (rect.width === 0 && rect.height === 0)) return 'translate(-50%, 26px) scale(0.92)';
@@ -572,6 +574,7 @@ export class AskBar {
       : '';
     this.el.removeClass('is-leaving');
     this.el.addClass('is-shown');
+    this.el.closest('.sb-root')?.addClass('sb-asking');
     this.rested = false;
     this.view.askRested(false);
     this.drawThread();
@@ -629,6 +632,7 @@ export class AskBar {
     // The mark stays until it has gone back in, so there is something to go back into.
     this.leaveTimer = window.setTimeout(() => {
       this.el.removeClass('is-shown');
+      this.el.closest('.sb-root')?.removeClass('sb-asking');
       this.el.removeClass('is-leaving');
       this.el.style.removeProperty('transform');
       if (forget) {

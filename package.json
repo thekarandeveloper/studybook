@@ -14,7 +14,7 @@
     "package": "npm run check && node scripts/package.mjs",
     "install-vault": "npm run build && node scripts/install-vault.mjs",
     "version": "node scripts/version.mjs && git add manifest.json versions.json",
-    "lint": "eslint src"
+    "lint": "eslint src && stylelint src/styles.css"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
@@ -22,6 +22,8 @@
     "eslint": "^9.39.5",
     "eslint-plugin-obsidianmd": "^0.6.0",
     "obsidian": "1.14.4",
+    "stylelint": "^17.16.0",
+    "stylelint-config-obsidianmd": "^0.1.0",
     "typescript": "5.9.3",
     "typescript-eslint": "^8.74.0"
   },

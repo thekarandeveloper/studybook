@@ -8,6 +8,100 @@
  * Colours come from the chapter (one accent each), or from the reader's highlights.
  */
 
+/* A few rules below carry `:not(#sb-up)`. It matches every element (no element has that
+   id) and counts as an id, so the rule outranks the id-scoped styles Mermaid writes into
+   each diagram and the long selectors of Obsidian's own layout, without !important. The
+   !important left in this file each beat a style set inline on the element at runtime,
+   by Obsidian or by Mermaid, which no selector can. */
+
+/* Every control StudyBook draws for itself starts from nothing, neither Obsidian's button
+   nor the browser's, and each rule further down then says what it is. These are the
+   properties either of them sets, cleared by name. */
+.sb-root button.sb-check,
+.sb-root .sb-flow button.sb-mark,
+button.sb-viewer-btn, button.sb-viewer-zoom,
+.sb-root button.sb-bar-btn,
+.sb-root button.sb-bar-color,
+.sb-root button.sb-contents-tab,
+.sb-root button.sb-toc-check,
+button.sb-swatch,
+.sb-root button.sb-tm-btn,
+.sb-root button.sb-tm-dot,
+.sb-root button.sb-fold,
+.sb-root button.sb-selbar-color,
+.sb-root button.sb-selbar-note,
+.sb-root textarea.sb-sticky-text,
+.sb-root button.sb-sticky-stop, .sb-root button.sb-sticky-play, .sb-root button.sb-sticky-mic,
+.sb-root button.sb-sticky-color,
+button.sb-viewer-segbtn,
+.sb-root .sb-flow .sb-anim-btn,
+.sb-root .sb-flow .sb-anim-dot,
+.sb-root .sb-ask-edit,
+.sb-root .sb-ask-back, .sb-root .sb-ask-x,
+.sb-root .sb-ask-act,
+.sb-root .sb-ask-chip-x,
+.sb-root .sb-ask .sb-ask-input,
+.sb-root .sb-ask-clip,
+.sb-root .sb-ask-send,
+.sb-root button.sb-edit-segbtn,
+.sb-root .sb-flow button.sb-ask-dot,
+.sb-root input.sb-find-input,
+.sb-root button.sb-find-clear,
+.sb-root button.sb-marks-x,
+.sb-root input.sb-name-in,
+.sb-root button.sb-peek-btn,
+.sb-root button.sb-new-back,
+.sb-root button.sb-new-way,
+.sb-root button.sb-new-import,
+.sb-root button.sb-new-opt,
+.sb-root button.sb-new-segbtn,
+.sb-root textarea.sb-new-topic,
+.sb-root input.sb-new-text,
+.sb-root button.sb-new-pick,
+.sb-root button.sb-new-btn,
+.sb-root button.sb-lib-new,
+.sb-root button.sb-nothing-btn,
+.sb-root button.sb-lib-none-btn {
+  appearance: none;
+  display: inline;
+  position: static;
+  box-sizing: content-box;
+  width: auto;
+  height: auto;
+  min-width: auto;
+  min-height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0 none;
+  border-radius: 0;
+  outline: none;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  word-spacing: inherit;
+  text-align: inherit;
+  text-indent: inherit;
+  text-transform: inherit;
+  text-shadow: inherit;
+  white-space: inherit;
+  cursor: inherit;
+  align-items: normal;
+  justify-content: normal;
+  gap: normal;
+  vertical-align: baseline;
+  user-select: auto;
+  resize: none;
+  overflow: visible;
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+
+
 /* ── the page palette ────────────────────────────────────────────────────── */
 
 .sb-root, .sb-viewer {
@@ -294,10 +388,10 @@
 .sb-flow h5 { font-size: 1.02em; color: var(--sb-ink); }
 .sb-flow h6 { font-size: 0.96em; color: var(--sb-ink); }
 .sb-flow h4 + p, .sb-flow h5 + p, .sb-flow h6 + p { margin-top: 0; }
-.sb-flow .sb-lead {
-  font-size: 1.7em !important;
+.sb-root .sb-flow .sb-lead {
+  font-size: 1.7em;
   line-height: 1.12;
-  color: var(--sb-accent) !important;
+  color: var(--sb-accent);
   margin: 0 0 0.5em;
   letter-spacing: -0.028em;
 }
@@ -319,9 +413,7 @@
   border-bottom: 1px solid var(--sb-rule);
   margin-bottom: 0.6em;
 }
-.sb-flow :is(h1, h2, h3) + hr,
-.sb-flow :has(> :is(h1, h2, h3)) + * > hr:only-child,
-.sb-flow .sb-lead + hr, .sb-flow :has(> .sb-lead) + * > hr:only-child,
+.sb-flow :is(h1, h2, h3) + hr, .sb-flow .sb-lead + hr, .sb-flow hr.sb-rule-gone,
 .sb-title + .sb-body > hr:first-child, .sb-title + .sb-body > :first-child > hr:only-child { display: none; }
 
 /* The title StudyBook gives a note that has none of its own. */
@@ -515,6 +607,7 @@
   break-inside: avoid;
   cursor: zoom-in;
 }
+/* Mermaid writes the diagram's natural width onto the svg itself. */
 .sb-flow .mermaid svg {
   max-width: 100% !important;
   max-height: calc(var(--sb-col-h) - 3.5em);
@@ -558,7 +651,6 @@
 }
 
 .sb-root button.sb-check {
-  all: unset;
   box-sizing: border-box;
   display: inline-block;
   width: calc(var(--sb-font) * 0.82);
@@ -648,11 +740,11 @@
 /* A bullet line: the ring takes the bullet's own place, and the bullet makes way for it
    while the pointer is on the line and once the line is ticked. */
 .sb-root .sb-flow ul > li.sb-item > button.sb-item-check { left: calc(-0.7em - var(--sb-font) * 0.32); }
-.sb-flow ul > li.sb-item:hover:not(:has(li:hover)) > .list-bullet,
+.sb-flow ul > li.sb-item.is-pointed > .list-bullet,
 .sb-flow ul > li.sb-item.is-done > .list-bullet { visibility: hidden; }
-.sb-flow ul > li.sb-item:hover:not(:has(li:hover))::marker,
+.sb-flow ul > li.sb-item.is-pointed::marker,
 .sb-flow ul > li.sb-item.is-done::marker { color: transparent; }
-.sb-flow li.sb-item:hover:not(:has(li:hover)) > button.sb-item-check,
+.sb-flow li.sb-item.is-pointed > button.sb-item-check,
 .sb-flow li.sb-item > button.sb-item-check:focus-visible,
 .sb-flow li.sb-item.is-done > button.sb-item-check { opacity: 1; }
 .sb-flow li.sb-item.is-done > button.sb-item-check { border-color: transparent; }
@@ -727,7 +819,6 @@
    when there is one, sits under it, so the two never land on each other. */
 .sb-flow .sb-markable { position: relative; }
 .sb-root .sb-flow button.sb-mark {
-  all: unset;
   position: absolute;
   right: calc(var(--sb-font) * -1.5);
   top: 0.18em;
@@ -744,8 +835,8 @@
 .sb-root .sb-flow button.sb-mark::after { content: ''; position: absolute; inset: -6px; }
 .sb-flow .sb-mark-i { width: 100%; height: 100%; overflow: visible; }
 .sb-flow .sb-mark-i path { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
-.sb-flow .sb-markable:hover:not(:has(.sb-markable:hover)) > button.sb-mark,
-.sb-flow .sb-markable:hover:not(:has(.sb-markable:hover)) > caption > button.sb-mark,
+.sb-flow .sb-markable.is-pointed > button.sb-mark,
+.sb-flow .sb-markable.is-pointed > caption > button.sb-mark,
 .sb-flow .sb-markable > button.sb-mark:focus-visible,
 .sb-flow .sb-markable.is-marked > button.sb-mark,
 .sb-flow .sb-markable.is-marked > caption > button.sb-mark { opacity: 1; }
@@ -764,12 +855,15 @@
 .sb-ribbon {
   position: absolute;
   top: -3px;
-  width: 18px;
-  height: 46px;
+  /* A strip of the accent, 18 by 46, with a notch cut up into its foot: two side
+     borders meeting a clear bottom border draw it. */
+  box-sizing: content-box;
+  width: 0;
+  height: 36px;
+  border-style: solid;
+  border-width: 0 9px 10px;
+  border-color: var(--sb-accent) var(--sb-accent) transparent;
   z-index: 4;
-  background: var(--sb-accent);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
   pointer-events: none;
   animation: sb-ribbon-in 360ms cubic-bezier(0.25, 0.9, 0.3, 1);
 }
@@ -1028,7 +1122,7 @@
 }
 .modal.sb-viewer .modal-close-button,
 .modal.sb-viewer .modal-header,
-.modal.sb-viewer .modal-title { display: none !important; }
+.modal.sb-viewer .modal-title { display: none; }
 .modal.sb-viewer .modal-content { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; margin: 0; padding: 0; }
 .sb-viewer-stage { position: relative; flex: 1; overflow: hidden; cursor: grab; touch-action: none; background: var(--background-secondary); }
 .sb-viewer-stage:active { cursor: grabbing; }
@@ -1063,7 +1157,6 @@
 .sb-viewer-title { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 650; padding-right: 4px; }
 .sb-viewer-sep { width: 1px; height: 20px; margin: 0 6px; background: color-mix(in srgb, var(--text-normal) 12%, transparent); }
 button.sb-viewer-btn, button.sb-viewer-zoom {
-  all: unset;
   box-sizing: border-box;
   height: 32px;
   display: flex;
@@ -1085,7 +1178,7 @@ button.sb-viewer-btn:hover, button.sb-viewer-zoom:hover { background: color-mix(
 /* On a phone the toolbar keeps what reading needs: contents, search, ask, the page and
    the menu. The pen, the highlighter, full screen and revise are all in that menu, and a
    bar wider than the phone had them cut off at both ends anyway. */
-body.is-phone .sb-bar .sb-bar-wide { display: none !important; }
+body.is-phone .sb-root .sb-bar .sb-bar-wide { display: none; }
 body.is-phone .sb-bar { max-width: calc(100% - 16px); }
 .sb-bar {
   position: absolute;
@@ -1112,7 +1205,6 @@ body.is-phone .sb-bar { max-width: calc(100% - 16px); }
 .theme-dark .sb-bar { background: color-mix(in srgb, #2c2c2e 70%, transparent); box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.06), 0 12px 36px rgba(0, 0, 0, 0.5); }
 .sb-bar-group { display: flex; align-items: center; gap: 2px; }
 .sb-root button.sb-bar-btn {
-  all: unset;
   box-sizing: border-box;
   width: 34px;
   height: 34px;
@@ -1137,7 +1229,6 @@ body.is-phone .sb-bar { max-width: calc(100% - 16px); }
 .sb-bar-colors { display: flex; align-items: center; gap: 7px; max-width: 0; overflow: hidden; opacity: 0; transition: max-width 220ms ease, opacity 160ms ease, padding 220ms ease; }
 .sb-bar.is-marking .sb-bar-colors { max-width: 140px; opacity: 1; padding: 0 6px 0 4px; }
 .sb-root button.sb-bar-color {
-  all: unset;
   box-sizing: border-box;
   flex: none;
   width: 17px;
@@ -1150,7 +1241,6 @@ body.is-phone .sb-bar { max-width: calc(100% - 16px); }
 .sb-root button.sb-bar-color:hover { transform: scale(1.12); }
 .sb-root button.sb-bar-color.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 3.5px var(--hl-dot); }
 @container sb (max-width: 620px) {
-  .sb-bar-wide-only { display: none !important; }
   .sb-bar-where { min-width: 84px; }
   .sb-root button.sb-bar-btn { width: 32px; height: 32px; }
   .sb-root button.sb-bar-btn.sb-ask-btn { width: auto; padding: 0 9px 0 7px; }
@@ -1249,7 +1339,6 @@ body.is-phone .sb-bar { max-width: calc(100% - 16px); }
 
 .sb-contents-tabs { display: flex; gap: 2px; margin: 8px 14px 4px; padding: 2px; border-radius: 8px; background: var(--background-modifier-hover); }
 .sb-root button.sb-contents-tab {
-  all: unset;
   flex: 1;
   text-align: center;
   padding: 5px 0;
@@ -1289,7 +1378,6 @@ body.is-phone .sb-bar { max-width: calc(100% - 16px); }
 .sb-toc-page { flex: none; font-size: 11.5px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
 
 .sb-root button.sb-toc-check {
-  all: unset;
   box-sizing: border-box;
   position: relative;
   flex: none;
@@ -1355,48 +1443,49 @@ body.is-phone .sb-bar { max-width: calc(100% - 16px); }
  * pane fills the window.
  */
 
-body.sb-fs .workspace-ribbon,
-body.sb-fs .status-bar,
-body.sb-fs .titlebar,
-body.sb-fs .mobile-navbar,
-body.sb-fs .mobile-toolbar,
-body.sb-fs .workspace-tab-header-container,
-body.sb-fs .workspace-leaf-resize-handle,
-body.sb-fs .workspace-split:not(.sb-fs-path),
-body.sb-fs .workspace-tabs:not(.sb-fs-path),
-body.sb-fs .workspace-leaf:not(.sb-fs-path),
-body.sb-fs .sb-fs-leaf > .view-header { display: none !important; }
-body.sb-fs .sb-fs-path {
-  flex: 1 1 auto !important;
-  width: 100% !important;
-  max-width: none !important;
-  height: 100% !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  border: none !important;
+body.sb-fs:not(#sb-up) .workspace-ribbon,
+body.sb-fs:not(#sb-up) .status-bar,
+body.sb-fs:not(#sb-up) .titlebar,
+body.sb-fs:not(#sb-up) .mobile-navbar,
+body.sb-fs:not(#sb-up) .mobile-toolbar,
+body.sb-fs:not(#sb-up) .workspace-tab-header-container,
+body.sb-fs:not(#sb-up) .workspace-leaf-resize-handle,
+body.sb-fs:not(#sb-up) .workspace-split:not(.sb-fs-path),
+body.sb-fs:not(#sb-up) .workspace-tabs:not(.sb-fs-path),
+body.sb-fs:not(#sb-up) .workspace-leaf:not(.sb-fs-path),
+body.sb-fs:not(#sb-up) .sb-fs-leaf > .view-header { display: none; }
+/* Obsidian sets each pane's share of the room on the pane itself. */
+body.sb-fs .sb-fs-path { flex: 1 1 auto !important; }
+body.sb-fs:not(#sb-up) .sb-fs-path {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
 }
-body.sb-fs .sb-fs-path,
-body.sb-fs .workspace { background: var(--background-secondary) !important; }
+body.sb-fs:not(#sb-up) .sb-fs-path,
+body.sb-fs:not(#sb-up) .workspace { background: var(--background-secondary); }
 
 /* A note open for editing in full screen: Obsidian's own pane, floating over the book. The
    panes between it and the book's are let through without taking room or showing. */
-body.sb-fs .sb-fs-carrier.sb-fs-carrier.sb-fs-carrier { display: contents !important; }
-body.sb-fs .workspace-leaf.sb-fs-float.sb-fs-float {
-  display: flex !important;
+body.sb-fs:not(#sb-up) .sb-fs-carrier.sb-fs-carrier.sb-fs-carrier { display: contents; }
+body.sb-fs:not(#sb-up) .workspace-leaf.sb-fs-float.sb-fs-float {
+  display: flex;
   flex-direction: column;
-  position: fixed !important;
+  position: fixed;
   top: 48px;
   right: 32px;
-  width: min(560px, 44vw) !important;
-  height: calc(100vh - 150px) !important;
+  width: min(560px, 44vw);
+  height: calc(100vh - 150px);
   z-index: 40;
   border-radius: 12px;
   overflow: hidden;
-  background: var(--background-primary) !important;
+  background: var(--background-primary);
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 24px 70px rgba(0, 0, 0, 0.55);
-  contain: none !important;
+  contain: none;
 }
-body.sb-fs .workspace-leaf.sb-fs-float > .view-header { display: flex !important; cursor: grab; padding-right: 40px; }
+body.sb-fs:not(#sb-up) .workspace-leaf.sb-fs-float > .view-header { display: flex; cursor: grab; padding-right: 40px; }
 body.sb-fs .workspace-leaf.sb-fs-float > .view-header:active { cursor: grabbing; }
 .workspace-leaf:not(.sb-fs-float) > .sb-float-close { display: none; }
 body.sb-fs .sb-fs-float > .sb-float-close {
@@ -1471,7 +1560,8 @@ body.sb-fs .sb-contents .sb-progress-bar { background: rgba(255, 255, 255, 0.16)
  * The sidebar shelf: each folder a book with a small cover in its colour.
  */
 
-.sb-library { padding: 0 !important; font-family: var(--sb-face); }
+.workspace-leaf-content > .view-content.sb-library { padding: 0; }
+.sb-library { font-family: var(--sb-face); }
 .sb-lib-head { padding: 18px 16px 14px; }
 .sb-lib-kicker { font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); }
 .sb-lib-vault { font-size: 20px; font-weight: 750; letter-spacing: -0.025em; margin: 2px 0 12px; }
@@ -1494,11 +1584,13 @@ body.sb-fs .sb-contents .sb-progress-bar { background: rgba(255, 255, 255, 0.16)
   position: absolute;
   top: -2px;
   right: 5px;
-  width: 7px;
-  height: 14px;
-  background: #fff;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
-  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.2);
+  /* 7 by 14, the same notched strip as on a page. */
+  box-sizing: content-box;
+  width: 0;
+  height: 10px;
+  border-style: solid;
+  border-width: 0 3.5px 4px;
+  border-color: #fff #fff transparent;
 }
 .sb-lib-label {
   display: flex;
@@ -1595,7 +1687,7 @@ body.sb-fs .sb-contents .sb-progress-bar { background: rgba(255, 255, 255, 0.16)
 /* In full screen the book lies on black, and the toolbar is dark glass over it. */
 body.sb-fs .sb-fs-path,
 body.sb-fs .workspace,
-body.sb-fs .sb-desk { background: #000 !important; }
+body.sb-fs .sb-root .sb-desk:not(#sb-up) { background: #000; }
 body.sb-fs .sb-sheet { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 24px 70px rgba(0, 0, 0, 0.6); }
 body.sb-fs .sb-bar {
   background: rgba(44, 44, 46, 0.72);
@@ -1710,7 +1802,6 @@ body.sb-fs .sb-scrub:hover .sb-scrub-thumb { background: #fff; }
 .sb-color-modal { max-width: 360px; }
 .sb-swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin: 4px 0 12px; }
 button.sb-swatch {
-  all: unset;
   aspect-ratio: 1;
   border-radius: 50%;
   background: linear-gradient(180deg, var(--swatch) 0%, color-mix(in srgb, var(--swatch) 86%, #000) 55%, color-mix(in srgb, var(--swatch) 66%, #000) 100%);
@@ -1784,7 +1875,6 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
   color: var(--text-faint);
 }
 .sb-root button.sb-tm-btn {
-  all: unset;
   box-sizing: border-box;
   width: 32px;
   height: 32px;
@@ -1799,7 +1889,6 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
 .sb-root button.sb-tm-btn.is-active { background: color-mix(in srgb, var(--interactive-accent) 16%, transparent); color: var(--interactive-accent); }
 .sb-tm-btn svg { width: 17px; height: 17px; }
 .sb-root button.sb-tm-dot {
-  all: unset;
   box-sizing: border-box;
   width: 19px;
   height: 19px;
@@ -1814,12 +1903,12 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
 .sb-root button.sb-tm-dot[class*='sb-ink-'].is-current { box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 3.5px var(--ink); }
 
 /* Obsidian's own diagram zoom buttons: the book opens a diagram full screen instead. */
-.sb-flow .mermaid > div:has(> button[aria-label='Zoom in']),
-.sb-flow .mermaid > div:has(> button[aria-label='Reset zoom']) { display: none !important; }
-.sb-flow .mermaid { overflow: visible !important; }
+.sb-flow .mermaid .sb-zoom-gone,
+.sb-flow .mermaid button:is([aria-label='Zoom in'], [aria-label='Zoom out'], [aria-label='Reset zoom']) { display: none; }
+.sb-root .sb-flow .mermaid:not(#sb-up) { overflow: visible; }
 .sb-flow .mermaid.sb-fitted svg { display: block; margin: 0 auto; }
 /* The page shows its own copy of a diagram; Obsidian's live one stays, out of sight. */
-.sb-flow .mermaid.sb-own > :not(.sb-diagram) { display: none !important; }
+.sb-flow .mermaid.sb-own:not(#sb-up) > :not(.sb-diagram) { display: none; }
 .sb-flow .mermaid.sb-own > .sb-diagram { display: flex; justify-content: center; width: 100%; }
 /* A diagram cut into strips flows like text: a plain block the page may end inside, each
    strip kept whole and centred. */
@@ -2041,18 +2130,18 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
 .sb-root .sb-ask button.sb-edit-segbtn { color: rgba(255, 255, 255, 0.55); }
 .sb-root .sb-ask button.sb-edit-segbtn.is-on { color: #fff; background: rgba(255, 255, 255, 0.18); box-shadow: none; }
 .sb-root .sb-ask .sb-edit { border-color: rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.04); }
-.sb-root .sb-ask .sb-edit-i { color: color-mix(in srgb, var(--sb-accent) 45%, white); }
-.sb-root .sb-ask.is-editing .sb-ask-input { caret-color: color-mix(in srgb, var(--sb-accent) 55%, white); }
+.sb-root .sb-ask .sb-edit-i { color: color-mix(in srgb, var(--sb-accent) 45%, #fff); }
+.sb-root .sb-ask.is-editing .sb-ask-input { caret-color: color-mix(in srgb, var(--sb-accent) 55%, #fff); }
 .sb-root .sb-ask.is-editing .sb-ask-box, .sb-root .sb-ask.is-editing .sb-ask-box:focus-within {
-  border-color: color-mix(in srgb, var(--sb-accent) 55%, white);
+  border-color: color-mix(in srgb, var(--sb-accent) 55%, #fff);
   background: color-mix(in srgb, var(--sb-accent) 10%, rgba(255, 255, 255, 0.07));
 }
-.sb-root .sb-ask .sb-ask-a li::marker { color: color-mix(in srgb, var(--sb-accent) 45%, white); }
+.sb-root .sb-ask .sb-ask-a li::marker { color: color-mix(in srgb, var(--sb-accent) 45%, #fff); }
 
 /* Ask does not sit above the toolbar: for as long as it is open it IS the toolbar. The bar
  * folds away and the panel grows out of where it stood, and the chevron in its head folds
  * it back. */
-.sb-root:has(.sb-ask.is-shown) .sb-bar {
+.sb-root.sb-asking .sb-bar {
   opacity: 0;
   transform: translateX(-50%) scale(0.97);
   pointer-events: none;
@@ -2100,7 +2189,7 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
    between the chevron and the title that read as a gap, not as a mark. */
 .sb-root .sb-ask .sb-ask-spark {
   background: rgba(255, 255, 255, 0.11);
-  color: color-mix(in srgb, var(--sb-accent) 45%, white);
+  color: color-mix(in srgb, var(--sb-accent) 45%, #fff);
 }
 
 /* Growing out of the button: the box arrives at once and opens, and what is written in it
@@ -2157,7 +2246,6 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
  */
 
 .sb-root button.sb-fold {
-  all: unset;
   box-sizing: border-box;
   position: absolute;
   right: calc(var(--sb-font) * -0.1);
@@ -2238,7 +2326,6 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
 .theme-dark .sb-selbar { background: #3a3a3c; }
 .sb-selbar.is-shown { display: flex; }
 .sb-root button.sb-selbar-color {
-  all: unset;
   box-sizing: border-box;
   width: 22px;
   height: 22px;
@@ -2252,7 +2339,6 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
 .sb-root button.sb-selbar-color:hover { transform: scale(1.12); }
 .sb-selbar-sep { width: 1px; height: 20px; margin: 0 6px; background: rgba(255, 255, 255, 0.22); }
 .sb-root button.sb-selbar-note {
-  all: unset;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -2300,7 +2386,6 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
   overflow: hidden;
 }
 .sb-root textarea.sb-sticky-text {
-  all: unset;
   box-sizing: border-box;
   width: 100%;
   min-height: 3.6em;
@@ -2342,7 +2427,6 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
 .sb-root button.sb-sticky-stop,
 .sb-root button.sb-sticky-play,
 .sb-root button.sb-sticky-mic {
-  all: unset;
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -2382,7 +2466,6 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
 .sb-sticky-foot { display: flex; align-items: center; gap: 6px; padding-top: 6px; border-top: 1px solid rgba(0, 0, 0, 0.08); }
 .theme-dark .sb-sticky-foot { border-top-color: rgba(255, 255, 255, 0.08); }
 .sb-root button.sb-sticky-color {
-  all: unset;
   box-sizing: border-box;
   width: 14px;
   height: 14px;
@@ -2534,11 +2617,8 @@ body.sb-fs .sb-turn-bare { background: #000; }
   padding: 0;
   border-radius: 0;
   color: inherit;
-  text-decoration: underline;
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 0.2em;
-  /* The underline is in the same ink as the words it is under. */
-  text-decoration-color: currentColor;
+  /* Underlined in the same ink as the words it is under. */
+  border-bottom: 1.5px solid currentColor;
 }
 .sb-root.sb-font-hand .sb-flow pre, .sb-root.sb-font-hand .sb-flow pre > code { font-family: var(--sb-face); letter-spacing: 0; }
 
@@ -2548,36 +2628,36 @@ body.sb-fs .sb-turn-bare { background: #000; }
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.sb-root.sb-font-hand .sb-flow .mermaid svg :is(text, .nodeLabel, .edgeLabel, .label, span, p) {
-  font-family: var(--font-mermaid) !important;
+.sb-root.sb-font-hand .sb-flow .mermaid:not(#sb-up) svg :is(text, .nodeLabel, .edgeLabel, .label, span, p) {
+  font-family: var(--font-mermaid);
 }
 /* Flowchart boxes, a colour each in turn (a box given its own colour in the note keeps it). */
-.sb-root .sb-flow .mermaid g.node:nth-child(6n+1) > :is(rect, polygon, circle, ellipse, path):not([style*='fill']) { fill: var(--sb-d1) !important; stroke: var(--sb-d1s) !important; }
-.sb-root .sb-flow .mermaid g.node:nth-child(6n+2) > :is(rect, polygon, circle, ellipse, path):not([style*='fill']) { fill: var(--sb-d2) !important; stroke: var(--sb-d2s) !important; }
-.sb-root .sb-flow .mermaid g.node:nth-child(6n+3) > :is(rect, polygon, circle, ellipse, path):not([style*='fill']) { fill: var(--sb-d3) !important; stroke: var(--sb-d3s) !important; }
-.sb-root .sb-flow .mermaid g.node:nth-child(6n+4) > :is(rect, polygon, circle, ellipse, path):not([style*='fill']) { fill: var(--sb-d4) !important; stroke: var(--sb-d4s) !important; }
-.sb-root .sb-flow .mermaid g.node:nth-child(6n+5) > :is(rect, polygon, circle, ellipse, path):not([style*='fill']) { fill: var(--sb-d5) !important; stroke: var(--sb-d5s) !important; }
-.sb-root .sb-flow .mermaid g.node:nth-child(6n+6) > :is(rect, polygon, circle, ellipse, path):not([style*='fill']) { fill: var(--sb-d6) !important; stroke: var(--sb-d6s) !important; }
-.sb-root.sb-font-hand .sb-flow .mermaid :is(.edgePath path, path.flowchart-link, .relation) { stroke: var(--sb-ink-2) !important; stroke-width: 1.6px !important; }
-.sb-root.sb-font-hand .sb-flow .mermaid .cluster rect { fill: color-mix(in srgb, var(--sb-ink) 4%, transparent) !important; stroke: var(--sb-ink-3) !important; stroke-dasharray: 5 4; }
-.sb-root.sb-font-hand .sb-flow .mermaid :is(.nodeLabel, .node text, .node .label) { color: var(--sb-ink) !important; fill: var(--sb-ink) !important; }
+.sb-root .sb-flow .mermaid:not(#sb-up) g.node:nth-child(6n+1) > :is(rect, polygon, circle, ellipse, path):not([style*='fill']) { fill: var(--sb-d1); stroke: var(--sb-d1s); }
+.sb-root .sb-flow .mermaid:not(#sb-up) g.node:nth-child(6n+2) > :is(rect, polygon, circle, ellipse, path):not([style*='fill']) { fill: var(--sb-d2); stroke: var(--sb-d2s); }
+.sb-root .sb-flow .mermaid:not(#sb-up) g.node:nth-child(6n+3) > :is(rect, polygon, circle, ellipse, path):not([style*='fill']) { fill: var(--sb-d3); stroke: var(--sb-d3s); }
+.sb-root .sb-flow .mermaid:not(#sb-up) g.node:nth-child(6n+4) > :is(rect, polygon, circle, ellipse, path):not([style*='fill']) { fill: var(--sb-d4); stroke: var(--sb-d4s); }
+.sb-root .sb-flow .mermaid:not(#sb-up) g.node:nth-child(6n+5) > :is(rect, polygon, circle, ellipse, path):not([style*='fill']) { fill: var(--sb-d5); stroke: var(--sb-d5s); }
+.sb-root .sb-flow .mermaid:not(#sb-up) g.node:nth-child(6n+6) > :is(rect, polygon, circle, ellipse, path):not([style*='fill']) { fill: var(--sb-d6); stroke: var(--sb-d6s); }
+.sb-root.sb-font-hand .sb-flow .mermaid:not(#sb-up) :is(.edgePath path, path.flowchart-link, .relation) { stroke: var(--sb-ink-2); stroke-width: 1.6px; }
+.sb-root.sb-font-hand .sb-flow .mermaid:not(#sb-up) .cluster rect { fill: color-mix(in srgb, var(--sb-ink) 4%, transparent); stroke: var(--sb-ink-3); stroke-dasharray: 5 4; }
+.sb-root.sb-font-hand .sb-flow .mermaid:not(#sb-up) :is(.nodeLabel, .node text, .node .label) { color: var(--sb-ink); fill: var(--sb-ink); }
 /* Mind maps: a colour for each branch, its boxes and the lines to them. */
-.sb-root .sb-flow .mermaid :is(.section-0, .section-6) :is(.node-bkg, rect, path, circle, polygon) { fill: var(--sb-d1) !important; stroke: var(--sb-d1s) !important; }
-.sb-root .sb-flow .mermaid :is(.section-1, .section-7) :is(.node-bkg, rect, path, circle, polygon) { fill: var(--sb-d2) !important; stroke: var(--sb-d2s) !important; }
-.sb-root .sb-flow .mermaid :is(.section-2, .section-8) :is(.node-bkg, rect, path, circle, polygon) { fill: var(--sb-d3) !important; stroke: var(--sb-d3s) !important; }
-.sb-root .sb-flow .mermaid :is(.section-3, .section-9) :is(.node-bkg, rect, path, circle, polygon) { fill: var(--sb-d4) !important; stroke: var(--sb-d4s) !important; }
-.sb-root .sb-flow .mermaid :is(.section-4, .section-10) :is(.node-bkg, rect, path, circle, polygon) { fill: var(--sb-d5) !important; stroke: var(--sb-d5s) !important; }
-.sb-root .sb-flow .mermaid :is(.section-5, .section-11) :is(.node-bkg, rect, path, circle, polygon) { fill: var(--sb-d6) !important; stroke: var(--sb-d6s) !important; }
-.sb-root .sb-flow .mermaid .section-root :is(.node-bkg, rect, path, circle, polygon) { fill: var(--sb-accent) !important; stroke: var(--sb-accent) !important; }
-.sb-root .sb-flow .mermaid .section-root :is(text, .nodeLabel) { fill: #fff !important; color: #fff !important; }
-.sb-root .sb-flow .mermaid .mindmap-node :is(text, .nodeLabel):not(.section-root *) { fill: var(--sb-ink) !important; color: var(--sb-ink) !important; }
-.sb-root.sb-font-hand .sb-flow .mermaid path[class*='section-edge-'] { stroke: var(--sb-ink-3) !important; }
-.sb-root .sb-flow .mermaid path.section-edge-0, .sb-root .sb-flow .mermaid path.section-edge-6 { stroke: var(--sb-d1s) !important; }
-.sb-root .sb-flow .mermaid path.section-edge-1, .sb-root .sb-flow .mermaid path.section-edge-7 { stroke: var(--sb-d2s) !important; }
-.sb-root .sb-flow .mermaid path.section-edge-2, .sb-root .sb-flow .mermaid path.section-edge-8 { stroke: var(--sb-d3s) !important; }
-.sb-root .sb-flow .mermaid path.section-edge-3, .sb-root .sb-flow .mermaid path.section-edge-9 { stroke: var(--sb-d4s) !important; }
-.sb-root .sb-flow .mermaid path.section-edge-4, .sb-root .sb-flow .mermaid path.section-edge-10 { stroke: var(--sb-d5s) !important; }
-.sb-root .sb-flow .mermaid path.section-edge-5, .sb-root .sb-flow .mermaid path.section-edge-11 { stroke: var(--sb-d6s) !important; }
+.sb-root .sb-flow .mermaid:not(#sb-up) :is(.section-0, .section-6) :is(.node-bkg, rect, path, circle, polygon) { fill: var(--sb-d1); stroke: var(--sb-d1s); }
+.sb-root .sb-flow .mermaid:not(#sb-up) :is(.section-1, .section-7) :is(.node-bkg, rect, path, circle, polygon) { fill: var(--sb-d2); stroke: var(--sb-d2s); }
+.sb-root .sb-flow .mermaid:not(#sb-up) :is(.section-2, .section-8) :is(.node-bkg, rect, path, circle, polygon) { fill: var(--sb-d3); stroke: var(--sb-d3s); }
+.sb-root .sb-flow .mermaid:not(#sb-up) :is(.section-3, .section-9) :is(.node-bkg, rect, path, circle, polygon) { fill: var(--sb-d4); stroke: var(--sb-d4s); }
+.sb-root .sb-flow .mermaid:not(#sb-up) :is(.section-4, .section-10) :is(.node-bkg, rect, path, circle, polygon) { fill: var(--sb-d5); stroke: var(--sb-d5s); }
+.sb-root .sb-flow .mermaid:not(#sb-up) :is(.section-5, .section-11) :is(.node-bkg, rect, path, circle, polygon) { fill: var(--sb-d6); stroke: var(--sb-d6s); }
+.sb-root .sb-flow .mermaid:not(#sb-up) .section-root :is(.node-bkg, rect, path, circle, polygon) { fill: var(--sb-accent); stroke: var(--sb-accent); }
+.sb-root .sb-flow .mermaid:not(#sb-up) .section-root :is(text, .nodeLabel) { fill: #fff; color: #fff; }
+.sb-root .sb-flow .mermaid:not(#sb-up) .mindmap-node :is(text, .nodeLabel):not(.section-root *) { fill: var(--sb-ink); color: var(--sb-ink); }
+.sb-root.sb-font-hand .sb-flow .mermaid:not(#sb-up) path[class*='section-edge-'] { stroke: var(--sb-ink-3); }
+.sb-root .sb-flow .mermaid:not(#sb-up) path.section-edge-0, .sb-root .sb-flow .mermaid:not(#sb-up) path.section-edge-6 { stroke: var(--sb-d1s); }
+.sb-root .sb-flow .mermaid:not(#sb-up) path.section-edge-1, .sb-root .sb-flow .mermaid:not(#sb-up) path.section-edge-7 { stroke: var(--sb-d2s); }
+.sb-root .sb-flow .mermaid:not(#sb-up) path.section-edge-2, .sb-root .sb-flow .mermaid:not(#sb-up) path.section-edge-8 { stroke: var(--sb-d3s); }
+.sb-root .sb-flow .mermaid:not(#sb-up) path.section-edge-3, .sb-root .sb-flow .mermaid:not(#sb-up) path.section-edge-9 { stroke: var(--sb-d4s); }
+.sb-root .sb-flow .mermaid:not(#sb-up) path.section-edge-4, .sb-root .sb-flow .mermaid:not(#sb-up) path.section-edge-10 { stroke: var(--sb-d5s); }
+.sb-root .sb-flow .mermaid:not(#sb-up) path.section-edge-5, .sb-root .sb-flow .mermaid:not(#sb-up) path.section-edge-11 { stroke: var(--sb-d6s); }
 
 /* The book's own maps of a chapter, in pencil too: the card's edge and the lines. */
 .sb-root.sb-font-hand .sb-map-card { border-color: transparent; }
@@ -2597,7 +2677,7 @@ body.sb-fs .sb-turn-bare { background: #000; }
 .sb-root.sb-font-hand .sb-flow .mermaid :is(.nodeLabel, .edgeLabel) { font-size: 0.9em; white-space: nowrap; }
 /* Mind maps: no bar under each box, and branches drawn with a pencil, not a marker. */
 .sb-root.sb-font-hand .sb-flow .mermaid .mindmap-node line { display: none; }
-.sb-root.sb-font-hand .sb-flow .mermaid path[class*='section-edge-'] { stroke-width: 2.6px !important; }
+.sb-root.sb-font-hand .sb-flow .mermaid:not(#sb-up) path[class*='section-edge-'] { stroke-width: 2.6px; }
 
 /* Obsidian draws most diagrams with its own renderer (pele), which fills every box from
    --_s and outlines it with --_b. Each box is given its own soft colour through those, in
@@ -2639,8 +2719,8 @@ body.sb-fs .sb-turn-bare { background: #000; }
 
 /* The full-size viewer grows out of the page: the picture flies from where it sat while the
  * room fades in around it, and goes back the same way. */
-.sb-viewer-shell .modal.sb-viewer { animation: none !important; transition: background-color 300ms ease, box-shadow 300ms ease, border-color 300ms ease; }
-.sb-viewer-shell .modal-bg { animation: none !important; transition: opacity 300ms ease; }
+.sb-viewer-shell:not(#sb-up) .modal.sb-viewer { animation: none; transition: background-color 300ms ease, box-shadow 300ms ease, border-color 300ms ease; }
+.sb-viewer-shell:not(#sb-up) .modal-bg { animation: none; transition: opacity 300ms ease; }
 .sb-viewer-shell .sb-viewer-stage { transition: background-color 420ms ease; }
 /* Obsidian gives its own modals an entrance. While the picture is flying out of the page
    that entrance is a second animation on top of ours, and the two together read as a
@@ -2652,12 +2732,12 @@ body.sb-fs .sb-turn-bare { background: #000; }
   transition: opacity 240ms ease;
 }
 .sb-viewer-shell.is-leaving .modal.sb-viewer { transition: none; }
-.sb-viewer-shell.is-flying .modal.sb-viewer,
-.sb-viewer-shell.is-flying .modal-bg { animation: none !important; }
-.sb-viewer-shell:not(.is-open) .modal.sb-viewer { transform: none !important; }
+.sb-viewer-shell.is-flying:not(#sb-up) .modal.sb-viewer,
+.sb-viewer-shell.is-flying:not(#sb-up) .modal-bg { animation: none; }
+.sb-viewer-shell:not(.is-open):not(#sb-up) .modal.sb-viewer { transform: none; }
 .sb-viewer-shell .sb-viewer-bar { transition: opacity 260ms ease 120ms, transform 380ms cubic-bezier(0.2, 0.8, 0.2, 1) 80ms; }
-.sb-viewer-shell:not(.is-open) .modal-bg { opacity: 0 !important; }
-.sb-viewer-shell:not(.is-open) .modal.sb-viewer { background-color: transparent !important; box-shadow: none !important; border-color: transparent !important; }
+.sb-viewer-shell:not(.is-open):not(#sb-up) .modal-bg { opacity: 0; }
+.sb-viewer-shell:not(.is-open):not(#sb-up) .modal.sb-viewer { background-color: transparent; box-shadow: none; border-color: transparent; }
 .sb-viewer-shell:not(.is-open) .sb-viewer-stage { background-color: transparent; }
 .sb-viewer-shell:not(.is-open) .sb-viewer-bar { opacity: 0; transform: translateX(-50%) translateY(10px); }
 .sb-viewer-shell.is-flying .modal.sb-viewer { overflow: visible; }
@@ -2671,7 +2751,6 @@ body.sb-fs .sb-turn-bare { background: #000; }
 /* Book or Default: one small segmented switch in the bar. */
 .sb-viewer-seg { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: color-mix(in srgb, var(--text-normal) 7%, transparent); }
 button.sb-viewer-segbtn {
-  all: unset;
   box-sizing: border-box;
   height: 28px;
   padding: 0 11px;
@@ -2688,7 +2767,7 @@ button.sb-viewer-segbtn.is-on { background: var(--background-primary); color: va
 .theme-dark button.sb-viewer-segbtn.is-on { background: rgba(255, 255, 255, 0.16); }
 /* Default: the drawing in Obsidian's own font, not the one it was first drawn in inside the book. */
 .sb-viewer-diagram.is-plain { --pele-font: var(--font-mermaid, var(--font-text)); }
-.sb-viewer-diagram.is-plain svg :is(text, tspan, span, p, div) { font-family: var(--font-mermaid, var(--font-text)) !important; }
+.sb-viewer-diagram.is-plain:not(#sb-up) svg :is(text, tspan, span, p, div) { font-family: var(--font-mermaid, var(--font-text)); }
 
 /* Full screen, in three movements: the sidebars slide out, the book takes the room, the
  * window takes the screen. Obsidian folds a sidebar in one frame, which next to a book
@@ -2697,6 +2776,7 @@ button.sb-viewer-segbtn.is-on { background: var(--background-primary); color: va
 body.sb-fs-anim :is(.workspace-split.mod-left-split, .workspace-split.mod-right-split) {
   transition: width 300ms cubic-bezier(0.22, 0.8, 0.24, 1), min-width 300ms cubic-bezier(0.22, 0.8, 0.24, 1), opacity 220ms ease;
 }
+/* Obsidian sets a sidebar's width on the sidebar itself. */
 body.sb-fs-fold :is(.workspace-split.mod-left-split, .workspace-split.mod-right-split) {
   width: 0 !important;
   min-width: 0 !important;
@@ -2710,8 +2790,8 @@ body.sb-fs-fold .workspace-leaf-resize-handle { opacity: 0; }
 body.sb-fs-anim :is(.workspace-ribbon, .status-bar, .titlebar, .workspace-tab-header-container, .workspace-leaf:not(.sb-fs-path), .sb-fs-leaf > .view-header, .sb-bar, .sb-contents) {
   transition: opacity 260ms ease;
 }
-body.sb-fs-fade :is(.workspace-ribbon, .status-bar, .titlebar, .workspace-tab-header-container, .workspace-leaf:not(.sb-fs-path), .sb-fs-leaf > .view-header, .sb-bar, .sb-contents) {
-  opacity: 0 !important;
+body.sb-fs-fade:not(#sb-up) :is(.workspace-ribbon, .status-bar, .titlebar, .workspace-tab-header-container, .workspace-leaf:not(.sb-fs-path), .sb-fs-leaf > .view-header, .sb-bar, .sb-contents) {
+  opacity: 0;
   pointer-events: none;
 }
 body.sb-fs-anim :is(.sb-fs-path, .workspace, .sb-desk) { transition: background-color 420ms ease; }
@@ -2737,7 +2817,7 @@ body.sb-fs .sb-fs-float :is(.view-content, .markdown-source-view, .cm-scroller, 
   display: none;
 }
 /* Nothing beside the book may scroll the window itself while it fills the screen. */
-body.sb-fs :is(.sb-fs-path, .workspace, .workspace-split, .workspace-tabs) { overflow: hidden !important; }
+body.sb-fs:not(#sb-up) :is(.sb-fs-path, .workspace, .workspace-split, .workspace-tabs) { overflow: hidden; }
 
 /* ── a callout never scrolls ─────────────────────────────────────────────── */
 /* Obsidian sets `overflow-x: auto` on `.callout-content`, and a box that scrolls on one
@@ -2928,7 +3008,6 @@ body.sb-fs :is(.sb-fs-path, .workspace, .workspace-split, .workspace-tabs) { ove
 .sb-flow .sb-anim:hover .sb-anim-ctrl,
 .sb-flow .sb-anim:focus-within .sb-anim-ctrl { opacity: 1; transform: none; pointer-events: auto; }
 .sb-root .sb-flow .sb-anim-btn {
-  all: unset;
   display: grid;
   place-items: center;
   width: 20px;
@@ -2942,7 +3021,6 @@ body.sb-fs :is(.sb-fs-path, .workspace, .workspace-split, .workspace-tabs) { ove
 .sb-flow .sb-anim-btn .svg-icon { width: 12px; height: 12px; }
 .sb-flow .sb-anim-rail { display: flex; align-items: center; gap: 3px; margin-left: 3px; }
 .sb-root .sb-flow .sb-anim-dot {
-  all: unset;
   width: 5px;
   height: 5px;
   border-radius: 50%;
@@ -2980,7 +3058,6 @@ body.sb-fs :is(.sb-fs-path, .workspace, .workspace-split, .workspace-tabs) { ove
 
 /* Edit: the switch that turns the bar from answering to rewriting. */
 .sb-root .sb-ask-edit {
-  all: unset;
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -3065,7 +3142,7 @@ body.sb-fs :is(.sb-fs-path, .workspace, .workspace-split, .workspace-tabs) { ove
   transition: opacity 200ms ease 60ms, transform 300ms cubic-bezier(0.4, 0, 0.7, 0.3);
 }
 @media (prefers-reduced-motion: reduce) {
-  .sb-ask, .sb-ask.is-leaving { transition: opacity 120ms ease; transform: translate(-50%, 0) !important; }
+  .sb-ask, .sb-ask.is-leaving { transition: opacity 120ms ease; }
 }
 .sb-ask.is-dropping { border-color: var(--sb-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sb-accent) 18%, transparent), 0 22px 60px rgba(0, 0, 0, 0.26); }
 
@@ -3112,7 +3189,6 @@ body.sb-fs :is(.sb-fs-path, .workspace, .workspace-split, .workspace-tabs) { ove
 .sb-ask-where:empty { display: none; }
 .sb-root .sb-ask-back,
 .sb-root .sb-ask-x {
-  all: unset;
   flex: 0 0 auto;
   display: grid;
   place-items: center;
@@ -3215,7 +3291,6 @@ body.sb-fs :is(.sb-fs-path, .workspace, .workspace-split, .workspace-tabs) { ove
 .sb-ask-acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 2px; }
 .sb-ask-acts.is-busy { opacity: 0.45; pointer-events: none; }
 .sb-root .sb-ask-act {
-  all: unset;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -3296,7 +3371,6 @@ body.sb-fs :is(.sb-fs-path, .workspace, .workspace-split, .workspace-tabs) { ove
 .sb-ask-chip .svg-icon { width: 12px; height: 12px; }
 .sb-ask-chip-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-root .sb-ask-chip-x {
-  all: unset;
   display: grid;
   place-items: center;
   width: 16px;
@@ -3333,7 +3407,6 @@ body.sb-fs :is(.sb-fs-path, .workspace, .workspace-split, .workspace-tabs) { ove
   border-color: color-mix(in srgb, var(--sb-accent) 40%, transparent);
 }
 .sb-root .sb-ask .sb-ask-input {
-  all: unset;
   width: 100%;
   min-width: 0;
   min-height: 25px;
@@ -3353,7 +3426,6 @@ body.sb-fs :is(.sb-fs-path, .workspace, .workspace-split, .workspace-tabs) { ove
 .sb-root .sb-ask .sb-ask-input::placeholder { color: var(--text-faint); }
 .sb-ask-picker { display: none; }
 .sb-root .sb-ask-clip {
-  all: unset;
   flex: 0 0 auto;
   display: grid;
   place-items: center;
@@ -3367,7 +3439,6 @@ body.sb-fs :is(.sb-fs-path, .workspace, .workspace-split, .workspace-tabs) { ove
 .sb-root .sb-ask-clip:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
 .sb-ask-clip .svg-icon { width: 15px; height: 15px; }
 .sb-root .sb-ask-send {
-  all: unset;
   flex: 0 0 auto;
   display: grid;
   place-items: center;
@@ -3424,7 +3495,7 @@ body.sb-fs :is(.sb-fs-path, .workspace, .workspace-split, .workspace-tabs) { ove
 .sb-bar-group { flex: 0 0 auto; }
 .sb-root button.sb-bar-btn, .sb-bar-sep, .sb-bar-where { flex: 0 0 auto; }
 .sb-bar { flex-wrap: nowrap; max-width: calc(100% - 24px); }
-.sb-root:has(.sb-ask.is-shown) button.sb-bar-btn.sb-ask-btn {
+.sb-root.sb-asking button.sb-bar-btn.sb-ask-btn {
   background: color-mix(in srgb, var(--text-normal) 10%, transparent);
   color: var(--text-normal);
 }
@@ -3457,7 +3528,6 @@ body.sb-fs :is(.sb-fs-path, .workspace, .workspace-split, .workspace-tabs) { ove
 /* The change as the note will read it: what is there now, and what takes its place. */
 .sb-edit-seg { display: flex; gap: 2px; margin-left: auto; padding: 2px; border-radius: 8px; background: color-mix(in srgb, var(--text-normal) 7%, transparent); }
 .sb-root button.sb-edit-segbtn {
-  all: unset;
   padding: 2px 8px;
   border-radius: 6px;
   font-size: 11px;
@@ -3567,7 +3637,6 @@ body.sb-fs :is(.sb-fs-path, .workspace, .workspace-split, .workspace-tabs) { ove
    mirror of the tick on the left. */
 .sb-flow .sb-has-ask { position: relative; }
 .sb-root .sb-flow button.sb-ask-dot {
-  all: unset;
   position: absolute;
   right: calc(var(--sb-font) * -1.5);
   top: calc(0.22em + var(--sb-font) * 1.05);
@@ -3636,7 +3705,6 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 .sb-find-icon { display: flex; color: var(--text-muted); }
 .sb-find-icon svg { width: 18px; height: 18px; }
 .sb-root input.sb-find-input {
-  all: unset;
   flex: 1;
   min-width: 0;
   font-family: var(--sb-face);
@@ -3646,7 +3714,6 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 }
 .sb-root input.sb-find-input::placeholder { color: var(--text-faint); }
 .sb-root button.sb-find-clear {
-  all: unset;
   display: flex;
   padding: 4px;
   border-radius: 8px;
@@ -3787,7 +3854,6 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 .sb-marks-i { display: grid; place-items: center; flex: none; color: rgba(255, 255, 255, 0.5); }
 .sb-marks-i .svg-icon { width: 14px; height: 14px; }
 .sb-root button.sb-marks-x {
-  all: unset;
   box-sizing: border-box;
   flex: none;
   display: grid;
@@ -3831,7 +3897,6 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
   color: rgba(255, 255, 255, 0.5);
 }
 .sb-root input.sb-name-in {
-  all: unset;
   display: block;
   width: 100%;
   box-sizing: border-box;
@@ -3917,7 +3982,6 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 }
 .sb-peek-where { font-size: 11.5px; color: color-mix(in srgb, var(--sb-ink) 52%, transparent); }
 .sb-root button.sb-peek-btn {
-  all: unset;
   box-sizing: border-box;
   flex: none;
   display: grid;
@@ -4007,7 +4071,6 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
   margin-top: 4px;
 }
 .sb-root button.sb-new-back {
-  all: unset;
   display: flex;
   align-items: center;
   gap: 3px;
@@ -4046,7 +4109,6 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 /* The two ways to make a book from nothing, side by side. */
 .sb-new-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .sb-root button.sb-new-way {
-  all: unset;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -4077,7 +4139,6 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 .sb-new-way-h { font-size: 12px; line-height: 1.45; color: var(--text-muted); }
 /* Bringing in notes that exist is a different kind of thing: one quiet line under them. */
 .sb-root button.sb-new-import {
-  all: unset;
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -4106,7 +4167,6 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 /* The answers: a sentence each, and the one in hand is marked. */
 .sb-new-opts { display: flex; flex-direction: column; gap: 8px; }
 .sb-root button.sb-new-opt {
-  all: unset;
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -4158,7 +4218,6 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 .sb-new-label { font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-faint); margin-bottom: -7px; }
 .sb-new-seg { display: flex; gap: 6px; flex-wrap: wrap; }
 .sb-root button.sb-new-segbtn {
-  all: unset;
   box-sizing: border-box;
   flex: 1 1 0;
   min-width: 100px;
@@ -4181,7 +4240,6 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 /* What is being studied, and what the book is called. */
 .sb-new-field { display: flex; }
 .sb-root textarea.sb-new-topic {
-  all: unset;
   box-sizing: border-box;
   width: 100%;
   padding: 12px 14px;
@@ -4195,7 +4253,6 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 }
 .sb-root textarea.sb-new-topic:focus { border-color: color-mix(in srgb, var(--sb-accent) 55%, transparent); }
 .sb-root input.sb-new-text {
-  all: unset;
   box-sizing: border-box;
   width: 100%;
   padding: 9px 12px;
@@ -4209,7 +4266,6 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 .sb-root input.sb-new-text:focus { border-color: color-mix(in srgb, var(--sb-accent) 55%, transparent); }
 /* Choosing a folder to bring notes in from. */
 .sb-root button.sb-new-pick {
-  all: unset;
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -4278,7 +4334,6 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 .sb-new-step.is-waiting { display: flex; align-items: center; gap: 8px; color: var(--text-normal); }
 .sb-new-acts { display: flex; gap: 8px; justify-content: flex-end; margin-left: auto; }
 .sb-root button.sb-new-btn {
-  all: unset;
   box-sizing: border-box;
   padding: 10px 16px;
   border-radius: 11px;
@@ -4297,7 +4352,6 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 /* New book, in the library, where the books are. */
 /* The plus on the shelf's heading: a quiet square until it is wanted. */
 .sb-root button.sb-lib-new {
-  all: unset;
   box-sizing: border-box;
   flex: 0 0 auto;
   display: grid;
@@ -4351,7 +4405,6 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 }
 .sb-nothing-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 4px; }
 .sb-root button.sb-nothing-btn {
-  all: unset;
   box-sizing: border-box;
   padding: 8px 14px;
   border-radius: 10px;
@@ -4394,7 +4447,6 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 .sb-lib-none-t { font-size: 15px; font-weight: 660; letter-spacing: -0.015em; }
 .sb-lib-none-h { margin-top: -6px; font-size: 12.5px; line-height: 1.55; color: var(--text-muted); }
 .sb-root button.sb-lib-none-btn {
-  all: unset;
   box-sizing: border-box;
   display: flex;
   align-items: center;
