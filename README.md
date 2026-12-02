@@ -9,8 +9,6 @@ every heading, so what you have studied is on the page rather than in your memor
 
 Your notes are never moved, renamed or written to.
 
-![StudyBook](docs/images/hero.png)
-
 ## Install
 
 **From Obsidian.** Settings → Community plugins → Browse → search *StudyBook* → Install,
@@ -40,7 +38,6 @@ By hand: copy `main.js`, `manifest.json` and `styles.css` (or unzip a release) i
 
 Needs Obsidian 1.8.7 or later. It works on desktop and on iPhone and iPad.
 
-
 ## What it does
 
 - **Any folder is a book.** Covers, a printed contents, chapter openers, page numbers, one
@@ -53,11 +50,5 @@ Needs Obsidian 1.8.7 or later. It works on desktop and on iPhone and iPad.
   and bookmarks you can read without leaving the page you are on.
 - **Ask the Claude on your own machine.** About the chapter or a passage you point at, and
   a whole new book planned chapter by chapter for you to agree with before a file is made.
-
-![Ticks](docs/images/ticks.png)
-
-![Mark it up](docs/images/marks.png)
-
-![Ask](docs/images/ask.png)
 
 The whole of it, feature by feature, is in [the guide](docs/GUIDE.md).
