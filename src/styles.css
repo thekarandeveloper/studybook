@@ -3996,23 +3996,33 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 .sb-new-modal { width: min(540px, 92vw); }
 .sb-new-modal .modal-close-button { z-index: 2; }
 .sb-new { display: flex; flex-direction: column; gap: 14px; font-family: var(--sb-face); }
-/* Back, and how far along. The row keeps its height whether or not there is a way back,
-   so the question under it does not move between pages. */
-.sb-new-top { display: flex; align-items: center; gap: 10px; min-height: 26px; margin: -4px 0 -6px; }
+/* The row under every page: back on the left, how far along in the middle, on with it on
+   the right. The row keeps its height whether or not there is a way back, so nothing above
+   it moves between pages. */
+.sb-new-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 38px;
+  margin-top: 4px;
+}
 .sb-root button.sb-new-back {
   all: unset;
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  margin-left: -6px;
-  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: -8px;
+  padding: 7px 10px 7px 7px;
+  border-radius: 9px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--text-muted);
   cursor: pointer;
 }
 .sb-root button.sb-new-back:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
-.sb-new-back .svg-icon { width: 17px; height: 17px; }
-.sb-new-marks { display: flex; gap: 4px; margin-left: auto; }
+.sb-new-back .svg-icon { width: 16px; height: 16px; }
+.sb-new-marks { display: flex; gap: 4px; }
 .sb-new-mark {
   width: 14px;
   height: 3px;
@@ -4033,6 +4043,66 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 .sb-new-page.is-in { opacity: 1; transform: none; }
 .sb-new-q { font-size: 20px; font-weight: 680; letter-spacing: -0.02em; line-height: 1.25; }
 .sb-new-hint { margin-top: -8px; font-size: 12.5px; line-height: 1.5; color: var(--text-muted); }
+/* The two ways to make a book from nothing, side by side. */
+.sb-new-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sb-root button.sb-new-way {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 15px 15px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--text-normal) 11%, transparent);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.sb-root button.sb-new-way:hover { background: var(--background-modifier-hover); }
+.sb-root button.sb-new-way.is-on {
+  border-color: color-mix(in srgb, var(--sb-accent) 60%, transparent);
+  background: color-mix(in srgb, var(--sb-accent) 9%, transparent);
+}
+.sb-new-way-i {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-bottom: 2px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--sb-accent) 12%, transparent);
+  color: var(--sb-accent);
+}
+.sb-new-way-i .svg-icon { width: 18px; height: 18px; }
+.sb-new-way-t { font-size: 14px; font-weight: 650; letter-spacing: -0.01em; }
+.sb-new-way-h { font-size: 12px; line-height: 1.45; color: var(--text-muted); }
+/* Bringing in notes that exist is a different kind of thing: one quiet line under them. */
+.sb-root button.sb-new-import {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--text-normal) 10%, transparent);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.sb-root button.sb-new-import:hover {
+  border-color: color-mix(in srgb, var(--sb-accent) 40%, transparent);
+  background: var(--background-modifier-hover);
+}
+.sb-new-import-i { display: grid; place-items: center; flex: 0 0 auto; color: var(--text-muted); }
+.sb-new-import-i .svg-icon { width: 17px; height: 17px; }
+.sb-new-import-w { flex: 1; min-width: 0; }
+.sb-new-import-t { font-size: 13.5px; font-weight: 620; }
+.sb-new-import-h { margin-top: 1px; font-size: 11.5px; line-height: 1.4; color: var(--text-faint); }
+.sb-new-import-c { display: grid; place-items: center; flex: 0 0 auto; color: var(--text-faint); }
+.sb-new-import-c .svg-icon { width: 16px; height: 16px; }
+@media (max-width: 480px) {
+  .sb-new-ways { grid-template-columns: 1fr; }
+}
+
 /* The answers: a sentence each, and the one in hand is marked. */
 .sb-new-opts { display: flex; flex-direction: column; gap: 8px; }
 .sb-root button.sb-new-opt {
@@ -4206,7 +4276,7 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 .sb-new-steps { display: flex; flex-direction: column; gap: 6px; }
 .sb-new-step { font-size: 12.5px; color: var(--text-muted); }
 .sb-new-step.is-waiting { display: flex; align-items: center; gap: 8px; color: var(--text-normal); }
-.sb-new-acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 2px; }
+.sb-new-acts { display: flex; gap: 8px; justify-content: flex-end; margin-left: auto; }
 .sb-root button.sb-new-btn {
   all: unset;
   box-sizing: border-box;

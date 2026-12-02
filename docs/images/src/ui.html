@@ -130,29 +130,44 @@
     </div></div>
   </div></div>`;
 
-  const opt = (name, says, on, icon) => `<button class="sb-new-opt${icon ? ' is-wide' : ''}${on ? ' is-on' : ''}">
-      ${icon ? `<div class="sb-new-opt-i">${icon}</div>` : ''}
+  const opt = (name, says, on) => `<button class="sb-new-opt${on ? ' is-on' : ''}">
       <div class="sb-new-opt-w"><div class="sb-new-opt-t">${name}</div><div class="sb-new-opt-h">${says}</div></div>
-      ${icon ? '' : `<div class="sb-new-opt-c">${I.check}</div>`}
+      <div class="sb-new-opt-c">${I.check}</div>
     </button>`;
 
-  const marks = (n, at) => `<div class="sb-new-marks">${Array.from({ length: n }, (_, i) => `<div class="sb-new-mark${i <= at ? ' is-done' : ''}"></div>`).join('')}</div>`;
+  const way = (name, says, icon, on) => `<button class="sb-new-way${on ? ' is-on' : ''}">
+      <div class="sb-new-way-i">${icon}</div>
+      <div class="sb-new-way-t">${name}</div>
+      <div class="sb-new-way-h">${says}</div>
+    </button>`;
+
+  const foot = (n, at, next, back) => `<div class="sb-new-foot">
+    ${back ? `<button class="sb-new-back">${I.chevron}<span>Back</span></button>` : ''}
+    <div class="sb-new-marks">${Array.from({ length: n }, (_, i) => `<div class="sb-new-mark${i <= at ? ' is-done' : ''}"></div>`).join('')}</div>
+    <div class="sb-new-acts"><button class="sb-new-btn is-primary">${next}</button></div>
+  </div>`;
 
   const newbook = () => `<div class="sheet"><div class="sb-root sb-new" style="width:500px">
-    <div class="sb-new-top"></div>
     <div class="sb-new-page is-in">
       <div class="sb-new-q">A new book</div>
       <div class="sb-new-hint">A book is a folder of notes, read two pages at a time.</div>
-      <div class="sb-new-opts">
-        ${opt('Make one for me', 'Say what you want to learn and StudyBook writes the chapters, the notes and the headings in them.', true, I.spark)}
-        ${opt('Start empty', 'A book with nothing in it yet. You write every note yourself.', false, I.filePen)}
-        ${opt('From notes I already have', 'Turn a folder on this computer into a book. Your notes are copied in, never changed.', false, I.folder)}
+      <div class="sb-new-ways">
+        ${way('Make one for me', 'Say what you want to learn and StudyBook writes the chapters, the notes and the headings in them.', I.spark, true)}
+        ${way('Start empty', 'A book with nothing in it yet. You write every note yourself.', I.filePen, false)}
       </div>
+      <button class="sb-new-import">
+        <span class="sb-new-import-i">${I.folder}</span>
+        <div class="sb-new-import-w">
+          <div class="sb-new-import-t">Bring in notes I already have</div>
+          <div class="sb-new-import-h">A folder on this computer becomes the book.</div>
+        </div>
+        <span class="sb-new-import-c">${I.next}</span>
+      </button>
     </div>
+    ${foot(6, 0, 'Next', false)}
   </div></div>`;
 
   const newbook2 = () => `<div class="sheet"><div class="sb-root sb-new" style="width:500px">
-    <div class="sb-new-top"><button class="sb-new-back">${I.chevron}</button>${marks(6, 2)}</div>
     <div class="sb-new-page is-in">
       <div class="sb-new-q">What do you need it for?</div>
       <div class="sb-new-hint">This changes what the notes talk about.</div>
@@ -163,6 +178,7 @@
         ${opt('To actually do it', 'The steps, in order, with the mistakes people make.', false)}
       </div>
     </div>
+    ${foot(6, 2, 'Next', true)}
   </div></div>`;
 
   const pieces = { ask, palette, newbook, newbook2, toolbar: bar };
