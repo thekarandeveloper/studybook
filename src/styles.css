@@ -2775,21 +2775,15 @@ button.sb-viewer-segbtn.is-on { background: var(--background-primary); color: va
 .sb-viewer-diagram.is-plain { --pele-font: var(--font-mermaid, var(--font-text)); }
 .sb-viewer-diagram.is-plain:not(#sb-up) svg :is(text, tspan, span, p, div) { font-family: var(--font-mermaid, var(--font-text)); }
 
-/* Full screen, in three movements: the sidebars slide out, the book takes the room, the
- * window takes the screen. Obsidian folds a sidebar in one frame, which next to a book
- * that grows over half a second reads as a snap, so the width is animated here first and
- * its own collapse happens behind the finished movement, where nothing can be seen. */
-body.sb-fs-anim :is(.workspace-split.mod-left-split, .workspace-split.mod-right-split) {
-  transition: width 300ms cubic-bezier(0.22, 0.8, 0.24, 1), min-width 300ms cubic-bezier(0.22, 0.8, 0.24, 1), opacity 220ms ease;
-}
-/* Obsidian sets a sidebar's width on the sidebar itself. */
-body.sb-fs-fold :is(.workspace-split.mod-left-split, .workspace-split.mod-right-split) {
-  width: 0 !important;
-  min-width: 0 !important;
-  opacity: 0;
-  overflow: hidden;
-}
-body.sb-fs-fold .workspace-leaf-resize-handle { opacity: 0; }
+/* Full screen, in three movements: the sidebars go, the book takes the room, the window
+ * takes the screen. Obsidian folds a sidebar in one frame, so the fold is covered by
+ * fading the sidebar out first and folding it behind that, where nothing can be seen.
+ * Only opacity: animating its width instead laid out the whole file tree on every frame,
+ * and what the eye got for it was a shudder rather than a fold. */
+body.sb-fs-anim :is(.workspace-split.mod-left-split, .workspace-split.mod-right-split,
+  .workspace-leaf-resize-handle) { transition: opacity 200ms ease; }
+body.sb-fs-fold :is(.workspace-split.mod-left-split, .workspace-split.mod-right-split,
+  .workspace-leaf-resize-handle) { opacity: 0; pointer-events: none; }
 
 /* Full screen, in two movements: what surrounds the book fades (and the sidebars fold, as
  * Obsidian folds them), then the book grows into the screen from where it was. */

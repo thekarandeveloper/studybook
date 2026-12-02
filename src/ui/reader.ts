@@ -1849,8 +1849,12 @@ export class ReaderView extends ItemView {
     // A page flicks over: it leaves quickly and settles, rather than easing out of rest.
     // Three quarters of a second is how long a page takes to turn in a film; in the hand
     // it is nearer four hundred milliseconds, and that is what a reader expects.
-    const ms = duration ?? (double ? 470 : 380);
-    const ease = (t: number) => 1 - Math.pow(1 - t, 4);
+    // A page turn starts the moment the key goes down, so it does not have to be quick to
+    // feel quick. Three quarters of this is the paper swinging and the last quarter is it
+    // settling, which is how long a hand takes; faster than this and the page is simply
+    // somewhere else, with nothing in between to watch.
+    const ms = duration ?? (double ? 620 : 520);
+    const ease = (t: number) => 1 - Math.pow(1 - t, 3);
     const sign = hingeLeft ? -1 : 1;
     // Laying out and rasterising eight copies of a page costs more than a frame. The
     // clock cannot start before that: it would already read a tenth of a second by the
@@ -2552,15 +2556,16 @@ export class ReaderView extends ItemView {
       }
     }
     if (this.folded.length) {
-      // Slid shut by hand, then folded for real behind the closed door.
+      // Faded out, then folded for real behind the fade, where the one frame Obsidian
+      // takes over it cannot be seen.
       body.addClass('sb-fs-fold');
-      await wait(320);
+      await wait(220);
       if (token !== this.fsToken) return;
       for (const side of this.folded) side.collapse();
       body.removeClass('sb-fs-fold');
       // The book takes the room the sidebars left.
       if (!await this.move(token, () => undefined)) return;
-      await wait(240);
+      await wait(220);
       if (token !== this.fsToken) return;
     }
 
