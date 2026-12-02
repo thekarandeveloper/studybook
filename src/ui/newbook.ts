@@ -19,14 +19,14 @@ import type StudyBookPlugin from '../main.ts';
 /** How the book is going to be made. */
 type Way = 'guided' | 'blank' | 'files';
 
-type Step = 'start' | 'topic' | 'purpose' | 'size' | 'reads' | 'look' | 'folder' | 'finish' | 'plan' | 'making';
+type Step = 'start' | 'allow' | 'topic' | 'purpose' | 'size' | 'reads' | 'look' | 'folder' | 'finish' | 'plan' | 'making';
 
 /** What the button under a page says, and what it does. */
 type Act = [string, () => void];
 
 /** The questions each way asks, in order, which is also what the progress marks count. */
 const WALK: Record<Way, Step[]> = {
-  guided: ['start', 'topic', 'purpose', 'size', 'reads', 'look', 'plan'],
+  guided: ['start', 'allow', 'topic', 'purpose', 'size', 'reads', 'look', 'plan'],
   blank: ['start', 'finish'],
   files: ['start', 'folder', 'finish'],
 };
@@ -83,6 +83,9 @@ export class NewBookModal extends Modal {
   private of = 0;
   /** Why there is no plan, when the CLI could not give one. */
   private failed: string | null = null;
+  /** The job under way, so closing the window or pressing Stop really stops it. */
+  private job: AbortController | null = null;
+  private stopped = false;
   private from = '';
   private scan: Scan | null = null;
   private typing = false;
@@ -99,11 +102,41 @@ export class NewBookModal extends Modal {
   }
 
   onClose() {
+    // Closing the window stops the work. A book half written is left as it is: the notes
+    // already made keep what they have, and the rest keep their headings.
+    this.stop();
     this.contentEl.empty();
+  }
+
+  /** Give up on whatever is running. The files already made are left alone. */
+  private stop() {
+    if (!this.job) return;
+    this.stopped = true;
+    this.job.abort();
+    this.job = null;
+  }
+
+  /** A fresh signal, for a job about to start. */
+  private begin(): AbortSignal {
+    this.job?.abort();
+    this.stopped = false;
+    this.job = new AbortController();
+    return this.job.signal;
   }
 
   private get step(): Step {
     return this.trail[this.trail.length - 1];
+  }
+
+  /** The questions this way asks, which is what the marks under the page count. */
+  private walk(): Step[] {
+    const steps = WALK[this.way];
+    return this.allowed() ? steps.filter(s => s !== 'allow') : steps;
+  }
+
+  /** Whether using the CLI to write a book has been agreed to. */
+  private allowed(): boolean {
+    return this.plugin.data.settings.ask.writeBooks === true;
   }
 
   private go(step: Step) {
@@ -130,6 +163,9 @@ export class NewBookModal extends Modal {
     switch (this.step) {
       case 'start':
         on = this.pageStart(page);
+        break;
+      case 'allow':
+        on = this.pageAllow(page);
         break;
       case 'topic':
         on = this.pageTopic(page);
@@ -158,6 +194,9 @@ export class NewBookModal extends Modal {
         break;
       case 'making':
         on = this.pageMaking(page);
+        // Anything that runs for minutes can be given up on, and the window says so while
+        // it runs rather than only letting somebody close it and hope.
+        if (this.busy) also = ['Stop', () => this.stop()];
         break;
     }
     this.footRow(el, on, also);
@@ -174,7 +213,7 @@ export class NewBookModal extends Modal {
       back.createSpan({ text: 'Back' });
       back.onclick = () => this.back();
     }
-    const walk = WALK[this.way];
+    const walk = this.walk();
     const at = walk.indexOf(this.step);
     if (at >= 0 && walk.length > 2) {
       const marks = row.createDiv({ cls: 'sb-new-marks' });
@@ -235,7 +274,7 @@ export class NewBookModal extends Modal {
         this.way = way;
         ways.findAll('.sb-new-way').forEach(x => x.toggleClass('is-on', x === b));
       };
-      b.ondblclick = () => { this.way = way; this.onward(way === 'guided' ? 'topic' : 'finish'); };
+      b.ondblclick = () => { this.way = way; this.onward(way === 'guided' ? this.first() : 'finish'); };
     }
     if (!can) {
       el.createDiv({ cls: 'sb-new-hint', text: 'The Claude CLI is not on this machine, so a book cannot be written for you.' });
@@ -253,7 +292,40 @@ export class NewBookModal extends Modal {
     }
 
     if (!can && !this.canBring()) return ['Next', () => { this.way = 'blank'; this.go('finish'); }];
-    return ['Next', () => this.onward(this.way === 'guided' ? 'topic' : this.way === 'blank' ? 'finish' : 'folder')];
+    return ['Next', () => this.onward(this.way === 'guided' ? this.first() : this.way === 'blank' ? 'finish' : 'folder')];
+  }
+
+  /** Where "make one for me" goes: the asking, until it has been agreed to. */
+  private first(): Step {
+    return this.allowed() ? 'topic' : 'allow';
+  }
+
+  /**
+   * Nothing is asked of Claude until this page is agreed with. Writing a book is one run
+   * of the CLI for the plan and one for every note, all on whatever account that CLI is
+   * signed in to, so it says what it will do, with what, and at whose cost, in words
+   * rather than in a settings toggle somebody ticked months ago.
+   */
+  private pageAllow(el: HTMLElement): Act {
+    this.ask(el, 'May Claude write it?', 'The plan and every note are written by the Claude Code on this computer, the one you are already signed in to.');
+    const says: Array<[string, string, string]> = [
+      ['terminal', 'It runs here, not in StudyBook', 'The same claude command a terminal would run. StudyBook has no account and no key of its own.'],
+      ['wallet', 'It spends that account', 'One run for the plan, then one for each note. A book of 27 notes on Haiku is small money; Opus is not.'],
+      ['lock', 'Only what you asked goes out', 'The subject you typed and the headings being written. Your notes and your vault are not sent.'],
+    ];
+    for (const [icon, name, line] of says) {
+      const row = el.createDiv({ cls: 'sb-new-note' });
+      setIcon(row.createSpan({ cls: 'sb-new-note-i' }), icon);
+      const words = row.createDiv({ cls: 'sb-new-note-w' });
+      words.createDiv({ cls: 'sb-new-note-t', text: name });
+      words.createDiv({ cls: 'sb-new-note-h', text: line });
+    }
+    el.createDiv({ cls: 'sb-new-hint', text: 'Asked once. Settings can take it back, and “Start empty” never asks anything of Claude.' });
+    return ['Allow', () => {
+      this.plugin.data.settings.ask.writeBooks = true;
+      this.plugin.save();
+      this.go('topic');
+    }];
   }
 
   private pageTopic(el: HTMLElement): Act {
@@ -412,11 +484,13 @@ export class NewBookModal extends Modal {
     this.busy = true;
     this.clearSteps();
     this.now = this.wish.web ? 'Looking the subject up' : 'Working out the chapters';
+    const stop = this.begin();
     this.trail.push('making');
     this.draw();
     try {
-      const plan = await this.plugin.runOutline(this.wish);
+      const plan = await this.plugin.runOutline(this.wish, stop);
       this.busy = false;
+      if (this.stopped) { this.now = ''; this.draw(); return; }
       if (!plan) {
         this.failed = 'That did not come back as a plan. Saying the subject a different way usually fixes it.';
         this.now = '';
@@ -429,8 +503,10 @@ export class NewBookModal extends Modal {
     } catch (e) {
       this.busy = false;
       this.now = '';
-      this.failed = whyNot(e instanceof Error ? e.message : String(e));
+      if (!this.stopped) this.failed = whyNot(e instanceof Error ? e.message : String(e));
       this.draw();
+    } finally {
+      this.job = null;
     }
   }
 
@@ -467,7 +543,7 @@ export class NewBookModal extends Modal {
 
     // The one thing left to decide. Without the CLI there is nothing to decide: the book
     // is laid out either way, and the page says so rather than offering a dead switch.
-    if (this.plugin.canAsk()) {
+    if (this.plugin.canWriteBooks()) {
       this.switch(el, 'Write the notes too', `All ${n} notes drafted now, the way you chose. Off, each one is laid out as its headings for you to fill in.`, this.wish.write, v => { this.wish.write = v; });
     } else {
       el.createDiv({ cls: 'sb-new-hint', text: `All ${n} notes are laid out as their headings, for you to fill in.` });
@@ -498,16 +574,18 @@ export class NewBookModal extends Modal {
     if (!scan || this.busy) return;
     this.busy = true;
     this.clearSteps();
+    const stop = this.begin();
     this.trail.push('making');
     this.draw();
     try {
       this.madeAt = await this.plugin.importBook(this.from, scan, this.wish.name, this.parent, this.wish.kind,
-        (text, at, of) => this.said(text, at, of));
+        (text, at, of) => this.said(text, at, of), stop);
       this.said('');
     } catch (e) {
-      this.failed = `It stopped: ${e instanceof Error ? e.message : String(e)}`;
+      if (!this.stopped) this.failed = `It stopped: ${e instanceof Error ? e.message : String(e)}`;
     } finally {
       this.busy = false;
+      this.job = null;
       this.draw();
     }
   }
@@ -517,16 +595,18 @@ export class NewBookModal extends Modal {
     if (!plan || this.busy) return;
     this.busy = true;
     this.clearSteps();
+    const stop = this.begin();
     this.trail.push('making');
     this.draw();
     try {
       this.madeAt = await this.plugin.createBook(plan, this.parent, this.wish,
-        (text, at, of) => this.said(text, at, of));
+        (text, at, of) => this.said(text, at, of), stop);
       this.said('');
     } catch (e) {
-      this.failed = `It stopped: ${e instanceof Error ? e.message : String(e)}`;
+      if (!this.stopped) this.failed = `It stopped: ${e instanceof Error ? e.message : String(e)}`;
     } finally {
       this.busy = false;
+      this.job = null;
       this.draw();
     }
   }
@@ -538,15 +618,17 @@ export class NewBookModal extends Modal {
 
   private pageMaking(el: HTMLElement): Act | null {
     if (this.failed) return this.pageFailed(el);
-    this.ask(el, this.bookName(), this.madeAt
-      ? 'Made. It is in your library.'
+    const gaveUp = this.stopped && !this.busy;
+    this.ask(el, this.bookName(), gaveUp
+      ? (this.madeAt ? 'Stopped. What was made is yours to keep; the rest keep their headings.' : 'Stopped. Nothing was made.')
+      : this.madeAt ? 'Made. It is in your library.'
       : this.plan ? 'Nothing you already have is touched.' : 'This takes a few seconds.');
 
     // How far along, as a bar: filling where the work can be counted, and sweeping while
     // the CLI is thinking, which cannot be.
-    const bar = el.createDiv({ cls: 'sb-new-bar' + (this.busy && !this.of ? ' is-guessing' : '') });
+    const bar = el.createDiv({ cls: 'sb-new-bar' + (this.busy && !this.of ? ' is-guessing' : '') + (gaveUp ? ' is-stopped' : '') });
     const run = bar.createDiv({ cls: 'sb-new-bar-run' });
-    const through = this.madeAt ? 1 : this.of ? this.at / this.of : 0;
+    const through = this.madeAt && !gaveUp ? 1 : this.of ? this.at / this.of : 0;
     if (!this.busy || this.of) run.style.setProperty('--sb-through', `${Math.round(through * 100)}%`);
 
     if (this.now) {
@@ -570,7 +652,8 @@ export class NewBookModal extends Modal {
       }
     }
 
-    if (this.busy || !this.madeAt) return null;
+    if (this.busy) return null;
+    if (!this.madeAt) return gaveUp ? ['Close', () => this.close()] : null;
     return ['Open the book', () => {
       const root = this.madeAt as string;
       this.close();

@@ -60,6 +60,9 @@
     more: icon('<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'),
     full: icon('<path d="M4 9V4h5M20 15v5h-5M20 9V4h-5M4 15v5h5"/>'),
     book: icon('<path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 19a2 2 0 012-2h13"/>'),
+    terminal: icon('<path d="M4 17l6-5-6-5"/><path d="M12 19h8"/>'),
+    wallet: icon('<path d="M3 7a2 2 0 012-2h12a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M16 12h3"/>'),
+    lock: icon('<rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>'),
     check: icon('<path d="M20 6L9 17l-5-5"/>'),
     filePen: icon('<path d="M14 3H6v18h12V7z"/><path d="M12 17l5-5"/>'),
     folder: icon('<path d="M3 7h6l2 2h10v10H3z"/>'),
@@ -244,7 +247,24 @@
     ${foot(0, 0, 'Start it empty', true)}
   </div></div>`;
 
-  const pieces = { ask, palette, newbook, newbook2, newbook3, newbook4, newbook5, toolbar: bar };
+  const note = (icon, t, h) => `<div class="sb-new-note">
+      <span class="sb-new-note-i">${icon}</span>
+      <div class="sb-new-note-w"><div class="sb-new-note-t">${t}</div><div class="sb-new-note-h">${h}</div></div>
+    </div>`;
+
+  const newbook6 = () => `<div class="sheet"><div class="sb-root sb-new" style="width:500px">
+    <div class="sb-new-page is-in">
+      <div class="sb-new-q">May Claude write it?</div>
+      <div class="sb-new-hint">The plan and every note are written by the Claude Code on this computer, the one you are already signed in to.</div>
+      ${note(I.terminal, 'It runs here, not in StudyBook', 'The same claude command a terminal would run. StudyBook has no account and no key of its own.')}
+      ${note(I.wallet, 'It spends that account', 'One run for the plan, then one for each note. A book of 27 notes on Haiku is small money; Opus is not.')}
+      ${note(I.lock, 'Only what you asked goes out', 'The subject you typed and the headings being written. Your notes and your vault are not sent.')}
+      <div class="sb-new-hint">Asked once. Settings can take it back, and “Start empty” never asks anything of Claude.</div>
+    </div>
+    ${foot(8, 1, 'Allow', true)}
+  </div></div>`;
+
+  const pieces = { ask, palette, newbook, newbook2, newbook3, newbook4, newbook5, newbook6, toolbar: bar };
   document.getElementById('here').innerHTML = (pieces[piece] || ask)();
 </script>
 </body>

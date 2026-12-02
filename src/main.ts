@@ -14,7 +14,7 @@ import { AskBar } from './ui/ask.ts';
 import { NewBookModal } from './ui/newbook.ts';
 import { StudyBookSettingTab } from './ui/settings.ts';
 import { LIBRARY_TYPE, LibraryView } from './ui/library.ts';
-import { buildNotePrompt, buildOutlinePrompt, KIND_LOOK, NOTE_SYSTEM, OUTLINE_SYSTEM, parseOutline, planFiles, safeName, bookFolder, type BookKind, type BookPlan, type BookWish, type Telling } from './core/newbook.ts';
+import { buildNotePrompt, buildOutlinePrompt, KIND_LOOK, NOTE_SYSTEM, OUTLINE_SYSTEM, parseOutline, planFiles, safeName, bookFolder, nextNumber, type BookKind, type BookPlan, type BookWish, type Telling } from './core/newbook.ts';
 import { PALETTE } from './ui/colors.ts';
 import { TEXT_SIZES } from './ui/geometry.ts';
 import { RenameModal } from './ui/rename.ts';
@@ -24,7 +24,7 @@ import { mergeLists, mergeMaps, remapMoved } from './core/remap.ts';
 import { handleUri, STATUS_FILE, StudyBookApi } from './ui/api.ts';
 import type { Ink, InkColor, InkStore } from './core/ink.ts';
 import { ASK_DEFAULTS, buildPrompt, cleanGloss, cliArgs, contextFor, GLOSS, GLOSS_SYSTEM, putAsk, readResult, SYSTEM, trailOf, uuid, type Ask, type AskSettings, type Asks } from './core/ask.ts';
-import { cliPath, runClaude } from './core/claude.ts';
+import { cliPath, runClaude, wasStopped } from './core/claude.ts';
 import { spokenPath } from './core/audio.ts';
 import { readText, type Scan } from './core/disk.ts';
 import { arrange, importFiles, type ImportPlan } from './core/import.ts';
@@ -559,10 +559,17 @@ export default class StudyBookPlugin extends Plugin {
    */
   async addNote(root: string): Promise<void> {
     const folder = root.replace(/\/+$/, '');
-    const title = safeName(folder ? folder.slice(folder.lastIndexOf('/') + 1).replace(/^\d+[-_. ]+/, '') : this.app.vault.getName()) || 'Note';
-    let path = `${folder ? `${folder}/` : ''}01-${title}.md`;
+    const here = this.app.vault.getAbstractFileByPath(folder || '/');
+    const names = here instanceof TFolder ? here.children.map(c => c.name) : [];
+    // Numbered on from whatever is already there, so a note added by hand sits after the
+    // ones before it rather than among them. The first one in a book is named after the
+    // book; the ones after that are a new note until they are called something.
+    const book = safeName(folder ? folder.slice(folder.lastIndexOf('/') + 1).replace(/^\d+[-_. ]+/, '') : this.app.vault.getName()) || 'Note';
+    const title = names.some(n => n.endsWith('.md')) ? 'New note' : book;
+    const at = (name: string) => `${folder ? `${folder}/` : ''}${nextNumber(names)}-${name}.md`;
+    let path = at(title);
     for (let n = 2; this.app.vault.getAbstractFileByPath(path); n++) {
-      path = `${folder ? `${folder}/` : ''}01-${title} ${n}.md`;
+      path = at(`${title} ${n}`);
     }
     try {
       const file = await this.app.vault.create(path, `# ${title}\n\n## \n\n`);
@@ -580,6 +587,11 @@ export default class StudyBookPlugin extends Plugin {
   /** Whether asking is possible at all here: the CLI's own check, and the setting. */
   canAsk(): boolean {
     return AskBar.possible() && this.data.settings.ask.enabled;
+  }
+
+  /** The same, and the separate yes given to writing a whole book with it. */
+  canWriteBooks(): boolean {
+    return this.canAsk() && this.data.settings.ask.writeBooks === true;
   }
 
   // The library is one of the sidebar's tabs, beside the files, the search and the
@@ -911,17 +923,17 @@ export default class StudyBookPlugin extends Plugin {
   // exists is never written into, and a note that exists is never overwritten.
 
   /** The plan for a book, asked of the CLI. */
-  async runOutline(wish: BookWish): Promise<BookPlan | null> {
+  async runOutline(wish: BookWish, stop?: AbortSignal): Promise<BookPlan | null> {
     const s = this.data.settings.ask;
     const out = await runClaude(cliPath(s.cli), cliArgs({
       prompt: buildOutlinePrompt(wish), model: s.model, session: uuid(), resume: false,
       withImage: false, system: OUTLINE_SYSTEM, web: wish.web,
-    }), this.vaultPath() || '.');
+    }), this.vaultPath() || '.', stop);
     return parseOutline(readResult(out).text);
   }
 
   /** One note of a planned book, written out. */
-  async runNoteBody(plan: BookPlan, chapter: number, note: number, wish: BookWish): Promise<string> {
+  async runNoteBody(plan: BookPlan, chapter: number, note: number, wish: BookWish, stop?: AbortSignal): Promise<string> {
     const s = this.data.settings.ask;
     const ch = plan.chapters[chapter];
     const n = ch?.notes[note];
@@ -929,7 +941,7 @@ export default class StudyBookPlugin extends Plugin {
     const out = await runClaude(cliPath(s.cli), cliArgs({
       prompt: buildNotePrompt(plan, ch, n, wish), model: s.model, session: uuid(), resume: false,
       withImage: false, system: NOTE_SYSTEM, web: wish.web,
-    }), this.vaultPath() || '.');
+    }), this.vaultPath() || '.', stop);
     return readResult(out).text.trim();
   }
 
@@ -951,7 +963,7 @@ export default class StudyBookPlugin extends Plugin {
    * copied in exactly as it was written: nothing here asks the model for anything, and
    * nothing is ever written back to where it came from.
    */
-  async importBook(from: string, scan: Scan, name: string, parent: string, kind: BookKind, step: Telling): Promise<string> {
+  async importBook(from: string, scan: Scan, name: string, parent: string, kind: BookKind, step: Telling, stop?: AbortSignal): Promise<string> {
     const folder = from.replace(/\/+$/, '');
     const plan: ImportPlan = arrange(scan.files, name.trim() || folder.slice(folder.lastIndexOf('/') + 1));
     const root = [parent, safeName(name) || safeName(plan.title)].filter(Boolean).join('/');
@@ -971,6 +983,7 @@ export default class StudyBookPlugin extends Plugin {
     let brought = 0;
     let missed = 0;
     for (const f of files) {
+      if (stop?.aborted) break;
       const text = readText(`${folder}/${f.from}`);
       if (text === null) { missed++; continue; }
       if (this.app.vault.getAbstractFileByPath(f.to)) continue;
@@ -979,9 +992,10 @@ export default class StudyBookPlugin extends Plugin {
       const named = /^\s*#\s/.test(text) ? text : `# ${titleFor(f.to)}\n\n${text.replace(/^\s+/, '')}`;
       await this.app.vault.create(f.to, named.endsWith('\n') ? named : `${named}\n`);
       brought++;
-      if (brought % 10 === 0) step(`${brought} of ${files.length} brought in\u2026`);
+      if (brought % 10 === 0) step('Copying notes in', brought, files.length);
     }
-    step(`${brought} ${brought === 1 ? 'note' : 'notes'} brought in${missed ? `, ${missed} could not be read` : ''}.`);
+    if (stop?.aborted) step(`Stopped. ${brought} of ${files.length} brought in.`);
+    else step(`${brought} ${brought === 1 ? 'note' : 'notes'} brought in${missed ? `, ${missed} could not be read` : ''}.`);
     if (scan.capped) step(`That folder holds more than ${files.length} notes; the rest were left behind.`);
     this.libraries().forEach(l => l.refreshSoon());
     return root;
@@ -991,7 +1005,7 @@ export default class StudyBookPlugin extends Plugin {
    * The plan, made real: the folders, then the notes, each written as it arrives so the
    * book can be opened while the rest is still coming.
    */
-  async createBook(plan: BookPlan, parent: string, wish: BookWish, step: Telling): Promise<string> {
+  async createBook(plan: BookPlan, parent: string, wish: BookWish, step: Telling, stop?: AbortSignal): Promise<string> {
     const root = bookFolder(plan, parent, wish.name);
     if (this.app.vault.getAbstractFileByPath(root)) throw new Error(`${root} already exists`);
     const files = planFiles(plan, parent, wish.name);
@@ -1013,23 +1027,32 @@ export default class StudyBookPlugin extends Plugin {
     step(`${files.length} ${files.length === 1 ? 'note' : 'notes'} laid out.`);
     this.libraries().forEach(l => l.refreshSoon());
 
-    if (wish.write && this.canAsk()) {
+    // The notes, one run of the CLI each. Stopping gives up between notes as well as
+    // during one: what is already written stays, and the rest keep their headings.
+    if (wish.write && this.canWriteBooks()) {
+      let written = 0;
       for (let i = 0; i < files.length; i++) {
+        if (stop?.aborted) break;
         const f = files[i];
         if (!f.at) continue;
         const title = plan.chapters[f.at.chapter]?.notes[f.at.note]?.title || f.path;
         step(`Writing ${title}`, i + 1, files.length);
         let body = '';
         try {
-          body = await this.runNoteBody(plan, f.at.chapter, f.at.note, wish);
+          body = await this.runNoteBody(plan, f.at.chapter, f.at.note, wish, stop);
         } catch (e) {
+          if (wasStopped(e)) break;
           step(`${title} could not be written: ${e instanceof Error ? e.message : String(e)}`);
           continue;
         }
         const file = this.app.vault.getAbstractFileByPath(f.path);
-        if (body && file instanceof TFile) await this.app.vault.modify(file, body.endsWith('\n') ? body : `${body}\n`);
+        if (body && file instanceof TFile) {
+          await this.app.vault.modify(file, body.endsWith('\n') ? body : `${body}\n`);
+          written++;
+        }
       }
-      step('Written.');
+      if (stop?.aborted) step(`Stopped. ${written} of ${files.length} written; the rest keep their headings.`);
+      else step('Written.');
     }
     this.libraries().forEach(l => l.refreshSoon());
     return root;

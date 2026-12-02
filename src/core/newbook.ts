@@ -175,6 +175,23 @@ function numbered(i: number, name: string): string {
   return `${String(i + 1).padStart(2, '0')}-${name}`;
 }
 
+/**
+ * The number a note added to a book should carry: one past the highest already in that
+ * folder. Everything StudyBook makes is numbered, because a book is read in an order and
+ * a folder of notes only holds one if its names say so; this is what keeps a note added
+ * by hand in that order instead of landing among the first ones.
+ */
+export function nextNumber(names: string[]): string {
+  let top = 0;
+  for (const name of names) {
+    // One or two digits only: a note called 2026-11-22 is a date, not the 2026th note,
+    // and following it would number everything after it 99.
+    const m = /^(\d{1,2})[-_. ]/.exec(name);
+    if (m) top = Math.max(top, Number(m[1]));
+  }
+  return String(Math.min(top + 1, 99)).padStart(2, '0');
+}
+
 /** Reads the model's answer into a plan, or nothing if it is not one. */
 export function parseOutline(text: string): BookPlan | null {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(text);

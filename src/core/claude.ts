@@ -66,10 +66,23 @@ export function cliPath(setting: string): string {
 
 export class ClaudeError extends Error {}
 
-/** Runs the CLI and gives back everything it printed. */
-export function runClaude(cmd: string, args: string[], cwd: string): Promise<string> {
+/** The message of the error a stopped run throws, so callers can tell it from a failure. */
+export const STOPPED = 'stopped';
+
+/** Whether this is a run somebody stopped rather than one that went wrong. */
+export function wasStopped(e: unknown): boolean {
+  return e instanceof ClaudeError && e.message === STOPPED;
+}
+
+/**
+ * Runs the CLI and gives back everything it printed. Given a signal, stopping it kills
+ * the process: a book being written is a run every few seconds for several minutes, and
+ * somebody who closes the window means that one too, not only the ones after it.
+ */
+export function runClaude(cmd: string, args: string[], cwd: string, stop?: AbortSignal): Promise<string> {
   const spawn = node<{ spawn: Spawn }>('child_process')?.spawn;
   if (!spawn) return Promise.reject(new ClaudeError('this only works in the desktop app'));
+  if (stop?.aborted) return Promise.reject(new ClaudeError(STOPPED));
   return new Promise((resolve, reject) => {
     let out = '', err = '', done = false;
     const env = node<{ env: Record<string, string | undefined> }>('process')?.env || {};
@@ -80,25 +93,28 @@ export function runClaude(cmd: string, args: string[], cwd: string): Promise<str
       reject(new ClaudeError(`could not start ${cmd}: ${(e as Error).message}`));
       return;
     }
-    const timer = window.setTimeout(() => {
-      if (done) return;
-      done = true;
-      try { child.kill(); } catch { /* already gone */ }
-      reject(new ClaudeError('the CLI took too long to answer'));
-    }, TIMEOUT);
-    child.stdout.on('data', b => { out += String(b); });
-    child.stderr.on('data', b => { err += String(b); });
-    child.on('error', e => {
+    const over = (why: string) => {
       if (done) return;
       done = true;
       window.clearTimeout(timer);
+      stop?.removeEventListener('abort', halt);
+      try { child.kill(); } catch { /* already gone */ }
+      reject(new ClaudeError(why));
+    };
+    const halt = () => over(STOPPED);
+    const timer = window.setTimeout(() => over('the CLI took too long to answer'), TIMEOUT);
+    stop?.addEventListener('abort', halt);
+    child.stdout.on('data', b => { out += String(b); });
+    child.stderr.on('data', b => { err += String(b); });
+    child.on('error', e => {
       const m = (e as Error).message || String(e);
-      reject(new ClaudeError(m.includes('ENOENT') ? `no Claude CLI at ${cmd}` : m));
+      over(m.includes('ENOENT') ? `no Claude CLI at ${cmd}` : m);
     });
     child.on('close', code => {
       if (done) return;
       done = true;
       window.clearTimeout(timer);
+      stop?.removeEventListener('abort', halt);
       if (code === 0 || out.includes('"session_id"')) resolve(out);
       else reject(new ClaudeError(err.trim().split('\n').pop() || `the CLI stopped with code ${String(code)}`));
     });

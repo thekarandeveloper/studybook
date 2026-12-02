@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  bookFolder, buildNotePrompt, buildOutlinePrompt, KIND_LOOK, noteCount, parseOutline,
-  planFiles, safeName, skeleton, type BookPlan, type BookWish,
+  bookFolder, buildNotePrompt, buildOutlinePrompt, KIND_LOOK, nextNumber, noteCount,
+  parseOutline, planFiles, safeName, skeleton, type BookPlan, type BookWish,
 } from '../src/core/newbook.ts';
 
 const wish: BookWish = {
@@ -99,4 +99,21 @@ test('each kind of book is a paper and a face', () => {
   assert.deepEqual(KIND_LOOK.notes, { font: 'hand', binding: 'spiral' });
   assert.deepEqual(KIND_LOOK.textbook, { font: 'serif', binding: 'normal' });
   assert.deepEqual(KIND_LOOK.plain, { font: 'default', binding: 'normal' });
+});
+
+test('a note added to a book is numbered on from the ones already in it', () => {
+  assert.equal(nextNumber([]), '01');
+  assert.equal(nextNumber(['01-Why databases exist.md']), '02');
+  // Whatever order the folder hands them back in, and whatever else is in it.
+  assert.equal(nextNumber(['03-Joins.md', '01-Intro.md', 'notes.md', '02-Keys.md']), '04');
+  // A chapter folder counts too: the book is read in one order, not two.
+  assert.equal(nextNumber(['01-Basics', '02-Advanced']), '03');
+  // Separators other than the hyphen this writes, for notes somebody numbered by hand.
+  assert.equal(nextNumber(['1. First.md', '2_Second.md', '10 Tenth.md']), '11');
+  // Two digits, always, so they sort as they read.
+  assert.equal(nextNumber(['08-Eight.md']).length, 2);
+  // A date is a date, not the 2026th note: following it would number the rest 99.
+  assert.equal(nextNumber(['2026-11-22 journal.md']), '01');
+  // Two digits is as far as the format goes.
+  assert.equal(nextNumber(['99-Last.md']), '99');
 });

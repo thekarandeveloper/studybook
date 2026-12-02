@@ -4380,6 +4380,8 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 }
 /* Thinking cannot be counted, so the bar sweeps rather than lying about a fraction. */
 .sb-new-bar.is-guessing .sb-new-bar-run { width: 34%; animation: sb-new-sweep 1.5s ease-in-out infinite; }
+/* Given up on: the bar keeps how far it got, in the colour of something unfinished. */
+.sb-new-bar.is-stopped .sb-new-bar-run { background: color-mix(in srgb, var(--text-normal) 35%, transparent); }
 @keyframes sb-new-sweep {
   0% { transform: translateX(-110%); }
   100% { transform: translateX(330%); }

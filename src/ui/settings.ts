@@ -142,6 +142,12 @@ export class StudyBookSettingTab extends PluginSettingTab {
               .onChange(v => { a.model = v as typeof a.model; p.save(); })),
           },
           {
+            name: 'Let Claude write whole books',
+            desc: 'A new book can be planned and written by the CLI: one run for the plan, then one for every note in it. Agreed to in the new-book window the first time; turning this off asks again.',
+            shown: asking,
+            control: set => set.addToggle(t => t.setValue(a.writeBooks === true).onChange(v => { a.writeBooks = v; p.save(); })),
+          },
+          {
             name: 'Send a picture of the passage',
             desc: 'A photograph of that part of the page goes with the question, so a diagram is asked about as it is drawn, not as its source.',
             shown: asking,

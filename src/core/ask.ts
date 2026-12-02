@@ -44,9 +44,15 @@ export interface AskSettings {
   cli: string;
   /** Send a picture of the passage along with the words. */
   screenshot: boolean;
+  /**
+   * Whether writing a whole book with the CLI has been allowed. Asking about one passage
+   * is one run; writing a book is one for every note in it, on the same account, so it is
+   * agreed to once in so many words rather than assumed from the Ask setting.
+   */
+  writeBooks?: boolean;
 }
 
-export const ASK_DEFAULTS: AskSettings = { enabled: false, model: 'haiku', cli: '', screenshot: true };
+export const ASK_DEFAULTS: AskSettings = { enabled: false, model: 'haiku', cli: '', screenshot: true, writeBooks: false };
 
 /**
  * Whether what they typed is an instruction to change the note rather than a question
