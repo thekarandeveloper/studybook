@@ -21,7 +21,10 @@ export interface Annotation {
   color: Color;
   /** The sticky note. Empty for a plain highlight. */
   note: string;
-  /** A recording pinned to the same words, where one was made. */
+  /** The recordings pinned to the same words, oldest first. */
+  voices?: Spoken[];
+  /** The one recording a note could hold before it could hold several. Read through
+   *  voicesOf(), and folded into `voices` the next time the note's recordings change. */
   audio?: Spoken;
   created: number;
   updated: number;

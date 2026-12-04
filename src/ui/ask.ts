@@ -404,13 +404,14 @@ export class AskBar {
 
   /** Ask about the chapter in front of you, which may answer by changing it. */
   askChapter(path: string, heading: string, anchor: HTMLElement | null) {
-    const body = this.view.contentEl.querySelector<HTMLElement>(`.sb-viewport .sb-flow[data-path="${CSS.escape(path)}"] .sb-body`);
+    const bodies = this.bodiesOf(path);
     const file = path.split('/').pop()?.replace(/\.md$/, '') || path;
     // The ring goes round the chapter's own heading. Never round the page, and never
     // round the view: a line drawn there is a line drawn round everything.
-    const head = heading && body
-      ? Array.from(body.querySelectorAll<HTMLElement>('.sb-heading')).find(h => (h.textContent || '').trim() === heading.trim())
+    const head = heading
+      ? bodies.flatMap(b => Array.from(b.querySelectorAll<HTMLElement>('.sb-heading'))).find(h => (h.textContent || '').trim() === heading.trim()) ?? null
       : null;
+    const body = head?.closest<HTMLElement>('.sb-body') ?? bodies[0] ?? null;
     this.mode = 'chapter';
     this.plan = null;
     this.askAbout({
@@ -491,19 +492,25 @@ export class AskBar {
     this.show();
   }
 
+  /** The text of a note on the pages in front: one body, or one per part of a note read
+   *  in parts when two of them share the spread. */
+  private bodiesOf(path: string): HTMLElement[] {
+    return Array.from(this.view.contentEl.querySelectorAll<HTMLElement>(`.sb-viewport .sb-flow[data-path="${CSS.escape(path)}"] .sb-body`));
+  }
+
   /** The thread already on these words, if there is one. */
   private existingFor(p: Passage): Ask | null {
     const list = this.view.plugin.data.asks[p.path] || [];
     const same = list.find(a => a.quote === p.quote);
     if (same) return same;
-    const body = this.view.contentEl.querySelector<HTMLElement>(`.sb-viewport .sb-flow[data-path="${CSS.escape(p.path)}"] .sb-body`);
-    if (!body) return null;
-    const text = bodyText(body);
-    const mine = locate(text, p);
-    if (!mine) return null;
-    for (const a of list) {
-      const at = locate(text, a);
-      if (at && at.start < mine.end && at.end > mine.start) return a;
+    for (const body of this.bodiesOf(p.path)) {
+      const text = bodyText(body);
+      const mine = locate(text, p);
+      if (!mine) continue;
+      for (const a of list) {
+        const at = locate(text, a);
+        if (at && at.start < mine.end && at.end > mine.start) return a;
+      }
     }
     return null;
   }
@@ -512,8 +519,13 @@ export class AskBar {
   openThread(path: string, id: string) {
     const ask = (this.view.plugin.data.asks[path] || []).find(a => a.id === id);
     if (!ask) return;
-    const body = this.view.contentEl.querySelector<HTMLElement>(`.sb-viewport .sb-flow[data-path="${CSS.escape(path)}"] .sb-body`);
-    const at = body ? locate(bodyText(body), ask) : null;
+    const bodies = this.bodiesOf(path);
+    let body: HTMLElement | null = bodies[0] ?? null;
+    let at: { start: number; end: number } | null = null;
+    for (const b of bodies) {
+      at = locate(bodyText(b), ask);
+      if (at) { body = b; break; }
+    }
     const el = (at && body ? this.blockAt(body, at.start) : null) || body;
     if (!el) return;
     this.here = {

@@ -9,7 +9,7 @@
 
 import { setIcon } from 'obsidian';
 import { sortBookmarks, thumbAt, type Bookmark } from '../core/bookmarks.ts';
-import { drawingsOf, pageOf } from './flow.ts';
+import { pageOf } from './flow.ts';
 import { askForName } from './name.ts';
 import type { ReaderView } from './reader.ts';
 
@@ -187,7 +187,7 @@ export class Marks {
       setIcon(box.createDiv({ cls: 'sb-marks-thumb-i' }), b.kind === 'page' ? 'file-text' : b.kind === 'image' ? 'image' : 'align-left');
       const words = row.createDiv({ cls: 'sb-marks-words' });
       words.createDiv({ cls: 'sb-marks-t', text: b.label });
-      const start = this.view.pageNumberOf(b.path);
+      const start = this.view.bookmarkStart(b);
       const kind = b.kind === 'page' ? 'Page' : b.kind === 'image' ? 'Picture' : 'Line';
       words.createDiv({ cls: 'sb-marks-sub', text: [kind, start === null ? '' : `page ${start + (b.local ?? 0)}`].filter(Boolean).join('  ·  ') });
       const pen = row.createEl('button', { cls: 'sb-marks-x', attr: { type: 'button', 'aria-label': 'Rename this bookmark' } });
@@ -242,7 +242,7 @@ export class Marks {
     this.from = from;
     const files = this.view.book?.files || [];
     this.note = files.find(f => f.path === b.path)?.title || b.path.split('/').pop()?.replace(/\.md$/, '') || b.path;
-    const start = this.view.pageNumberOf(b.path);
+    const start = this.view.bookmarkStart(b);
     this.titleEl.setText(b.label);
     this.where(start === null ? null : start + (b.local ?? 0));
     this.iconEl.empty();
@@ -324,7 +324,8 @@ export class Marks {
    *  size: a copy, because the book keeps the one it is showing. */
   private async cut(b: Bookmark): Promise<Piece | null> {
     const g = this.view.geo;
-    const flow = await this.view.flowFor(b.path);
+    const at = await this.view.findBookmark(b);
+    const flow = at?.flow;
     if (!g || !flow?.rendered) return null;
     const el = createDiv({ cls: `sb-peek-inner ${flow.el.className}` });
     el.removeClass('sb-flow');
@@ -341,14 +342,11 @@ export class Marks {
       return { el, w: g.pageW, h: g.colH, photo: false, kind: 'page' };
     }
 
-    const body = flow.el.querySelector<HTMLElement>('.sb-body') || flow.el;
-    const found = b.key.startsWith('dia:')
-      ? drawingsOf(body)[Number(b.key.slice(4))] ?? null
-      : flow.el.querySelector<HTMLElement>(`[data-sb-mark="${CSS.escape(b.key)}"]`);
+    const found = at?.host;
     if (!found) return null;
     // Which page it is actually on: the list can only say where its note starts, because
     // only a note that is laid out knows where its own lines fell.
-    const start = this.view.pageNumberOf(b.path);
+    const start = this.view.bookmarkStart(b);
     if (this.shown === b && start !== null) this.where(start + pageOf(found, flow.el, g.pageW));
 
     const block = el.createDiv({ cls: 'sb-flow sb-peek-block' });

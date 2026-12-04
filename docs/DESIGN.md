@@ -31,6 +31,18 @@ readers paginate. It uses Obsidian's own Markdown renderer, so Mermaid, MathJax,
 and other plugins' code blocks all behave normally. Images and diagrams are capped at
 page height so nothing is cut.
 
+**A very long note is read in parts.** Columns cost the browser for every page laid out,
+not only the ones on screen: a note is restyled, laid out and composited whole on any
+change, so a 350 KB note (about 450 pages) froze the reader on every frame. A note past
+48 KB is therefore cut, at its shallowest headings near every 24 KB, into parts that are
+entries of their own (`core/parts.ts`); only parts near the page in front are laid out, as
+with any other entry. The first part keeps the note's own id, later ones are `path#n`, so
+positions kept before a note was cut still find it. A part's flow carries all of the note's
+headings and draws only its own, at the note's own indices, so a tick, a fold or a contents
+row means the same heading whichever part draws it. A fold over a part's start carries in
+from the part before. Link definitions and footnotes are carried into the part that uses
+them. Nothing is written to the note.
+
 **Position is (entry, page within it), never a global page number.** When a note is
 measured again and its count changes, later pages renumber but the reader does not move.
 After a resize or font change, the reader returns to the same paragraph, not the same

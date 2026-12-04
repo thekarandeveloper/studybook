@@ -14,6 +14,11 @@ book for *Move up*, *Move down*, *Move to top*, *Back to name order* and *Colour
 waits, folded away, under **Archived** at the bottom, where right-click → *Unarchive*
 brings it back.
 
+**What it is all for.** The library is headed by the vault's name. Click the pencil beside
+it, or double-click the name itself, and write what the reading is for instead — *iOS
+Developer*, *Finals*, whatever it is. It is then headed **🎯 Goal** with that name,
+on every device. Right-click the name for *Clear the goal* to have the vault's name back.
+
 **A new book.** The plus beside **Books** in the library. The first page asks which way:
 
 - *Make one for me* — say what you want to study and answer three short questions (what you
@@ -131,16 +136,17 @@ colours, and ⌘Z or the undo button takes back the last thing drawn. Drawings a
 to the paragraph they start on, so they move with it when the text reflows. Esc puts the
 pen down.
 
-**Highlights and sticky notes.** Without the highlighter, select any text. A bar appears with five colours,
-**Note** and **Say**. A colour highlights; Note highlights and opens a sticky card to write on. A
+**Highlights and sticky notes.** Without the highlighter, select any text. A bar appears with five colours
+and **Note**. A colour highlights; Note highlights and opens a sticky card to write on. A
 note shows as a small numbered dot where its highlight ends. Click a highlight or dot to
 edit, recolour or remove it. All of them are listed under **Notes** in the contents
 drawer, in reading order, with *Copy all as Markdown*. Choosing one turns to it and makes it
 blink for two seconds; a topic chosen from the contents blinks the same way.
 
-**Say it instead of writing it.** **Say** on the selection bar highlights the words and
-starts recording at once; the microphone at the bottom of an open note does the same for a
-note you already have. *Stop* keeps it, and the note then plays it back where it sits. The
+**Say it instead of writing it.** The microphone at the bottom of an open note records
+into that note. *Stop* keeps it, and the note then plays it back where it sits. A note
+holds as many recordings as you make, each on its own row with its own play and delete;
+the microphone stays there for the next one. The
 first recording asks for the microphone, which macOS grants to Obsidian itself in System
 Settings → Privacy & Security → Microphone. Recordings are kept as files in
 `.studybook/audio/` beside the plugin's own data, and are deleted with the highlight they

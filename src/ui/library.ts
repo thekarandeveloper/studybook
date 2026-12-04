@@ -58,6 +58,66 @@ export class LibraryView extends ItemView {
     this.render();
   }
 
+  // What the shelf is headed by: the vault's own name, or, once the reader has said what
+  // all this reading is for, that goal under a target. Either one can be written over:
+  // the heading is the field, so there is nothing to find before renaming it.
+  private heading(head: HTMLElement, vault: string) {
+    const goal = (this.plugin.data.settings.goal || '').trim();
+    const kicker = head.createDiv({ cls: 'sb-lib-kicker' });
+    if (goal) kicker.createSpan({ cls: 'sb-lib-aim', text: '\u{1F3AF}' });
+    kicker.createSpan({ text: goal ? 'Goal' : 'Library' });
+
+    const line = head.createDiv({ cls: 'sb-lib-vault' });
+    line.createSpan({ cls: 'sb-lib-name', text: goal || vault });
+    const pen = line.createEl('button', {
+      cls: 'sb-lib-rename',
+      attr: { type: 'button', 'aria-label': goal ? 'Rename your goal' : 'Set a goal' },
+    });
+    setIcon(pen, 'pencil');
+    const edit = () => this.nameGoal(line, goal, vault);
+    pen.onclick = e => { e.stopPropagation(); edit(); };
+    line.ondblclick = e => { e.preventDefault(); edit(); };
+    line.oncontextmenu = e => {
+      e.preventDefault();
+      const menu = new Menu();
+      menu.addItem(i => i.setTitle(goal ? 'Rename goal' : 'Set a goal').setIcon('pencil').onClick(edit));
+      if (goal) menu.addItem(i => i.setTitle('Clear the goal').setIcon('x').onClick(() => this.setGoal('')));
+      menu.showAtMouseEvent(e);
+    };
+  }
+
+  // Writing the goal happens in the heading's own place: Enter or clicking away keeps it,
+  // Escape leaves it as it was, and an empty field gives the vault its name back.
+  private nameGoal(line: HTMLElement, goal: string, vault: string) {
+    line.empty();
+    line.ondblclick = null;
+    const input = line.createEl('input', {
+      cls: 'sb-lib-goal-in',
+      attr: { type: 'text', spellcheck: 'false', maxlength: '60', placeholder: vault },
+    });
+    input.value = goal;
+    let done = false;
+    const finish = (keep: boolean) => {
+      if (done) return;
+      done = true;
+      if (keep) this.setGoal(input.value); else this.render();
+    };
+    input.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    });
+    input.addEventListener('blur', () => finish(true));
+    window.setTimeout(() => { input.focus(); input.select(); }, 0);
+  }
+
+  private setGoal(text: string) {
+    const goal = text.trim().slice(0, 60);
+    this.plugin.data.settings.goal = goal || undefined;
+    this.plugin.save();
+    this.render();
+  }
+
   private stats(node: BookNode): Stats {
     const p = this.plugin.data.progress;
     return filesUnder(node).reduce((a, f) => addStats(a, fileStats(p, f.path, this.plugin.index.peek(f.path) || [])), { done: 0, total: 0 });
@@ -106,8 +166,7 @@ export class LibraryView extends ItemView {
     }
 
     const head = el.createDiv({ cls: 'sb-lib-head' });
-    head.createDiv({ cls: 'sb-lib-kicker', text: 'Library' });
-    head.createDiv({ cls: 'sb-lib-vault', text: shelf.title });
+    this.heading(head, shelf.title);
     const total = this.stats({ kind: 'folder', path: '', name: '', num: '', title: '', depth: 0, children: books, chapter: -1 });
     this.bar(head, total, 'sb-lib-total');
     head.createDiv({ cls: 'sb-lib-sub', text: `${this.pct(total)}% studied · ${books.length} books` });

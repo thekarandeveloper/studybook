@@ -12,6 +12,7 @@
 // holds, so it is pure and is what the tests exercise.
 
 import { basename, naturalCompare, parseName, stripExtension } from './names.ts';
+import { partId, type NotePart } from './parts.ts';
 
 export interface BookConfig {
   /** Vault-relative folder, or "" for the whole vault. */
@@ -134,7 +135,7 @@ export type Entry =
   | { kind: 'back'; id: 'back' }
   | { kind: 'opener'; id: string; node: BookNode }
   | { kind: 'map'; id: string; canvas: string; node: BookNode | null }
-  | { kind: 'file'; id: string; node: BookNode };
+  | { kind: 'file'; id: string; node: BookNode; part?: NotePart };
 
 // What is read, page after page: a cover, the contents, then for every folder an opening page, its map
 // when a canvas maps it, and its contents, and every note in turn. Each entry starts on a
@@ -153,6 +154,19 @@ export function readingOrder(book: Book, maps: Map<string, string[]> = new Map()
   walk(book.nodes);
   // The back cover, last: closed, the book shows it on its own.
   out.push({ kind: 'back', id: 'back' });
+  return out;
+}
+
+/** The reading order with each very long note read as its parts (see parts.ts): one entry
+ *  per part, the first under the note's own id. A note `partsOf` has no parts for, or only
+ *  one, stays a single entry. */
+export function withParts(entries: Entry[], partsOf: (path: string) => readonly NotePart[] | undefined): Entry[] {
+  const out: Entry[] = [];
+  for (const e of entries) {
+    const parts = e.kind === 'file' ? partsOf(e.node.path) : undefined;
+    if (e.kind !== 'file' || !parts || parts.length < 2) { out.push(e); continue; }
+    for (const part of parts) out.push({ kind: 'file', id: partId(e.node.path, part.index), node: e.node, part });
+  }
   return out;
 }
 

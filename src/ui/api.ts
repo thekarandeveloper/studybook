@@ -94,10 +94,12 @@ export class StudyBookApi {
     const v = this.reader();
     if (!v) return null;
     const at = v.whereNow();
+    // A long note read in parts is still one note here, and its page counts through it.
+    const inNote = v.whereInNote();
     return {
       root: v.root,
-      note: at?.id?.endsWith('.md') ? at.id : undefined,
-      page: (at?.local ?? 0) + 1,
+      note: inNote?.path,
+      page: (inNote?.local ?? at?.local ?? 0) + 1,
       total: v.map.total,
       counting: !v.counted,
       revise: v.folds.revise,

@@ -25,7 +25,7 @@ import { handleUri, STATUS_FILE, StudyBookApi } from './ui/api.ts';
 import type { Ink, InkColor, InkStore } from './core/ink.ts';
 import { ASK_DEFAULTS, buildPrompt, cleanGloss, cliArgs, contextFor, GLOSS, GLOSS_SYSTEM, putAsk, readResult, SYSTEM, trailOf, uuid, type Ask, type AskSettings, type Asks } from './core/ask.ts';
 import { cliPath, runClaude, wasStopped } from './core/claude.ts';
-import { spokenPath } from './core/audio.ts';
+import { spokenPath, voicesOf } from './core/audio.ts';
 import { readText, type Scan } from './core/disk.ts';
 import { arrange, importFiles, type ImportPlan } from './core/import.ts';
 import { dropBookmark, renameBookmarks, toggleBookmark, type Bookmark } from './core/bookmarks.ts';
@@ -60,6 +60,9 @@ export interface Settings {
   ask: AskSettings;
   /** On a phone: the same book as on the desktop (the default), or a page of its own. */
   phone?: 'book' | 'reflow';
+  /** What all this reading is for, in the reader's own words: shown over the library in
+   *  place of the vault's name. Unset, the library is headed by the vault itself. */
+  goal?: string;
 }
 
 export interface BookState {
@@ -706,38 +709,49 @@ export default class StudyBookPlugin extends Plugin {
   /**
    * A recording, kept beside the plugin's own data rather than in the vault's notes: it
    * belongs to the highlight, not to the note's text, and the note's file is never touched.
+   *
+   * `.studybook` starts with a dot, and Obsidian keeps no record of a folder like that: the
+   * vault never lists what is in it. So these files are written, found and thrown away
+   * through the adapter, on the disk itself. Asking the vault for one found nothing, and a
+   * recording that had been saved perfectly well was reported as gone.
    */
   async saveSpoken(id: string, data: ArrayBuffer, ext: string): Promise<string> {
+    const disk = this.app.vault.adapter;
     const dir = `${BACKUP_DIR}/audio`;
-    if (!this.app.vault.getAbstractFileByPath(dir)) {
+    if (!(await disk.exists(dir))) {
       try {
-        await this.app.vault.createFolder(dir);
+        await disk.mkdir(dir);
       } catch { /* another view made it first */ }
     }
     const path = spokenPath(id, ext, dir);
-    const old = this.app.vault.getAbstractFileByPath(path);
-    if (old instanceof TFile) await this.app.vault.modifyBinary(old, data);
-    else await this.app.vault.createBinary(path, data);
+    await disk.writeBinary(path, data);
     return path;
   }
 
-  /** Where a recording can be played from. */
-  spokenSrc(file: string): string {
-    const f = this.app.vault.getAbstractFileByPath(file);
-    return f instanceof TFile ? this.app.vault.getResourcePath(f) : '';
-  }
-
-  /** Thrown away with the highlight it was pinned to, or on its own. */
-  async dropSpoken(file: string): Promise<void> {
-    const f = this.app.vault.getAbstractFileByPath(file);
-    if (f instanceof TFile) {
-      try {
-        await this.app.fileManager.trashFile(f);
-      } catch { /* already gone */ }
+  /** A recording's own bytes, to draw its shape from; null when it is not there. */
+  async spokenData(file: string): Promise<ArrayBuffer | null> {
+    try {
+      return await this.app.vault.adapter.readBinary(file);
+    } catch {
+      return null;
     }
   }
 
-  updateAnnotation(path: string, id: string, patch: Partial<Pick<Annotation, 'note' | 'color' | 'quote' | 'prefix' | 'suffix' | 'audio'>>) {
+  /** Where a recording can be played from. Whether it is still there shows when it plays. */
+  spokenSrc(file: string): string {
+    return file ? this.app.vault.adapter.getResourcePath(file) : '';
+  }
+
+  /** Thrown away with the highlight it was pinned to, or on its own: into the vault's own
+   *  trash, so a recording deleted by mistake can still be got back. */
+  async dropSpoken(file: string): Promise<void> {
+    const disk = this.app.vault.adapter;
+    try {
+      if (await disk.exists(file)) await disk.trashLocal(file);
+    } catch { /* already gone */ }
+  }
+
+  updateAnnotation(path: string, id: string, patch: Partial<Pick<Annotation, 'note' | 'color' | 'quote' | 'prefix' | 'suffix' | 'audio' | 'voices'>>) {
     const a = this.data.annotations[path]?.find(x => x.id === id);
     if (!a) return;
     const recolour = (patch.color !== undefined && patch.color !== a.color) || (patch.quote !== undefined && patch.quote !== a.quote);
@@ -755,9 +769,9 @@ export default class StudyBookPlugin extends Plugin {
   deleteAnnotation(path: string, id: string) {
     const list = this.data.annotations[path];
     if (!list) return;
-    // The recording goes with it: a file nothing points at is a file nobody can find.
-    const spoken = list.find(x => x.id === id)?.audio;
-    if (spoken) void this.dropSpoken(spoken.file);
+    // The recordings go with it: a file nothing points at is a file nobody can find.
+    const a = list.find(x => x.id === id);
+    if (a) for (const v of voicesOf(a)) void this.dropSpoken(v.file);
     this.track('annotations', [path], 'Highlight', () => {
       this.data.annotations[path] = list.filter(x => x.id !== id);
       if (this.data.annotations[path].length === 0) delete this.data.annotations[path];

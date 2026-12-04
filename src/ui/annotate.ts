@@ -15,7 +15,7 @@
 
 import { Notice, setIcon } from 'obsidian';
 import { COLORS, describe, locate, newId, snapToWords, type Annotation, type Color } from '../core/anchors.ts';
-import { clock, pickFormat, tooShort } from '../core/audio.ts';
+import { clock, peaks, pickFormat, tooShort, voiceName, voicesOf, withVoice, withoutVoice, type Spoken } from '../core/audio.ts';
 import type { ReaderView } from './reader.ts';
 import { AskBar, sparkIcon } from './ask.ts';
 
@@ -108,15 +108,8 @@ export class Annotator {
     note.createSpan({ text: 'Note' });
     note.onmousedown = e => e.preventDefault();
     note.onclick = () => this.create('yellow', true);
-    // The same note, said instead of written: it highlights, opens the card, and starts
-    // recording in one go.
-    if (this.canRecord()) {
-      const say = this.bar.createEl('button', { cls: 'sb-selbar-note sb-selbar-say', attr: { type: 'button', 'aria-label': 'Record a note about this' } });
-      setIcon(say.createSpan(), 'mic');
-      say.createSpan({ text: 'Say' });
-      say.onmousedown = e => e.preventDefault();
-      say.onclick = () => this.create('yellow', true, true);
-    }
+    // A voice note is recorded from inside the note's card, with its mic: the bar only
+    // highlights, writes a note, or asks.
     // Ask: the same selection, put to Claude instead of to the page. Only where a CLI can
     // be run at all, so the bar on a phone stays the bar it always was.
     if (AskBar.possible()) {
@@ -393,7 +386,7 @@ export class Annotator {
     this.pending = null;
   }
 
-  private create(color: Color, withNote: boolean, speak = false) {
+  private create(color: Color, withNote: boolean) {
     const p = this.pending;
     if (!p) return;
     const text = bodyText(p.body);
@@ -425,10 +418,7 @@ export class Annotator {
       window.setTimeout(() => {
         const mark = this.view.contentEl.querySelector<HTMLElement>(`.sb-viewport mark.sb-hl[data-ann="${CSS.escape(a.id)}"]`);
         if (!mark) return;
-        this.openCard(p.path, a.id, mark, !speak);
-        // Said rather than written: the card opens already listening, so the thought can
-        // go straight in without a second click.
-        if (speak) void this.startRec(p.path, a.id);
+        this.openCard(p.path, a.id, mark, true);
       }, 30);
     }
   }
@@ -443,9 +433,13 @@ export class Annotator {
     card.empty();
     card.className = `sb-sticky is-shown sb-c-${a.color}`;
 
-    const quote = card.createDiv({ cls: 'sb-sticky-quote', text: a.quote.replace(/\s+/g, ' ').trim() });
+    // A strip of tape holds the note to the page, and the words it is about are shown
+    // as they are in the book: under the highlighter.
+    card.createDiv({ cls: 'sb-sticky-tape' });
+    const quote = card.createDiv({ cls: 'sb-sticky-quote' });
+    quote.createSpan({ cls: 'sb-sticky-quote-text', text: a.quote.replace(/\s+/g, ' ').trim() });
     quote.setAttr('title', a.quote);
-    const area = card.createEl('textarea', { cls: 'sb-sticky-text', attr: { placeholder: 'Write a note…', rows: '3' } });
+    const area = card.createEl('textarea', { cls: 'sb-sticky-text', attr: { placeholder: 'Write a note…', rows: '1' } });
     area.value = a.note;
     const grow = () => {
       // Measured from nothing: the height it was is taken off, and the height its own text
@@ -463,12 +457,13 @@ export class Annotator {
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); this.closeCard(); }
     });
 
-    const voice = card.createDiv({ cls: 'sb-sticky-voice' });
-    this.drawVoice(voice, path, a);
+    const voices = card.createDiv({ cls: 'sb-sticky-voices' });
+    this.drawVoices(voices, path, id);
 
     const foot = card.createDiv({ cls: 'sb-sticky-foot' });
+    const swatches = foot.createDiv({ cls: 'sb-sticky-colors' });
     for (const c of COLORS) {
-      const dot = foot.createEl('button', { cls: `sb-sticky-color sb-c-${c}${c === a.color ? ' is-current' : ''}`, attr: { type: 'button', 'aria-label': c } });
+      const dot = swatches.createEl('button', { cls: `sb-sticky-color sb-c-${c}${c === a.color ? ' is-current' : ''}`, attr: { type: 'button', 'aria-label': c } });
       dot.onclick = () => {
         this.view.plugin.updateAnnotation(path, id, { color: c, note: area.value });
         card.className = `sb-sticky is-shown sb-c-${c}`;
@@ -476,12 +471,14 @@ export class Annotator {
       };
     }
     foot.createDiv({ cls: 'sb-sticky-date', text: new Date(a.updated).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) });
-    if (!a.audio && !this.recording(id) && this.canRecord()) {
-      const mic = foot.createEl('button', { cls: 'sb-sticky-mic clickable-icon', attr: { type: 'button', 'aria-label': 'Say it instead' } });
+    // Always there while nothing is being recorded: a note can hold as many recordings as
+    // are said into it, and letting one go never takes the way to make another with it.
+    if (!this.recording(id) && this.canRecord()) {
+      const mic = foot.createEl('button', { cls: 'sb-sticky-mic', attr: { type: 'button', 'aria-label': voicesOf(a).length ? 'Record another' : 'Record a voice note' } });
       setIcon(mic, 'mic');
       mic.onclick = () => void this.startRec(path, id);
     }
-    const del = foot.createEl('button', { cls: 'sb-sticky-delete clickable-icon', attr: { type: 'button', 'aria-label': 'Remove highlight and note' } });
+    const del = foot.createEl('button', { cls: 'sb-sticky-delete', attr: { type: 'button', 'aria-label': 'Remove highlight and note' } });
     setIcon(del, 'trash-2');
     del.onclick = () => { this.open = null; card.removeClass('is-shown'); this.view.plugin.deleteAnnotation(path, id); };
 
@@ -513,69 +510,119 @@ export class Annotator {
     return this.rec?.id === id;
   }
 
-  /** The row under the words: what is being recorded, or what was. */
-  private drawVoice(el: HTMLElement, path: string, a: Annotation) {
+  /** What plays on this card, so only one does at a time and none outlives the card. */
+  private sounds: HTMLAudioElement[] = [];
+
+  private hush() {
+    for (const sound of this.sounds) sound.pause();
+    this.sounds = [];
+  }
+
+  /** The rows under the words: every recording on the note, oldest first, and the one
+   *  being made, if one is. */
+  private drawVoices(el: HTMLElement, path: string, id: string) {
+    this.hush();
     el.empty();
-    const live = this.recording(a.id);
-    if (live) {
-      el.addClass('is-live');
-      el.createDiv({ cls: 'sb-sticky-dot' });
-      const time = el.createDiv({ cls: 'sb-sticky-time', text: '0:00' });
-      const stop = el.createEl('button', { cls: 'sb-sticky-stop', attr: { type: 'button' } });
-      setIcon(stop.createSpan({ cls: 'sb-sticky-stop-i' }), 'square');
-      stop.createSpan({ text: 'Stop' });
-      stop.onclick = () => void this.stopRec();
-      const rec = this.rec;
-      if (rec) {
-        window.clearInterval(rec.tick);
-        rec.tick = window.setInterval(() => {
-          if (!time.isConnected) { window.clearInterval(rec.tick); return; }
-          time.setText(clock((Date.now() - rec.from) / 1000));
-        }, 200);
-      }
-      return;
-    }
-    el.removeClass('is-live');
-    const spoken = a.audio;
-    if (!spoken) { el.hide(); return; }
+    const a = (this.view.plugin.data.annotations[path] || []).find(x => x.id === id);
+    const list = a ? voicesOf(a) : [];
+    for (const spoken of list) this.drawSpoken(el.createDiv({ cls: 'sb-voice' }), el, path, id, spoken);
+    if (this.recording(id)) this.drawLive(el.createDiv({ cls: 'sb-voice is-live' }));
+    el.toggle(list.length > 0 || this.recording(id));
+  }
+
+  /** The recording being made: the microphone's level as it is heard, its clock, and the
+   *  way to stop it and keep it. */
+  private drawLive(row: HTMLElement) {
+    row.createDiv({ cls: 'sb-voice-dot' });
+    const wave = row.createDiv({ cls: 'sb-voice-wave is-live' });
+    const bars = Array.from({ length: LIVE_BARS }, () => wave.createDiv({ cls: 'sb-voice-bar' }));
+    const time = row.createDiv({ cls: 'sb-voice-time', text: '0:00' });
+    const stop = row.createEl('button', { cls: 'sb-voice-stop', attr: { type: 'button', 'aria-label': 'Stop and keep' } });
+    stop.createDiv({ cls: 'sb-voice-stop-i' });
+    stop.onclick = () => void this.stopRec();
+    const rec = this.rec;
+    if (!rec) return;
+    window.clearInterval(rec.tick);
+    rec.tick = window.setInterval(() => {
+      if (!time.isConnected) { window.clearInterval(rec.tick); return; }
+      time.setText(clock((Date.now() - rec.from) / 1000));
+    }, 200);
+    listen(rec.stream, () => this.rec === rec && wave.isConnected, levels => {
+      levels.forEach((v, i) => bars[i]?.style.setProperty('--h', v.toFixed(3)));
+    });
+  }
+
+  /** One recording: its shape, played through, and the way to let it go. */
+  private drawSpoken(row: HTMLElement, list: HTMLElement, path: string, id: string, spoken: Spoken) {
+    let sound: HTMLAudioElement | null = null;
+    const drop = createEl('button', { cls: 'sb-voice-x', attr: { type: 'button', 'aria-label': 'Delete this recording' } });
+    setIcon(drop, 'x');
+    drop.onclick = () => {
+      sound?.pause();
+      void this.view.plugin.dropSpoken(spoken.file);
+      const now = (this.view.plugin.data.annotations[path] || []).find(x => x.id === id);
+      if (now) this.view.plugin.updateAnnotation(path, id, withoutVoice(now, spoken.file));
+      // Only the recordings are drawn again: the words being written stay as they are.
+      this.drawVoices(list, path, id);
+    };
+    const missing = () => {
+      row.empty();
+      row.addClass('is-missing');
+      row.createDiv({ cls: 'sb-voice-gone', text: 'This recording is no longer there' });
+      row.appendChild(drop);
+    };
 
     const src = this.view.plugin.spokenSrc(spoken.file);
-    if (!src) {
-      el.createDiv({ cls: 'sb-sticky-time', text: 'That recording is no longer in the vault.' });
-      return;
-    }
-    const sound = new Audio(src);
-    const play = el.createEl('button', { cls: 'sb-sticky-play', attr: { type: 'button', 'aria-label': 'Play' } });
+    if (!src) { missing(); return; }
+    const audio = new Audio(src);
+    sound = audio;
+    audio.preload = 'metadata';
+    this.sounds.push(audio);
+
+    const play = row.createEl('button', { cls: 'sb-voice-play', attr: { type: 'button', 'aria-label': 'Play' } });
     setIcon(play, 'play');
-    const line = el.createDiv({ cls: 'sb-sticky-line' });
-    const run = line.createDiv({ cls: 'sb-sticky-run' });
-    const time = el.createDiv({ cls: 'sb-sticky-time', text: clock(spoken.seconds) });
+    // The shape is drawn twice, once as the paper's ink and once in the note's colour over
+    // it, and the coloured one is uncovered as far as it has played.
+    const wave = row.createDiv({ cls: 'sb-voice-wave' });
+    const under = wave.createDiv({ cls: 'sb-voice-bars' });
+    const over = wave.createDiv({ cls: 'sb-voice-bars is-played' });
+    const bars = [under, over].map(layer => Array.from({ length: WAVE_BARS }, () => layer.createDiv({ cls: 'sb-voice-bar' })));
+    const shape = (hs: number[]) => bars.forEach(layer => layer.forEach((b, i) => b.style.setProperty('--h', (hs[i] ?? 0.12).toFixed(3))));
+    void shapeOf(this.view.plugin, spoken.file).then(hs => { if (hs) shape(hs); });
+    const time = row.createDiv({ cls: 'sb-voice-time', text: clock(spoken.seconds) });
+    row.appendChild(drop);
+
+    const length = () => (Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : spoken.seconds || 1);
     const mark = () => {
-      const len = sound.duration || spoken.seconds || 1;
-      run.style.width = `${Math.min(100, (sound.currentTime / len) * 100)}%`;
-      time.setText(clock(sound.currentTime ? len - sound.currentTime : len));
+      const len = length();
+      wave.style.setProperty('--p', String(Math.min(1, audio.currentTime / len)));
+      time.setText(clock(audio.currentTime ? len - audio.currentTime : len));
     };
-    sound.addEventListener('timeupdate', mark);
-    sound.addEventListener('ended', () => {
-      setIcon(play, 'play');
-      run.style.removeProperty('width');
+    audio.addEventListener('timeupdate', mark);
+    audio.addEventListener('play', () => { setIcon(play, 'pause'); play.setAttr('aria-label', 'Pause'); row.addClass('is-playing'); });
+    audio.addEventListener('pause', () => { setIcon(play, 'play'); play.setAttr('aria-label', 'Play'); row.removeClass('is-playing'); });
+    audio.addEventListener('ended', () => {
+      wave.style.removeProperty('--p');
       time.setText(clock(spoken.seconds));
     });
-    play.onclick = () => {
-      if (sound.paused) { void sound.play(); setIcon(play, 'pause'); }
-      else { sound.pause(); setIcon(play, 'play'); }
+    // Only a file that is really missing says so, and only once it has failed to load.
+    audio.addEventListener('error', () => {
+      if (row.isConnected && audio.error?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) missing();
+    });
+    const start = () => {
+      // One voice at a time: starting this one stops any other on the card.
+      for (const other of this.sounds) if (other !== audio) other.pause();
+      void audio.play();
     };
-    const drop = el.createEl('button', { cls: 'sb-sticky-undo clickable-icon', attr: { type: 'button', 'aria-label': 'Delete the recording' } });
-    setIcon(drop, 'trash-2');
-    drop.onclick = () => {
-      sound.pause();
-      void this.view.plugin.dropSpoken(spoken.file);
-      this.view.plugin.updateAnnotation(path, a.id, { audio: undefined });
-      const now = (this.view.plugin.data.annotations[path] || []).find(x => x.id === a.id);
-      if (now) this.drawVoice(el, path, now);
+    play.onclick = () => { if (audio.paused) start(); else audio.pause(); };
+    // A press on the shape plays from there.
+    wave.onclick = e => {
+      const r = wave.getBoundingClientRect();
+      if (!r.width) return;
+      audio.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * length();
+      mark();
+      if (audio.paused) start();
     };
-    // The card was laid out without this row, and the row has height.
-    el.show();
   }
 
   private async startRec(path: string, id: string) {
@@ -625,10 +672,11 @@ export class Annotator {
     }
     try {
       const data = await new Blob(rec.chunks, { type: rec.recorder.mimeType }).arrayBuffer();
-      const file = await this.view.plugin.saveSpoken(rec.id, data, rec.ext);
-      this.view.plugin.updateAnnotation(rec.path, rec.id, {
-        audio: { file, seconds: Math.round(seconds * 10) / 10, made: Date.now() },
-      });
+      const made = Date.now();
+      const file = await this.view.plugin.saveSpoken(voiceName(rec.id, made), data, rec.ext);
+      const a = (this.view.plugin.data.annotations[rec.path] || []).find(x => x.id === rec.id);
+      if (a) this.view.plugin.updateAnnotation(rec.path, rec.id, withVoice(a, { file, seconds: Math.round(seconds * 10) / 10, made }));
+      else void this.view.plugin.dropSpoken(file);
     } catch (e) {
       new Notice(`StudyBook: the recording could not be saved: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -638,6 +686,13 @@ export class Annotator {
   /** The card again, with whatever the recording left on it. */
   private refreshVoice(path: string, id: string) {
     if (this.open?.path !== path || this.open?.id !== id) return;
+    // The card is drawn again from what is saved, so whatever is being typed is saved first.
+    const area = this.card.querySelector('textarea');
+    const a = (this.view.plugin.data.annotations[path] || []).find(x => x.id === id);
+    if (area && a && a.note !== area.value) {
+      window.clearTimeout(this.saveTimer);
+      this.view.plugin.updateAnnotation(path, id, { note: area.value });
+    }
     const anchor = this.view.contentEl.querySelector<HTMLElement>(`.sb-viewport mark.sb-hl[data-ann="${CSS.escape(id)}"]`);
     if (anchor) this.openCard(path, id, anchor);
   }
@@ -645,6 +700,7 @@ export class Annotator {
   /** Returns whether a card was open. */
   closeCard(): boolean {
     if (this.rec) void this.stopRec();
+    this.hush();
     if (!this.open) { const was = this.card.hasClass('is-shown'); this.card.removeClass('is-shown'); return was; }
     const area = this.card.querySelector('textarea');
     const { path, id } = this.open;
@@ -674,4 +730,76 @@ function caretAt(x: number, y: number): { node: Node; offset: number } | null {
   }
   const r = doc.caretRangeFromPoint?.(x, y);
   return r ? { node: r.startContainer, offset: r.startOffset } : null;
+}
+
+// ── the shape of a voice ─────────────────────────────────────────────────
+
+const WAVE_BARS = 34;
+const LIVE_BARS = 22;
+
+let sharedAudio: AudioContext | null = null;
+/** One audio context for the whole reader: browsers allow only a few. */
+function audioContext(): AudioContext | null {
+  if (sharedAudio) return sharedAudio;
+  try {
+    sharedAudio = new AudioContext();
+  } catch {
+    sharedAudio = null;
+  }
+  return sharedAudio;
+}
+
+const shapes = new Map<string, Promise<number[] | null>>();
+/** A recording's shape, read from the file once and remembered. */
+function shapeOf(plugin: { spokenData(file: string): Promise<ArrayBuffer | null> }, file: string): Promise<number[] | null> {
+  const have = shapes.get(file);
+  if (have) return have;
+  const made = (async () => {
+    const ctx = audioContext();
+    const data = ctx ? await plugin.spokenData(file) : null;
+    if (!ctx || !data) return null;
+    try {
+      const buf = await ctx.decodeAudioData(data);
+      return peaks(buf.getChannelData(0), WAVE_BARS);
+    } catch {
+      return null;
+    }
+  })();
+  shapes.set(file, made);
+  return made;
+}
+
+/** The microphone's level while it records, a bar at a time, as long as `alive` holds. */
+function listen(stream: MediaStream, alive: () => boolean, draw: (levels: number[]) => void) {
+  const ctx = audioContext();
+  if (!ctx) return;
+  void ctx.resume().catch(() => undefined);
+  let source: MediaStreamAudioSourceNode;
+  try {
+    source = ctx.createMediaStreamSource(stream);
+  } catch {
+    return;
+  }
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 512;
+  source.connect(analyser);
+  const samples = new Float32Array(analyser.fftSize);
+  const levels = new Array<number>(LIVE_BARS).fill(0.08);
+  let last = 0;
+  const frame = (now: number) => {
+    if (!alive()) { source.disconnect(); return; }
+    // Seventeen times a second is enough for a level to read as moving with the voice.
+    if (now - last > 60) {
+      last = now;
+      analyser.getFloatTimeDomainData(samples);
+      let sum = 0;
+      for (const v of samples) sum += v * v;
+      const rms = Math.sqrt(sum / samples.length);
+      levels.shift();
+      levels.push(Math.max(0.08, Math.min(1, rms * 5)));
+      draw(levels);
+    }
+    window.requestAnimationFrame(frame);
+  };
+  window.requestAnimationFrame(frame);
 }

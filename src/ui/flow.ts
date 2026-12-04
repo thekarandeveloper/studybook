@@ -13,6 +13,7 @@ import { baseKey, keyOf, type KeyedHeading } from '../core/headings.ts';
 import { parseName } from '../core/names.ts';
 import { MERMAID } from '../core/diagrams.ts';
 import type { Reach } from '../core/folds.ts';
+import { partSource, type NotePart } from '../core/parts.ts';
 
 export interface Flow {
   id: string;
@@ -21,8 +22,12 @@ export interface Flow {
   /** What the flow was made from: a note's mtime, an opener's contents. Stale when it differs. */
   version: string;
   path?: string;
+  /** Which part of a long note this flow is, when it is one (see core/parts.ts). */
+  part?: NotePart;
+  /** All of the note's headings, a part's flow included: indices are the note's own. */
   headings: KeyedHeading[];
-  /** The element drawn for each heading, by heading index. */
+  /** The element drawn for each heading, by heading index; null where it is not in this
+   *  flow (another part of the note, or not drawn). */
   headingEls: Array<HTMLElement | null>;
   ready: Promise<void>;
   rendered: boolean;
@@ -53,24 +58,31 @@ export async function renderNote(
   file: TFile,
   text: string,
   headings: KeyedHeading[],
-  measuring: boolean
+  measuring: boolean,
+  part?: NotePart
 ): Promise<void> {
   const el = flow.el;
   el.empty();
   flow.path = file.path;
+  flow.part = part;
   el.dataset.path = file.path;
+  if (part) el.dataset.part = String(part.index); else delete el.dataset.part;
   flow.headings = headings;
 
   const { num, title } = parseName(file.name);
-  const lead = leadHeading(text, headings, title);
+  // Only the first part opens with the note's title; the others carry on from the last.
+  const first = !part || part.index === 0;
+  const lead = first ? leadHeading(text, headings, title) : -1;
 
-  let source = text;
+  let source = part ? partSource(text, part) : text;
   if (measuring) {
-    source = text.replace(MERMAID, (_m, _i, _f, body: string) =>
+    source = source.replace(MERMAID, (_m, _i, _f, body: string) =>
       `\n<div class="sb-ph" data-lines="${body.split('\n').length}"></div>\n`);
   }
 
-  if (lead === null) {
+  if (lead === -1) {
+    // A later part of the note: no title, the text simply goes on.
+  } else if (lead === null) {
     const head = el.createDiv({ cls: 'sb-title' });
     if (num) head.createDiv({ cls: 'sb-title-num', text: num });
     head.createDiv({ cls: 'sb-title-text', text: title });
@@ -90,8 +102,11 @@ export async function renderNote(
   // every piece carries the heading row again.
   splitTables(body, el);
 
-  flow.headingEls = matchHeadings(body, headings);
-  if (lead !== null) flow.headingEls[lead]?.addClass('sb-lead');
+  // A part matches only its own headings, and keeps them at the note's own indices.
+  const from = part?.headFrom ?? 0, to = part?.headTo ?? headings.length;
+  const mine = matchHeadings(body, headings.slice(from, to));
+  flow.headingEls = headings.map((_, i) => (i >= from && i < to ? mine[i - from] : null));
+  if (lead !== null && lead >= 0) flow.headingEls[lead]?.addClass('sb-lead');
   dropRulesUnderHeadings(body);
   flow.headingEls.forEach((h, i) => {
     if (!h) return;
@@ -132,16 +147,18 @@ export async function renderNote(
 // break at all, which is what stops the lone heading in the first place.
 export function splitTables(body: HTMLElement, host: HTMLElement) {
   const colH = parseFloat(getComputedStyle(host).getPropertyValue('--sb-col-h'));
+  // Two passes: every table is measured first and only then cut. Cutting one between two
+  // measurements made the browser lay the whole note out again for each table after it,
+  // which in a long note full of tables was most of the cost of opening it. A table's rows
+  // are as tall wherever it lands, so the measurements still hold after the cuts.
+  const plans: Array<{ table: HTMLTableElement; head: HTMLElement; pieces: HTMLElement[][] } | { table: HTMLTableElement; whole: true }> = [];
   for (const table of Array.from(body.querySelectorAll<HTMLTableElement>('table'))) {
     const head = table.querySelector('thead');
     const rows = Array.from(table.querySelectorAll<HTMLElement>('tbody > tr'));
+    if (!head || rows.length < 4 || !colH || colH < 80) { plans.push({ table, whole: true }); continue; }
     const total = table.getBoundingClientRect().height;
-    if (!head || rows.length < 4 || !total || !colH || colH < 80) {
-      table.addClass('sb-keep-together');
-      continue;
-    }
     const room = colH - 28;
-    if (total <= room) { table.addClass('sb-keep-together'); continue; }
+    if (!total || total <= room) { plans.push({ table, whole: true }); continue; }
     const headH = head.getBoundingClientRect().height;
     const budget = Math.max(60, room - headH);
     const heights = rows.map(r => r.getBoundingClientRect().height || 24);
@@ -158,7 +175,11 @@ export function splitTables(body: HTMLElement, host: HTMLElement) {
       const last = pieces.pop()!;
       pieces[pieces.length - 1].push(...last);
     }
-    if (pieces.length < 2) { table.addClass('sb-keep-together'); continue; }
+    plans.push(pieces.length < 2 ? { table, whole: true } : { table, head, pieces });
+  }
+  for (const plan of plans) {
+    if ('whole' in plan) { plan.table.addClass('sb-keep-together'); continue; }
+    const { table, head, pieces } = plan;
     const out = createFragment();
     for (const [i, rs] of pieces.entries()) {
       const part = table.cloneNode(false) as HTMLTableElement;
@@ -371,7 +392,9 @@ export function taskState(el: HTMLElement, made: Record<string, boolean> | undef
 // `reach` is how far one fold goes: 'section' to the next heading of the same level or
 // higher, the way an outline folds; 'own' only to the next heading of any level, which
 // leaves every heading standing and takes away the text between them.
-export function applyFolds(flow: Flow, folded: (key: string, index: number) => boolean, reach: Reach) {
+/** `inherited`: for a part of a long note, the level of a heading folded in an earlier part
+ *  whose section runs on into this one. What it covers here is put away too. */
+export function applyFolds(flow: Flow, folded: (key: string, index: number) => boolean, reach: Reach, inherited: number | null = null) {
   const body = flow.el.querySelector<HTMLElement>('.sb-body');
   if (!body) return;
   for (const el of Array.from(body.querySelectorAll<HTMLElement>('.sb-away'))) el.removeClass('sb-away');
@@ -388,6 +411,14 @@ export function applyFolds(flow: Flow, folded: (key: string, index: number) => b
     blockOf.set(i, at);
     if (!headAt.has(at)) headAt.set(at, i);
   });
+
+  if (inherited !== null && reach === 'section') {
+    for (let b = 0; b < blocks.length; b++) {
+      const at = headAt.get(b);
+      if (at !== undefined && (flow.headings[at]?.level ?? 9) <= inherited) break;
+      blocks[b].addClass('sb-away');
+    }
+  }
 
   flow.headingEls.forEach((h, i) => {
     if (!h) return;
@@ -498,7 +529,8 @@ export function measureFlow(flow: Flow, stride: number): Measure {
   relaxTallBlocks(flow.el);
   const end = flow.el.querySelector('.sb-end');
   const pages = end ? pageOf(end, flow.el, stride) + 1 : 1;
-  const headPages = flow.headingEls.map(h => (h ? pageOf(h, flow.el, stride) : 0));
+  // -1 for a heading this flow does not draw: in another part of the note, or not drawn.
+  const headPages = flow.headingEls.map(h => (h ? pageOf(h, flow.el, stride) : -1));
   return { pages: Math.max(1, pages), headPages };
 }
 
@@ -510,13 +542,14 @@ export function relaxTallBlocks(el: HTMLElement) {
   const colH = el.clientHeight;
   if (!colH) return;
   const k = el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1;
-  for (const b of Array.from(el.querySelectorAll<HTMLElement>('.callout, blockquote'))) {
-    if (b.dataset.sbRuns) continue;
-    const h = Array.from(b.getClientRects()).reduce((a, r) => a + r.height, 0) / (k || 1);
-    if (h > colH * 0.55) {
-      b.addClass('sb-may-break');
-      b.dataset.sbRuns = '1';
-    }
+  // Every height is read before any block is changed: a change between two reads makes the
+  // browser lay the whole note out again for the second one.
+  const tall = Array.from(el.querySelectorAll<HTMLElement>('.callout, blockquote'))
+    .filter(b => !b.dataset.sbRuns)
+    .filter(b => Array.from(b.getClientRects()).reduce((a, r) => a + r.height, 0) / (k || 1) > colH * 0.55);
+  for (const b of tall) {
+    b.addClass('sb-may-break');
+    b.dataset.sbRuns = '1';
   }
 }
 

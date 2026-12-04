@@ -31,7 +31,7 @@ button.sb-swatch,
 .sb-root button.sb-selbar-color,
 .sb-root button.sb-selbar-note,
 .sb-root textarea.sb-sticky-text,
-.sb-root button.sb-sticky-stop, .sb-root button.sb-sticky-play, .sb-root button.sb-sticky-mic,
+.sb-root button.sb-sticky-mic, .sb-root button.sb-voice-play, .sb-root button.sb-voice-stop, .sb-root button.sb-voice-x, .sb-root button.sb-sticky-delete,
 .sb-root button.sb-sticky-color,
 button.sb-viewer-segbtn,
 .sb-root .sb-flow .sb-anim-btn,
@@ -60,6 +60,8 @@ button.sb-viewer-segbtn,
 .sb-root button.sb-new-pick,
 .sb-root button.sb-new-btn,
 .sb-root button.sb-lib-new,
+.sb-root button.sb-lib-rename,
+.sb-root input.sb-lib-goal-in,
 .sb-root button.sb-nothing-btn,
 .sb-root button.sb-lib-none-btn {
   appearance: none;
@@ -76,6 +78,7 @@ button.sb-viewer-segbtn,
   padding: 0;
   border: 0 none;
   border-radius: 0;
+  corner-shape: round;
   outline: none;
   background: none;
   box-shadow: none;
@@ -1564,7 +1567,54 @@ body.sb-fs .sb-contents .sb-progress-bar { background: rgba(255, 255, 255, 0.16)
 .sb-library { font-family: var(--sb-face); }
 .sb-lib-head { padding: 18px 16px 14px; }
 .sb-lib-kicker { font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); }
-.sb-lib-vault { font-size: 20px; font-weight: 750; letter-spacing: -0.025em; margin: 2px 0 12px; }
+.sb-lib-kicker .sb-lib-aim { margin-right: 5px; font-size: 11px; letter-spacing: 0; }
+/* The shelf's own name, and the pencil that writes over it: the pencil keeps out of the
+   way until the name is pointed at, so the heading reads as a heading. */
+.sb-lib-vault {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 27px;
+  font-size: 20px;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+  margin: 2px 0 12px;
+}
+.sb-lib-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-root button.sb-lib-rename {
+  box-sizing: border-box;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  corner-shape: round;
+  color: var(--text-faint);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 120ms ease, color 120ms ease, background 120ms ease;
+}
+.sb-lib-head:hover .sb-lib-rename,
+.sb-root button.sb-lib-rename:focus-visible { opacity: 1; }
+.sb-root button.sb-lib-rename:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
+.sb-lib-rename .svg-icon { width: 13px; height: 13px; }
+@media (hover: none) { .sb-root button.sb-lib-rename { opacity: 0.6; } }
+.sb-root input.sb-lib-goal-in {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0;
+  border: 0 none;
+  border-bottom: 1.5px solid var(--interactive-accent);
+  border-radius: 0;
+  outline: none;
+  background: none;
+  box-shadow: none;
+  color: var(--text-normal);
+  font: inherit;
+  letter-spacing: inherit;
+}
+.sb-root input.sb-lib-goal-in::placeholder { color: var(--text-faint); }
 .sb-lib-sub { margin-top: 7px; font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .sb-lib-bar { height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--text-normal) 10%, transparent); overflow: hidden; }
 .sb-lib-fill { height: 100%; border-radius: 2px; background: var(--sb-accent, var(--interactive-accent)); transition: width 240ms ease; }
@@ -2358,45 +2408,68 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
 .sb-root button.sb-selbar-note:hover { background: rgba(255, 255, 255, 0.12); }
 .sb-selbar-note svg { width: 15px; height: 15px; }
 
+/* A sticky note: a square of the highlighter's own paper, taped over the page. The words
+   it is about sit at the top under the same highlighter; what is written is in the book's
+   typeface; what was said is a row of its own, drawn as the shape of the voice. */
 .sb-sticky {
+  /* The note's colour, a shade deeper, for what is pressed and what has played: yellow at
+     its own strength is too light to carry a white icon. */
+  --sb-voice-ink: color-mix(in srgb, var(--hl-dot) 86%, #000);
   position: absolute;
   z-index: 21;
   display: none;
   flex-direction: column;
   gap: 8px;
-  padding: 12px 12px 8px;
-  border-radius: 10px;
-  background: var(--hl-card);
+  padding: 16px 13px 8px;
+  border-radius: 12px;
+  corner-shape: round;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hl-card) 55%, #fff) 0%, var(--hl-card) 46px);
   color: var(--sb-ink);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 12px 36px rgba(0, 0, 0, 0.22);
-  font-family: var(--sb-face);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.06), 0 6px 14px rgba(0, 0, 0, 0.1), 0 24px 44px -14px rgba(0, 0, 0, 0.3);
+  transform-origin: 50% 0;
 }
-.sb-sticky.is-shown { display: flex; }
-.sb-sticky::before {
-  content: '';
+.theme-dark .sb-sticky {
+  background: var(--hl-card);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.3), 0 8px 18px rgba(0, 0, 0, 0.35), 0 24px 44px -14px rgba(0, 0, 0, 0.6);
+}
+.sb-sticky.is-shown { display: flex; animation: sb-sticky-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes sb-sticky-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.sb-sticky-tape {
   position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 4px;
-  border-radius: 10px 0 0 10px;
-  background: var(--hl-dot);
+  top: -9px;
+  left: 50%;
+  width: 62px;
+  height: 19px;
+  transform: translateX(-50%) rotate(-2.5deg);
+  background: rgba(255, 255, 255, 0.58);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  pointer-events: none;
 }
+.theme-dark .sb-sticky-tape { background: rgba(255, 255, 255, 0.16); }
 .sb-sticky-quote {
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--sb-ink-2);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--sb-ink-1, var(--sb-ink));
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+.sb-sticky-quote-text {
+  padding: 0 2px;
+  background: linear-gradient(transparent 56%, var(--hl) 56%, var(--hl) 94%, transparent 94%);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
 .sb-root textarea.sb-sticky-text {
   box-sizing: border-box;
   width: 100%;
-  min-height: 3.6em;
+  min-height: 1.45em;
   font-family: var(--sb-face);
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.45;
   color: var(--sb-ink);
   white-space: pre-wrap;
@@ -2404,85 +2477,179 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
   resize: none;
 }
 .sb-root textarea.sb-sticky-text::placeholder { color: var(--sb-ink-3); }
-/* A spoken note: recording, and playing back what was said. Both sit on the sticky's own
-   paper, so they take its ink rather than the app's. */
-.sb-sticky-voice {
+
+/* What was said: one rounded row each, oldest first. A long list scrolls inside the card
+   rather than pushing it off the page. */
+.sb-sticky-voices {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 0 2px;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 132px;
+  overflow-y: auto;
 }
-.sb-sticky-voice.is-live { color: var(--sb-ink-1, inherit); }
-.sb-sticky-dot {
+.sb-voice {
+  display: flex;
   flex: 0 0 auto;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #d7263d;
-  animation: sb-rec 1.1s ease-in-out infinite;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 8px 0 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--hl-dot) 13%, transparent);
 }
-@keyframes sb-rec {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.25; }
-}
-.sb-sticky-time {
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--sb-ink-2, inherit);
-}
-.sb-root button.sb-sticky-stop,
-.sb-root button.sb-sticky-play,
+.theme-dark .sb-voice { background: rgba(255, 255, 255, 0.07); }
+.sb-root button.sb-voice-play,
+.sb-root button.sb-voice-stop,
+.sb-root button.sb-voice-x,
 .sb-root button.sb-sticky-mic {
   box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: 5px;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
   cursor: pointer;
 }
-.sb-root button.sb-sticky-stop {
-  margin-left: auto;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.07);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 620;
+.sb-root button.sb-voice-play {
+  width: 22px;
+  height: 22px;
+  background: var(--sb-voice-ink);
+  color: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+  transition: transform 120ms ease;
 }
-.sb-root button.sb-sticky-stop:hover { background: rgba(0, 0, 0, 0.12); }
-.sb-sticky-stop .svg-icon { width: 11px; height: 11px; }
-.sb-root button.sb-sticky-play {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.08);
-}
-.sb-root button.sb-sticky-play:hover { background: rgba(0, 0, 0, 0.14); }
-.sb-sticky-play .svg-icon { width: 13px; height: 13px; }
-.sb-sticky-line {
+.sb-root button.sb-voice-play:hover { transform: scale(1.06); }
+.sb-root button.sb-voice-play:active { transform: scale(0.95); }
+.sb-voice-play .svg-icon { width: 10px; height: 10px; fill: currentColor; }
+.sb-voice-wave {
+  --p: 0;
+  position: relative;
   flex: 1;
   min-width: 0;
-  height: 3px;
-  border-radius: 2px;
-  background: rgba(0, 0, 0, 0.12);
-  overflow: hidden;
+  height: 16px;
+  cursor: pointer;
 }
-.sb-sticky-run { height: 100%; width: 0; border-radius: 2px; background: currentColor; opacity: 0.55; }
-.sb-sticky-foot { display: flex; align-items: center; gap: 6px; padding-top: 6px; border-top: 1px solid rgba(0, 0, 0, 0.08); }
-.theme-dark .sb-sticky-foot { border-top-color: rgba(255, 255, 255, 0.08); }
+.sb-voice-bars {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+}
+.sb-voice-bar {
+  flex: 1;
+  min-width: 2px;
+  max-width: 2.5px;
+  height: calc(var(--h, 0.12) * 100%);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--sb-ink) 26%, transparent);
+  transition: height 180ms ease;
+}
+.sb-voice-bars.is-played { clip-path: inset(0 calc((1 - var(--p)) * 100%) 0 0); }
+.sb-voice-bars.is-played .sb-voice-bar { background: var(--sb-voice-ink); }
+.sb-voice-time {
+  flex: 0 0 auto;
+  min-width: 26px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--sb-ink-2);
+}
+.sb-root button.sb-voice-x {
+  width: 18px;
+  height: 18px;
+  margin-left: -3px;
+  color: var(--sb-ink-2);
+  opacity: 0;
+  transition: opacity 120ms ease, background 120ms ease;
+}
+.sb-voice:hover .sb-voice-x,
+.sb-voice.is-missing .sb-voice-x,
+.sb-root button.sb-voice-x:focus-visible { opacity: 1; }
+.sb-root button.sb-voice-x:hover { background: rgba(0, 0, 0, 0.08); color: var(--sb-ink); }
+.sb-voice-x .svg-icon { width: 11px; height: 11px; }
+@media (hover: none) { .sb-root button.sb-voice-x { opacity: 0.7; } }
+.sb-voice-gone { flex: 1; padding-left: 10px; font-size: 12px; color: var(--sb-ink-2); }
+
+/* Recording: a red row that moves with the voice, and a stop that keeps it. */
+.sb-voice.is-live { background: rgba(215, 38, 61, 0.1); }
+.sb-voice-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  margin: 0 2px 0 7px;
+  border-radius: 50%;
+  background: #d7263d;
+  animation: sb-rec-pulse 1.4s ease-out infinite;
+}
+@keyframes sb-rec-pulse {
+  from { box-shadow: 0 0 0 0 rgba(215, 38, 61, 0.45); }
+  to { box-shadow: 0 0 0 7px rgba(215, 38, 61, 0); }
+}
+.sb-voice-wave.is-live {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  cursor: default;
+}
+.sb-voice-wave.is-live .sb-voice-bar { height: calc(var(--h, 0.08) * 100%); background: #d7263d; opacity: 0.72; transition: height 80ms linear; }
+.sb-root button.sb-voice-stop {
+  width: 22px;
+  height: 22px;
+  background: #d7263d;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform 120ms ease;
+}
+.sb-root button.sb-voice-stop:hover { transform: scale(1.06); }
+.sb-voice-stop-i { width: 8px; height: 8px; border-radius: 2px; background: #fff; }
+@media (prefers-reduced-motion: reduce) {
+  .sb-sticky.is-shown, .sb-voice-dot { animation: none; }
+}
+
+/* The foot: the note's colour, when it was written, a new recording, and taking it away. */
+.sb-sticky-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 7px;
+  border-top: 1px dashed color-mix(in srgb, var(--sb-ink) 16%, transparent);
+}
+.sb-sticky-colors { display: flex; align-items: center; gap: 7px; }
 .sb-root button.sb-sticky-color {
   box-sizing: border-box;
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
   border-radius: 50%;
   background: var(--hl-dot);
   cursor: pointer;
+  transition: transform 100ms ease;
 }
+.sb-root button.sb-sticky-color:hover { transform: scale(1.15); }
 .sb-root button.sb-sticky-color.is-current { box-shadow: 0 0 0 2px var(--hl-card), 0 0 0 3.5px var(--hl-dot); }
-.sb-sticky-date { margin-left: auto; font-size: 11.5px; color: var(--sb-ink-2); font-variant-numeric: tabular-nums; }
-.sb-sticky-delete { padding: 3px; color: var(--sb-ink-2); }
-.sb-sticky-delete svg { width: 15px; height: 15px; }
+.sb-sticky-date { margin-left: auto; font-size: 11px; color: var(--sb-ink-2); font-variant-numeric: tabular-nums; }
+.sb-root button.sb-sticky-mic {
+  width: 24px;
+  height: 24px;
+  color: var(--sb-voice-ink);
+  background: color-mix(in srgb, var(--hl-dot) 15%, transparent);
+  transition: background 120ms ease, transform 120ms ease;
+}
+.sb-root button.sb-sticky-mic:hover { background: color-mix(in srgb, var(--hl-dot) 26%, transparent); transform: scale(1.05); }
+.sb-sticky-mic .svg-icon { width: 13px; height: 13px; }
+.sb-root button.sb-sticky-delete {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: var(--sb-ink-2);
+  cursor: pointer;
+  transition: color 120ms ease, background 120ms ease;
+}
+.sb-root button.sb-sticky-delete:hover { color: #d7263d; background: rgba(215, 38, 61, 0.1); }
+.sb-sticky-delete .svg-icon { width: 13px; height: 13px; }
 
 /* The fixed page is shown scaled; zoomed past the desk, the desk scrolls. */
 .sb-spread { transform-origin: 0 0; }

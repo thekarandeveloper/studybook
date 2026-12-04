@@ -5,6 +5,44 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [1.3.0]
+
+### Added
+
+- **A goal over the library.** The library was headed by the vault's name; now the pencil
+  beside it (or a double-click) writes what the reading is for — *iOS Developer*, *Finals*
+  — and the heading becomes 🎯 **Goal** with that name. Right-click it for *Clear the
+  goal*. It is kept with the settings, so every device shows the same one.
+
+### Fixed
+
+- **A very long note no longer stalls the reader.** A note past about 48 KB (some 25 pages)
+  is read in parts, cut at its own top-level headings, and only the parts near the page in
+  front are laid out. A 350 KB note had been kept laid out as one run of about 450 pages,
+  and the browser restyled, laid out and composited all of them on every frame: opening it
+  froze Obsidian. Ticks, highlights, sticky notes, ink, bookmarks, folds, search, links to
+  a heading and the contents all work across parts; the note itself is never changed.
+- **Voice notes play back.** A recording was saved, but looked up through the vault, which
+  keeps no record of the `.studybook` folder, so the note said it was no longer there.
+  Recordings are now written, played and deleted on the disk itself.
+- **The microphone comes back after a recording is deleted.** It was drawn only when the
+  note had no recording, and deleting one redrew the recording but not the microphone.
+
+### Changed
+
+- Opening a note measures every table, callout and diagram before changing any of them,
+  rather than one at a time. Each change between two measurements made the browser lay the
+  whole note out again; in a note of tables and diagrams that was most of the cost.
+- The selection bar no longer has *Say*. A voice note is recorded with the microphone
+  inside the note's own card.
+- **A note holds several recordings.** Each has its own row, oldest first, to play or
+  delete; playing one pauses any other. A note's single recording from before is kept and
+  shown as the first of its list.
+- **The sticky note is redrawn.** One card instead of stacked rows: the highlighted words
+  on top, the note in handwriting below, each recording as a pill with its own waveform
+  that fills as it plays, and one quiet foot with the colours, the date, the microphone and
+  delete. Recording shows a live waveform and a single stop button.
+
 ## [1.1.0]
 
 ### Added
@@ -96,6 +134,7 @@ First public release.
 - Progress, highlights, drawings and bookmarks live in the plugin's own data, with a
   rolling backup and a restore picker.
 
-[Unreleased]: https://github.com/thekarandeveloper/studybook/compare/1.1.0...HEAD
+[Unreleased]: https://github.com/thekarandeveloper/studybook/compare/1.3.0...HEAD
+[1.3.0]: https://github.com/thekarandeveloper/studybook/releases/tag/1.3.0
 [1.1.0]: https://github.com/thekarandeveloper/studybook/releases/tag/1.1.0
 [1.0.0]: https://github.com/thekarandeveloper/studybook/releases/tag/1.0.0

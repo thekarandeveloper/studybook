@@ -59,3 +59,14 @@ test('a row\'s picture is cropped rather than shrunk away to nothing', () => {
   assert.deepEqual([small.x, small.y], [0, 0]);
   assert.equal(thumbAt({ w: 10, h: 10, kind: 'line' }, 60, 46).k, 0.46);
 });
+
+test('a page or a drawing in a later part of a long note names its part', async () => {
+  const { pageKey, inPart, keyPart } = await import('../src/core/bookmarks.ts');
+  assert.equal(pageKey(3), 'page:3');
+  assert.equal(pageKey(3, 0), 'page:3');
+  assert.equal(pageKey(3, 2), 'page:3@2');
+  assert.equal(inPart('dia:1', 4), 'dia:1@4');
+  assert.deepEqual(keyPart('page:3@2'), { key: 'page:3', part: 2 });
+  assert.deepEqual(keyPart('dia:1'), { key: 'dia:1', part: 0 });
+  assert.deepEqual(keyPart('h:what is an actor'), { key: 'h:what is an actor', part: 0 });
+});

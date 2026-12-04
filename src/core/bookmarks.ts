@@ -18,8 +18,11 @@ export interface Bookmark {
   key: string;
   /** What the list shows for it. */
   label: string;
-  /** For a page: which page of its note. */
+  /** For a page: which page of its note (of its part, in a note read in parts). */
   local?: number;
+  /** In a note read in parts (core/parts.ts), which part it is in. Absent means the first,
+   *  or that it was kept before the note was cut. */
+  part?: number;
   created: number;
 }
 
@@ -27,8 +30,21 @@ export function bookmarkId(path: string, key: string): string {
   return `${path}::${key}`;
 }
 
-export function pageKey(local: number): string {
-  return `page:${local}`;
+/** A page's key. Pages of a note read in parts are numbered within their part, so a later
+ *  part's page carries the part's number too: page 3 of part 2 is not page 3 of part 0. */
+export function pageKey(local: number, part = 0): string {
+  return inPart(`page:${local}`, part);
+}
+
+/** A key that is numbered within its part (a page, a drawing), made to name the part. */
+export function inPart(key: string, part = 0): string {
+  return part > 0 ? `${key}@${part}` : key;
+}
+
+/** The part a numbered key names, and the key without it. */
+export function keyPart(key: string): { key: string; part: number } {
+  const m = /^(.*)@(\d+)$/.exec(key);
+  return m ? { key: m[1], part: Number(m[2]) } : { key, part: 0 };
 }
 
 export function isMarked(list: Bookmark[], path: string, key: string): boolean {

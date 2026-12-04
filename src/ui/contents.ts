@@ -231,7 +231,7 @@ export class Contents {
       const row = this.listEl.createDiv({ cls: `sb-mark-row is-${b.kind}` });
       setIcon(row.createSpan({ cls: 'sb-mark-row-i' }), b.kind === 'page' ? 'file' : b.kind === 'image' ? 'image' : 'bookmark');
       row.createSpan({ cls: 'sb-mark-row-t', text: b.label });
-      const start = this.view.pageNumberOf(b.path);
+      const start = this.view.bookmarkStart(b);
       if (start !== null) row.createSpan({ cls: 'sb-toc-page', text: String(start + (b.local ?? 0)) });
       const x = row.createEl('button', { cls: 'sb-mark-row-x clickable-icon', attr: { type: 'button', 'aria-label': 'Remove bookmark' } });
       setIcon(x, 'x');

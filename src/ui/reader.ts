@@ -10,7 +10,8 @@
 import { Platform, ItemView, Keymap, MarkdownRenderer, Menu, Notice, Scope, TFile, setIcon, type MenuItem, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import type StudyBookPlugin from '../main.ts';
 import { toMarkdown, type Color } from '../core/anchors.ts';
-import { buildBook, filesUnder, isExcluded, readingOrder, type Book, type BookNode, type Entry } from '../core/book.ts';
+import { buildBook, filesUnder, isExcluded, readingOrder, withParts, type Book, type BookNode, type Entry } from '../core/book.ts';
+import { PART_LIMITS, inheritedFold, parsePartId, partId, partOfHeading, splitNote, type NotePart } from '../core/parts.ts';
 import { baseKey, keyOf, type KeyedHeading } from '../core/headings.ts';
 import { assignMaps, parseCanvas, type Canvas } from '../core/maps.ts';
 import { basename, parseName } from '../core/names.ts';
@@ -18,7 +19,7 @@ import { PageMap, type Pos } from '../core/pages.ts';
 import { addStats, fileStats, isDone, reconcileHeadings, reconcileOrphans, setHeadings, type Progress, type Stats } from '../core/progress.ts';
 import { Annotator, bodyText, wrap } from './annotate.ts';
 import { AskBar, applyAskMarks, sparkIcon } from './ask.ts';
-import { labelOf, pageKey } from '../core/bookmarks.ts';
+import { inPart, keyPart, labelOf, pageKey, type Bookmark } from '../core/bookmarks.ts';
 import { Marks } from './marks.ts';
 import { askForName } from './name.ts';
 import { buildMapFlow, drawMap, type MapInfo } from './canvasmap.ts';
@@ -62,6 +63,8 @@ export class ReaderView extends ItemView {
   private target: string | undefined;
   private entryIndex = new Map<string, number>();
   private flows = new Map<string, Flow>();
+  /** The notes of this book read in parts (core/parts.ts), by path. */
+  private parts = new Map<string, NotePart[]>();
   private measures = new Map<string, Cached>();
   /** Which headings are folded away, and whether the whole book is in revise mode. */
   folds: Folds = newFolds();
@@ -348,8 +351,11 @@ export class ReaderView extends ItemView {
     const book = buildBook(paths, config, title);
     const maps = assignMaps(await this.readCanvases(config), book);
     if (gen !== this.generation) return;
+    const parts = await this.partsOf(book);
+    if (gen !== this.generation) return;
     this.book = book;
-    this.entries = readingOrder(book, maps);
+    this.parts = parts;
+    this.entries = withParts(readingOrder(book, maps), p => parts.get(p));
     this.entryIndex = new Map(this.entries.map((e, i) => [e.id, i]));
     // The page map has to describe these entries before anything can draw again.
     this.rebuildMap();
@@ -384,6 +390,60 @@ export class ReaderView extends ItemView {
     void this.indexAll(gen);
   }
 
+  /** The notes long enough to be read in parts, and their parts. A note's size on disk is
+   *  never less than its length in characters, so a smaller note is not even read. */
+  private async partsOf(book: Book): Promise<Map<string, NotePart[]>> {
+    const out = new Map<string, NotePart[]>();
+    for (const node of book.files) {
+      const file = this.app.vault.getFileByPath(node.path);
+      if (!file || file.stat.size <= PART_LIMITS.above) continue;
+      const text = await this.app.vault.cachedRead(file);
+      const parts = splitNote(text, this.plugin.index.put(file, text));
+      if (parts.length > 1) out.set(node.path, parts);
+    }
+    return out;
+  }
+
+  /** How long an entry's text is, in bytes on disk: what page counts are estimated from. */
+  private sizeOf(e: Entry): number {
+    if (e.kind !== 'file') return 0;
+    const size = this.app.vault.getFileByPath(e.node.path)?.stat.size || 0;
+    if (!e.part) return size;
+    const length = e.part.count > 1 ? this.parts.get(e.node.path)?.at(-1)?.to || 1 : 1;
+    return Math.round((e.part.to - e.part.from) * size / length);
+  }
+
+  /** Every entry a note is read as: one, or one per part. */
+  private entriesOf(path: string): number[] {
+    const first = this.entryIndex.get(path);
+    if (first === undefined) return [];
+    const out = [first];
+    for (let i = first + 1; i < this.entries.length; i++) {
+      const e = this.entries[i];
+      if (e.kind !== 'file' || e.node.path !== path || !e.part) break;
+      out.push(i);
+    }
+    return out;
+  }
+
+  /** The entry a note's heading is read in: the note itself, or the part holding it. */
+  private entryOfHeading(path: string, index: number): number | undefined {
+    const parts = this.parts.get(path);
+    return this.entryIndex.get(parts ? partId(path, partOfHeading(parts, index)) : path);
+  }
+
+  /** The page a heading is on within its entry, once that entry has been measured. */
+  private headPage(path: string, index: number): number | undefined {
+    const i = this.entryOfHeading(path, index);
+    const p = i === undefined ? undefined : this.measures.get(this.entries[i].id)?.headPages[index];
+    return p === undefined || p < 0 ? undefined : p;
+  }
+
+  /** The flows drawn from a note, every part of it. */
+  private flowsOf(path: string): Flow[] {
+    return [...this.flows.values()].filter(f => parsePartId(f.id).path === path);
+  }
+
   private async readCanvases(config: { exclude: string[]; alwaysSkip: string[] }): Promise<Canvas[]> {
     const files = this.app.vault.getFiles().filter(f => f.extension === 'canvas' && !isExcluded(f.path, config));
     const out: Canvas[] = [];
@@ -403,7 +463,14 @@ export class ReaderView extends ItemView {
   private nearestEntry(id: string): number {
     const exact = this.entryIndex.get(id);
     if (exact !== undefined) return exact;
-    const path = id.replace(/^(folder|map):/, '');
+    // A part that is not there any more, the note having been cut differently or not at
+    // all: the nearest part before it, which is at least the note itself.
+    const asPart = parsePartId(id);
+    for (let k = asPart.index - 1; k >= 0; k--) {
+      const at = this.entryIndex.get(partId(asPart.path, k));
+      if (at !== undefined) return at;
+    }
+    const path = asPart.path.replace(/^(folder|map):/, '');
     let best = 0;
     this.entries.forEach((e, i) => {
       const p = e.kind === 'file' || e.kind === 'opener' ? e.node.path : '';
@@ -668,7 +735,7 @@ export class ReaderView extends ItemView {
       if (e.kind !== 'file') continue;
       const c = this.measures.get(e.id);
       const f = this.app.vault.getFileByPath(e.node.path);
-      if (c && f && c.v === this.versionOf(e)) { xs.push(f.stat.size); ys.push(c.pages); }
+      if (c && f && c.v === this.versionOf(e)) { xs.push(this.sizeOf(e)); ys.push(c.pages); }
     }
     const g = this.geo;
     const guessCpp = g ? 1450 * (g.colW * g.colH) / (560 * 760) * Math.pow(18 / g.font, 2) : 1450;
@@ -689,8 +756,9 @@ export class ReaderView extends ItemView {
         // In revise mode a note is little more than its headings, so its size on disk says
         // nothing about its length. Guessing from the headings keeps the page count close
         // while the quiet count works its way through the book.
-        if (this.folds.revise) return Math.max(1, Math.ceil(this.headingsOf(e.node.path).length / Math.max(4, rowsPerPage)));
-        return Math.max(1, Math.round(a + b * (this.app.vault.getFileByPath(e.node.path)?.stat.size || 0)));
+        const heads = e.part ? e.part.headTo - e.part.headFrom : this.headingsOf(e.node.path).length;
+        if (this.folds.revise) return Math.max(1, Math.ceil(heads / Math.max(4, rowsPerPage)));
+        return Math.max(1, Math.round(a + b * this.sizeOf(e)));
       }
       if (e.kind === 'map') return 3;
       const rows = e.kind === 'cover' || e.kind === 'back' ? 0 : e.kind === 'contents' ? this.contentsRows().length : e.node.children.length;
@@ -700,7 +768,8 @@ export class ReaderView extends ItemView {
     // and parts; in the whole vault, each folder.
     const notesToo = this.plugin.data.settings.freshNotes !== false;
     // The back cover too: on a left page with nothing after it, a book closed from behind.
-    const fresh = this.entries.map(e => e.kind === 'back' || ((e.kind === 'opener' || (e.kind === 'file' && notesToo)) && e.node.depth === 1));
+    // A later part of a long note carries straight on: a new page, never a fresh spread.
+    const fresh = this.entries.map(e => e.kind === 'back' || ((e.kind === 'opener' || (e.kind === 'file' && notesToo && !e.part?.index)) && e.node.depth === 1));
     this.map = new PageMap(counts, fresh);
     this.counted = this.entries.every(e => this.measures.get(e.id)?.v === this.versionOf(e));
   }
@@ -750,7 +819,7 @@ export class ReaderView extends ItemView {
           const file = this.app.vault.getFileByPath(e.node.path);
           if (!file) continue;
           const text = await this.app.vault.cachedRead(file);
-          await renderNote(this.app, f, file, text, this.plugin.index.put(file, text), true);
+          await renderNote(this.app, f, file, text, this.plugin.index.put(file, text), true, e.part);
           this.applyFoldsTo(f);
         } else {
           this.buildPage(e, f);
@@ -770,7 +839,7 @@ export class ReaderView extends ItemView {
   }
 
   // The number goes up whenever the page styles change what fits on a page.
-  private cacheKey() { return `studybook-pages-19:${this.root}`; }
+  private cacheKey() { return `studybook-pages-20:${this.root}`; }
 
   private loadCache() {
     this.measures = new Map();
@@ -833,7 +902,7 @@ export class ReaderView extends ItemView {
         const text = await this.app.vault.cachedRead(file);
         const headings = this.plugin.index.put(file, text);
         if (reconcileHeadings(this.plugin.data.progress, file.path, headings)) this.plugin.save();
-        await renderNote(this.app, flow, file, text, headings, false);
+        await renderNote(this.app, flow, file, text, headings, false, e.part);
         taskState(flow.el, this.plugin.data.tasks[file.path]);
         this.annotator.apply(flow.el, file.path);
         applyAskMarks(flow.el, file.path, this.plugin.data.asks[file.path] || []);
@@ -878,84 +947,95 @@ export class ReaderView extends ItemView {
     // every diagram wants: a two-box flowchart is already legible at its own size, and
     // enlarging it only makes it shout beside the text it belongs to. So how far one may
     // grow follows how much is actually drawn in it.
-    let grow = 1;
-    const fit = (w: number, h: number) => Math.min(grow, maxW / w, maxH / h);
-    for (let i = 0; i < els.length; i++) {
-      let el = els[i];
-      let svg = await waitForSvg(el);
-      if (!svg || !el.isConnected) continue;
-      grow = Math.max(1, Math.min(growLimit(svg), (g.font * 0.9) / diagramFontSize(svg)));
-      let size = svgSize(svg);
-      let scale = fit(size.w, size.h);
+    const fit = (grow: number, w: number, h: number) => Math.min(grow, maxW / w, maxH / h);
+
+    // All the drawings are waited for together, then all measured, then all placed, then
+    // all cut into strips. Measuring anything after a change makes the browser lay the
+    // whole note out again first, and done one diagram at a time that happened once per
+    // diagram: in a note of twenty diagrams, most of the cost of opening it.
+    const svgs = await Promise.all(els.map(el => waitForSvg(el)));
+    const plans: Array<{ i: number; el: HTMLElement; svg: SVGSVGElement; grow: number; size: { w: number; h: number }; scale: number }> = [];
+    els.forEach((el, i) => {
+      const svg = svgs[i];
+      if (!svg || !el.isConnected) return;
+      const grow = Math.max(1, Math.min(growLimit(svg), (g.font * 0.9) / diagramFontSize(svg)));
+      const size = svgSize(svg);
+      plans.push({ i, el, svg, grow, size, scale: fit(grow, size.w, size.h) });
+    });
+
+    for (const p of plans) {
       // The source and the drawing are paired by their order, so a diagram is only turned
       // when every block in the note was drawn: otherwise the wrong one could be redrawn.
       // Turning a diagram upright is off until it is known how Obsidian's own renderer
       // draws one off the page: drawn hidden, it came out wrong and replaced a good one.
-      const turned = TURN_DIAGRAMS && scale < 0.9 && sources.length === els.length && sources[i] ? turnFlowchart(sources[i]) : null;
-      if (turned) {
-        const tmp = this.stashEl.createDiv({ cls: 'sb-flow sb-note markdown-rendered' });
-        // Laid out in the column it will live in, or it is drawn to a width it will never
-        // have and comes out the wrong size.
-        tmp.style.width = `${g.colW}px`;
-        await MarkdownRenderer.render(this.app, '```mermaid\n' + turned + '\n```', tmp, f.path || '', f.component);
-        const alt = tmp.querySelector<HTMLElement>('.mermaid');
-        const altSvg = alt ? await waitForSvg(alt) : null;
-        if (alt && altSvg && el.isConnected) {
-          const altSize = svgSize(altSvg);
-          const altScale = fit(altSize.w, altSize.h);
-          // Any real gain is taken: a diagram turned the other way is still the same
-          // diagram, and larger type is what makes it readable. But a drawing that came
-          // out far smaller than the one it would replace was not drawn properly, whatever
-          // its scale says, and the one already on the page is kept.
-          const area = (w: number, h: number, k: number) => w * h * k * k;
-          const sound = altSize.w > 60 && altSize.h > 60
-            && area(altSize.w, altSize.h, altScale) > area(size.w, size.h, scale) * 0.6;
-          if (sound && altScale > scale * 1.1) {
-            el.replaceWith(alt);
-            el = alt;
-            svg = altSvg;
-            size = altSize;
-            scale = altScale;
-          }
+      const turned = TURN_DIAGRAMS && p.scale < 0.9 && sources.length === els.length && sources[p.i] ? turnFlowchart(sources[p.i]) : null;
+      if (!turned) continue;
+      const tmp = this.stashEl.createDiv({ cls: 'sb-flow sb-note markdown-rendered' });
+      // Laid out in the column it will live in, or it is drawn to a width it will never
+      // have and comes out the wrong size.
+      tmp.style.width = `${g.colW}px`;
+      await MarkdownRenderer.render(this.app, '```mermaid\n' + turned + '\n```', tmp, f.path || '', f.component);
+      const alt = tmp.querySelector<HTMLElement>('.mermaid');
+      const altSvg = alt ? await waitForSvg(alt) : null;
+      if (alt && altSvg && p.el.isConnected) {
+        const altSize = svgSize(altSvg);
+        const altScale = fit(p.grow, altSize.w, altSize.h);
+        // Any real gain is taken: a diagram turned the other way is still the same
+        // diagram, and larger type is what makes it readable. But a drawing that came
+        // out far smaller than the one it would replace was not drawn properly, whatever
+        // its scale says, and the one already on the page is kept.
+        const area = (w: number, h: number, k: number) => w * h * k * k;
+        const sound = altSize.w > 60 && altSize.h > 60
+          && area(altSize.w, altSize.h, altScale) > area(p.size.w, p.size.h, p.scale) * 0.6;
+        if (sound && altScale > p.scale * 1.1) {
+          p.el.replaceWith(alt);
+          Object.assign(p, { el: alt, svg: altSvg, size: altSize, scale: altScale });
         }
-        tmp.remove();
       }
-      // Obsidian keeps its drawing live: a pan-and-zoom of its own rewrites the drawing's
-      // view whenever its box changes size, and it is redrawn when the box's width
-      // changes. Sized here, it would be resized there, and come out tiny. So the page
-      // shows a copy of the finished drawing, sized for the page and left alone; the live
-      // one is kept, hidden, for Obsidian.
-      const place = (k: number) => {
-        const copy = detachedCopy(svg, `sb${i}`);
-        const w = Math.round(size.w * k), h = Math.round(size.h * k);
-        copy.setAttribute('viewBox', `0 0 ${size.w} ${size.h}`);
-        copy.setAttribute('width', String(w));
-        copy.setAttribute('height', String(h));
-        for (const [p, v] of [['width', `${w}px`], ['height', `${h}px`], ['max-width', 'none'], ['max-height', 'none']]) {
-          copy.style.setProperty(p, v, 'important');
-        }
-        el.querySelector(':scope > .sb-diagram')?.remove();
-        el.removeClass('is-sliced');
-        el.removeClass('sb-may-break');
-        const holder = el.createDiv({ cls: 'sb-diagram' });
-        holder.appendChild(copy);
-        return { holder, copy, w, h };
-      };
-      el.addClass('sb-fitted', 'sb-own');
-      // A diagram with clean places to cut (between its rows) may run on from one page to
-      // the next like text, so it starts where the text above it ends and need not shrink
-      // to fit one page: it is drawn as large as the width allows, then cut into strips.
-      const full = Math.min(grow, maxW / size.w);
-      const room = Math.max(160, Math.round(g.colH - 3.5 * g.font));
-      const tall = size.h * full > g.colH * 0.3;
-      let placed = place(tall ? full : scale);
-      const strips = tall ? stripsOf(placed.copy, placed.h, Math.round(g.colH * 0.12)) : null;
-      if (strips && strips.length > 1 && strips.every(([a, b]) => b - a <= room)) {
-        sliceInto(el, placed.holder, placed.copy, placed.w, strips);
-      } else if (tall && full !== scale) {
-        placed = place(scale);
-      }
+      tmp.remove();
     }
+
+    // Obsidian keeps its drawing live: a pan-and-zoom of its own rewrites the drawing's
+    // view whenever its box changes size, and it is redrawn when the box's width
+    // changes. Sized here, it would be resized there, and come out tiny. So the page
+    // shows a copy of the finished drawing, sized for the page and left alone; the live
+    // one is kept, hidden, for Obsidian.
+    const place = (p: (typeof plans)[number], k: number) => {
+      const { el, svg, size } = p;
+      const copy = detachedCopy(svg, `sb${p.i}`);
+      const w = Math.round(size.w * k), h = Math.round(size.h * k);
+      copy.setAttribute('viewBox', `0 0 ${size.w} ${size.h}`);
+      copy.setAttribute('width', String(w));
+      copy.setAttribute('height', String(h));
+      for (const [prop, v] of [['width', `${w}px`], ['height', `${h}px`], ['max-width', 'none'], ['max-height', 'none']]) {
+        copy.style.setProperty(prop, v, 'important');
+      }
+      el.querySelector(':scope > .sb-diagram')?.remove();
+      el.removeClass('is-sliced');
+      el.removeClass('sb-may-break');
+      const holder = el.createDiv({ cls: 'sb-diagram' });
+      holder.appendChild(copy);
+      return { holder, copy, w, h };
+    };
+    // A diagram with clean places to cut (between its rows) may run on from one page to
+    // the next like text, so it starts where the text above it ends and need not shrink
+    // to fit one page: it is drawn as large as the width allows, then cut into strips.
+    const room = Math.max(160, Math.round(g.colH - 3.5 * g.font));
+    const laid = plans.map(p => {
+      p.el.addClass('sb-fitted', 'sb-own');
+      const full = Math.min(p.grow, maxW / p.size.w);
+      const tall = p.size.h * full > g.colH * 0.3;
+      return { p, full, tall, placed: place(p, tall ? full : p.scale) };
+    });
+    const strips = laid.map(x => (x.tall ? stripsOf(x.placed.copy, x.placed.h, Math.round(g.colH * 0.12)) : null));
+    laid.forEach((x, n) => {
+      const cuts = strips[n];
+      if (cuts && cuts.length > 1 && cuts.every(([a, b]) => b - a <= room)) {
+        sliceInto(x.p.el, x.placed.holder, x.placed.copy, x.placed.w, cuts);
+      } else if (x.tall && x.full !== x.p.scale) {
+        place(x.p, x.p.scale);
+      }
+    });
     hideZoomControls(f.el);
     this.applyFoldsTo(f);
     this.remeasure(f);
@@ -1158,6 +1238,11 @@ export class ReaderView extends ItemView {
       if (e.kind !== 'file') continue;
       const c = this.measures.get(e.id);
       const headings = this.headingsOf(e.node.path);
+      if (!c && e.part && headings.length) {
+        const own = Array.from({ length: e.part.headTo - e.part.headFrom }, (_, k) => e.part!.headFrom + k);
+        this.plugin.trackProgress([e.node.path], () => setHeadings(this.plugin.data.progress, e.node.path, headings, own, done));
+        continue;
+      }
       if (!c || headings.length === 0) {
         this.plugin.setFiles([{ path: e.node.path, headings }], done);
         continue;
@@ -1172,6 +1257,15 @@ export class ReaderView extends ItemView {
   whereNow(): { root: string; id: string; local: number } | undefined {
     const e = this.entries[this.pos.entry];
     return e ? { root: this.root, id: e.id, local: this.pos.local } : undefined;
+  }
+
+  /** The note in front and the page of it, counted through the whole note even when it is
+   *  read in parts: what the API reports. */
+  whereInNote(): { path: string; local: number } | undefined {
+    const e = this.entries[this.pos.entry];
+    if (e?.kind !== 'file') return undefined;
+    const first = this.entryIndex.get(e.node.path) ?? this.pos.entry;
+    return { path: e.node.path, local: this.map.offsets[this.pos.entry] - this.map.offsets[first] + this.pos.local };
   }
 
   /** Turns the pages to a place, unless it is already on the spread in front; whether it
@@ -1241,13 +1335,12 @@ export class ReaderView extends ItemView {
   }
 
   inkChanged(path: string) {
-    const f = this.flows.get(path);
-    if (f?.rendered) this.inker.apply(f.el, path);
+    for (const f of this.flowsOf(path)) if (f.rendered) this.inker.apply(f.el, path);
   }
 
   annotationsChanged(path: string) {
-    const f = this.flows.get(path);
-    if (f?.rendered) {
+    for (const f of this.flowsOf(path)) {
+      if (!f.rendered) continue;
       this.annotator.apply(f.el, path);
       applyAskMarks(f.el, path, this.plugin.data.asks[path] || []);
     }
@@ -1262,23 +1355,24 @@ export class ReaderView extends ItemView {
   /** The words a change put there, lit for a moment once the page has drawn them again. */
   flashEdits(path: string, texts: string[]) {
     const plain = (s: string) => s.replace(/[*_`~>#|[\]]/g, '').replace(/\s+/g, ' ').trim();
+    const wanted = texts.map(t => plain(t).slice(0, 140)).filter(t => t.length >= 4);
+    // In a note read in parts the words can be in any part that is drawn.
     const show = () => {
-      const f = this.flows.get(path) || Array.from(this.flows.values()).find(x => x.el.dataset.path === path);
-      const body = f?.rendered ? f.el.querySelector<HTMLElement>('.sb-body') : null;
-      if (!body) return false;
-      const text = bodyText(body);
       let lit = 0;
-      for (const t of texts) {
-        const want = plain(t).slice(0, 140);
-        if (want.length < 4) continue;
-        const at = text.indexOf(want);
-        if (at < 0) continue;
-        lit++;
-        const marks = wrap(body, at, at + want.length, () => createSpan({ cls: 'sb-edit-in' }));
-        window.setTimeout(() => {
-          marks.forEach(m => m.replaceWith(...Array.from(m.childNodes)));
-          body.normalize();
-        }, 2400);
+      for (const f of this.flowsOf(path)) {
+        const body = f.rendered ? f.el.querySelector<HTMLElement>('.sb-body') : null;
+        if (!body) continue;
+        const text = bodyText(body);
+        for (const want of wanted) {
+          const at = text.indexOf(want);
+          if (at < 0) continue;
+          lit++;
+          const marks = wrap(body, at, at + want.length, () => createSpan({ cls: 'sb-edit-in' }));
+          window.setTimeout(() => {
+            marks.forEach(m => m.replaceWith(...Array.from(m.childNodes)));
+            body.normalize();
+          }, 2400);
+        }
       }
       return lit > 0;
     };
@@ -1338,8 +1432,9 @@ export class ReaderView extends ItemView {
   private bookmarkHost(path: string, host: HTMLElement) {
     const kind = host.dataset.sbMarkKind === 'image' ? 'image' : 'line';
     const key = host.dataset.sbMark!;
+    const part = Number(host.closest<HTMLElement>('.sb-flow')?.dataset.part) || 0;
     const on = this.plugin.toggleBookmark({
-      kind, path, key, label: labelOf(host.dataset.sbMarkLabel || host.textContent || ''),
+      kind, path, key, label: labelOf(host.dataset.sbMarkLabel || host.textContent || ''), ...(part ? { part } : {}),
     });
     if (on) {
       host.addClass('sb-mark-new');
@@ -1348,17 +1443,18 @@ export class ReaderView extends ItemView {
     }
   }
 
-  private bookmarkPage(path: string, local: number) {
-    const number = this.pageNumberOf(path) ?? 0;
+  private bookmarkPage(path: string, local: number, part = 0) {
+    const number = this.pageNumberOf(partId(path, part)) ?? 0;
     const title = this.book?.files.find(f => f.path === path)?.title || path.split('/').pop()?.replace(/\.md$/, '') || path;
-    const on = this.plugin.toggleBookmark({ kind: 'page', path, key: pageKey(local), label: `Page ${number + local} · ${title}`, local });
-    if (on) this.nameBookmark(path, pageKey(local), this.pageRect(local));
+    const key = pageKey(local, part);
+    const on = this.plugin.toggleBookmark({ kind: 'page', path, key, label: `Page ${number + local} · ${title}`, local, ...(part ? { part } : {}) });
+    if (on) this.nameBookmark(path, key, this.pageRect(local, part));
   }
 
   /** The page's own box on the desk, to put the naming field over. */
-  private pageRect(local: number): DOMRect | null {
+  private pageRect(local: number, part = 0): DOMRect | null {
     const vp = Array.from(this.spreadEl.querySelectorAll<HTMLElement>('.sb-viewport'))
-      .find(v => Number(v.dataset.local) <= local && local < Number(v.dataset.local) + Number(v.dataset.pages || 1));
+      .find(v => (Number(v.dataset.part) || 0) === part && Number(v.dataset.local) <= local && local < Number(v.dataset.local) + Number(v.dataset.pages || 1));
     return vp ? vp.getBoundingClientRect() : null;
   }
 
@@ -1377,8 +1473,7 @@ export class ReaderView extends ItemView {
 
   /** A bookmark was made or let go somewhere: the page and the list say so. */
   bookmarksChanged(path: string) {
-    const f = this.flows.get(path);
-    if (f?.rendered) markState(f.el, this.markedIn(path));
+    for (const f of this.flowsOf(path)) if (f.rendered) markState(f.el, this.markedIn(path));
     this.drawRibbons();
     this.marks.refresh();
     this.contents.refreshSoon();
@@ -1394,8 +1489,9 @@ export class ReaderView extends ItemView {
       if (!path) continue;
       const local = Number(vp.dataset.local) || 0;
       const pages = Number(vp.dataset.pages) || 1;
+      const part = Number(vp.dataset.part) || 0;
       for (let k = 0; k < pages; k++) {
-        if (!this.plugin.data.bookmarks.some(b => b.path === path && b.key === pageKey(local + k))) continue;
+        if (!this.plugin.data.bookmarks.some(b => b.path === path && b.key === pageKey(local + k, part))) continue;
         const ribbon = this.spreadEl.createDiv({ cls: 'sb-ribbon' });
         ribbon.style.left = `${(parseFloat(vp.style.left) || 0) + (k + 1) * g.pageW - 46}px`;
       }
@@ -1403,31 +1499,60 @@ export class ReaderView extends ItemView {
   }
 
   /** One note of the book, laid out, without turning to it: what the bookmark list shows
-   *  a kept piece from. */
-  async flowFor(path: string): Promise<Flow | null> {
-    const i = this.entryIndex.get(path);
+   *  a kept piece from. In a note read in parts, the part the bookmark is in. */
+  async flowFor(path: string, part = 0): Promise<Flow | null> {
+    const i = this.entryIndex.get(partId(path, part)) ?? this.entryIndex.get(path);
     if (i === undefined) return null;
     return await this.ensureFlow(i);
+  }
+
+  /** The flow a bookmark is in, and the element it keeps, if it can be found. A bookmark
+   *  kept before its note was cut into parts knows no part: each is looked in, in turn. */
+  async findBookmark(b: Bookmark): Promise<{ entry: number; flow: Flow | null; host: HTMLElement | null } | null> {
+    const { key, part: keyed } = keyPart(b.key);
+    const part = b.part ?? keyed;
+    const own = this.entryIndex.get(partId(b.path, part)) ?? this.entryIndex.get(b.path);
+    if (own === undefined) return null;
+    if (b.kind === 'page') return { entry: own, flow: await this.ensureFlow(own), host: null };
+    const look = (f: Flow | null) => {
+      const body = f?.el.querySelector<HTMLElement>('.sb-body');
+      if (!f || !body) return null;
+      return key.startsWith('dia:')
+        ? drawingsOf(body)[Number(key.slice(4))] ?? null
+        : f.el.querySelector<HTMLElement>(`[data-sb-mark="${CSS.escape(key)}"]`);
+    };
+    const first = await this.ensureFlow(own);
+    const host = look(first);
+    // A drawing is numbered within its part, so it is never looked for elsewhere.
+    if (host || b.part !== undefined || keyed || key.startsWith('dia:')) return { entry: own, flow: first, host };
+    for (const i of this.entriesOf(b.path)) {
+      if (i === own) continue;
+      const f = await this.ensureFlow(i);
+      const found = look(f);
+      if (found) return { entry: i, flow: f, host: found };
+    }
+    return { entry: own, flow: first, host: null };
+  }
+
+  /** The book page a bookmark's note (or part) starts on: what its own page is counted from. */
+  bookmarkStart(b: Bookmark): number | null {
+    const part = b.part ?? keyPart(b.key).part;
+    return this.pageNumberOf(partId(b.path, part)) ?? this.pageNumberOf(b.path);
   }
 
   async goToBookmark(id: string) {
     const b = this.plugin.data.bookmarks.find(x => x.id === id);
     if (!b || !this.geo) return;
-    const i = this.entryIndex.get(b.path);
-    if (i === undefined) return;
-    if (b.kind === 'page') { await this.travel({ entry: i, local: b.local ?? 0 }); return; }
-    const f = await this.ensureFlow(i);
-    const body = f?.el.querySelector<HTMLElement>('.sb-body');
-    const host = b.key.startsWith('dia:') && body
-      ? drawingsOf(body)[Number(b.key.slice(4))] ?? null
-      : f?.el.querySelector<HTMLElement>(`[data-sb-mark="${CSS.escape(b.key)}"]`) ?? null;
-    await this.travel({ entry: i, local: host && f ? pageOf(host, f.el, this.geo.pageW) : 0 });
+    const at = await this.findBookmark(b);
+    if (!at || !this.geo) return;
+    if (b.kind === 'page') { await this.travel({ entry: at.entry, local: b.local ?? 0 }); return; }
+    const { flow, host } = at;
+    await this.travel({ entry: at.entry, local: host && flow ? pageOf(host, flow.el, this.geo.pageW) : 0 });
     if (host) this.blink([host]);
   }
 
   refreshAsks(path: string) {
-    const f = this.flows.get(path);
-    if (f?.rendered) applyAskMarks(f.el, path, this.plugin.data.asks[path] || []);
+    for (const f of this.flowsOf(path)) if (f.rendered) applyAskMarks(f.el, path, this.plugin.data.asks[path] || []);
   }
 
   // ── folding ─────────────────────────────────────────────────────────────
@@ -1436,7 +1561,12 @@ export class ReaderView extends ItemView {
     const path = f.path;
     if (!path) return;
     const ticked = (key: string) => isDone(this.plugin.data.progress, path, key);
-    applyFolds(f, key => isFolded(this.folds, path, key, ticked(key)), reachOf(this.folds));
+    const folded = (key: string) => isFolded(this.folds, path, key, ticked(key));
+    // A later part of a note may begin inside a section folded in an earlier one.
+    const inherited = f.part && f.part.index > 0
+      ? inheritedFold(f.headings, f.part.headFrom, i => folded(f.headings[i]?.key ?? ''))
+      : null;
+    applyFolds(f, folded, reachOf(this.folds), inherited);
   }
 
   /** The chevron on a heading: fold that section away, or bring it back. */
@@ -1997,6 +2127,7 @@ export class ReaderView extends ItemView {
       const vp = spread.createDiv({ cls: 'sb-viewport' });
       this.paintAccent(vp, e);
       vp.dataset.path = e.kind === 'file' ? e.node.path : '';
+      vp.dataset.part = String(e.kind === 'file' ? e.part?.index ?? 0 : 0);
       vp.dataset.local = String(slot.local);
       vp.dataset.pages = String(slot.pages);
       vp.style.left = `${slot.side * g.pageW}px`;
@@ -2318,11 +2449,13 @@ export class ReaderView extends ItemView {
     const go = (pos: Pos) => (animate ? this.travel(pos) : (this.show(pos), Promise.resolve()));
     let local = 0;
     if (subpath) {
-      const f = await this.ensureFlow(i);
-      const hi = f ? findHeading(f.headings, subpath) : -1;
-      if (hi >= 0) local = this.measures.get(path)?.headPages[hi] ?? 0;
+      const file = this.app.vault.getFileByPath(path);
+      const hi = file ? findHeading(await this.plugin.index.get(file), subpath) : -1;
+      const entry = hi >= 0 ? this.entryOfHeading(path, hi) ?? i : i;
+      const f = await this.ensureFlow(entry);
+      if (hi >= 0) local = this.headPage(path, hi) ?? 0;
       const h = hi >= 0 ? f?.headingEls[hi] : null;
-      await go({ entry: i, local });
+      await go({ entry, local });
       if (h) this.blink([h]);
       return true;
     }
@@ -2331,10 +2464,10 @@ export class ReaderView extends ItemView {
   }
 
   async goToHeading(path: string, index: number) {
-    const i = this.entryIndex.get(path);
+    const i = this.entryOfHeading(path, index);
     if (i === undefined) return;
     const f = await this.ensureFlow(i);
-    await this.travel({ entry: i, local: this.measures.get(path)?.headPages[index] ?? 0 });
+    await this.travel({ entry: i, local: this.headPage(path, index) ?? 0 });
     const h = f?.headingEls[index];
     if (h) this.blink([h]);
   }
@@ -2343,10 +2476,10 @@ export class ReaderView extends ItemView {
   // The heading is where to turn to; the line found is where exactly, when it can still be
   // seen (a line inside a folded answer cannot, so the heading has to do).
   async goToHit(hit: Hit) {
-    const i = this.entryIndex.get(hit.path);
+    const i = hit.headIndex >= 0 ? this.entryOfHeading(hit.path, hit.headIndex) : this.entryIndex.get(hit.path);
     if (i === undefined || !this.geo) return;
     const f = await this.ensureFlow(i);
-    let local = hit.headIndex >= 0 ? this.measures.get(hit.path)?.headPages[hit.headIndex] ?? 0 : 0;
+    let local = hit.headIndex >= 0 ? this.headPage(hit.path, hit.headIndex) ?? 0 : 0;
     const head = hit.headIndex >= 0 ? f?.headingEls[hit.headIndex] ?? null : null;
     let found: HTMLElement | null = null;
     if (f && hit.quote.trim()) {
@@ -2359,11 +2492,21 @@ export class ReaderView extends ItemView {
   }
 
   async goToAnnotation(path: string, id: string) {
-    const i = this.entryIndex.get(path);
-    if (i === undefined || !this.geo) return;
-    const f = await this.ensureFlow(i);
+    const all = this.entriesOf(path);
+    if (!all.length || !this.geo) return;
     const sel = `mark[data-ann="${CSS.escape(id)}"]`;
-    const mark = f?.el.querySelector<HTMLElement>(sel);
+    // In a note read in parts, the part whose text has the words is looked in first, and
+    // the rest only if the words were written differently there (formatting, a link).
+    const a = this.plugin.data.annotations[path]?.find(x => x.id === id);
+    const order = a && all.length > 1 ? await this.partsLikelyHolding(path, a.quote, all) : all;
+    let i = all[0], f: Flow | null = null, mark: HTMLElement | null = null;
+    for (const at of order) {
+      const flow = await this.ensureFlow(at);
+      const m = flow?.el.querySelector<HTMLElement>(sel) ?? null;
+      if (!f) { i = at; f = flow; }
+      if (m) { i = at; f = flow; mark = m; break; }
+    }
+    if (!this.geo) return;
     await this.travel({ entry: i, local: mark && f ? pageOf(mark, f.el, this.geo.pageW) : 0 });
     if (mark && f) this.blink([...Array.from(f.el.querySelectorAll<HTMLElement>(sel)), ...Array.from(f.el.querySelectorAll<HTMLElement>(`.sb-note-dot[data-ann="${CSS.escape(id)}"]`))]);
   }
@@ -2378,10 +2521,31 @@ export class ReaderView extends ItemView {
     window.setTimeout(() => els.forEach(el => el.removeClass('sb-flash')), 2100);
   }
 
-  /** Whether an annotation's words were found the last time its note was drawn. */
+  /** The entries of a note read in parts, those whose text holds the words first. */
+  private async partsLikelyHolding(path: string, quote: string, entries: number[]): Promise<number[]> {
+    const file = this.app.vault.getFileByPath(path);
+    if (!file) return entries;
+    const text = await this.app.vault.cachedRead(file);
+    const loose = (s: string) => s.replace(/[*_`~>#|[\]()!]/g, '').replace(/\s+/g, ' ').toLowerCase();
+    const want = loose(quote).trim().slice(0, 40);
+    const has = (i: number) => {
+      const e = this.entries[i];
+      return e.kind === 'file' && !!e.part && loose(text.slice(e.part.from, e.part.to)).includes(want);
+    };
+    return [...entries.filter(has), ...entries.filter(i => !has(i))];
+  }
+
+  /** Whether an annotation's words were found the last time its note was drawn. In a note
+   *  read in parts, only the parts drawn can say; null when none of them has it. */
   annotationFound(path: string, id: string): boolean | null {
-    const f = this.flows.get(path);
-    return f?.rendered ? this.annotator.found(f.el, id) : null;
+    let seen = false;
+    for (const f of this.flowsOf(path)) {
+      if (!f.rendered) continue;
+      const found = this.annotator.found(f.el, id);
+      if (found) return true;
+      if (found === false) seen = true;
+    }
+    return seen && !this.parts.has(path) ? false : null;
   }
 
   copyAnnotations() {
@@ -2392,15 +2556,21 @@ export class ReaderView extends ItemView {
   }
 
   pageNumberOf(id: string, heading?: number): number | null {
-    const i = this.entryIndex.get(id);
-    if (i === undefined) return null;
-    const extra = heading === undefined ? 0 : this.measures.get(id)?.headPages[heading];
-    if (extra === undefined) return null;
+    if (heading === undefined) {
+      const i = this.entryIndex.get(id);
+      return i === undefined ? null : this.map.offsets[i] + 1;
+    }
+    // A heading is counted in the entry that holds it: in a note read in parts, its part.
+    const i = this.entryOfHeading(id, heading);
+    const extra = this.headPage(id, heading);
+    if (i === undefined || extra === undefined) return null;
     return this.map.offsets[i] + extra + 1;
   }
 
+  /** What the contents list marks as where the reader is: a note, never one of its parts. */
   currentId(): string | undefined {
-    return this.entries[this.pos.entry]?.id;
+    const e = this.entries[this.pos.entry];
+    return e?.kind === 'file' ? e.node.path : e?.id;
   }
 
   private currentFile(): TFile | null {
@@ -2797,14 +2967,15 @@ export class ReaderView extends ItemView {
       const body = flowEl.querySelector<HTMLElement>('.sb-body');
       const drawing = body ? drawingsOf(body).find(d => d.contains(t)) : undefined;
       if (drawing && body) {
-        const key = `dia:${drawingsOf(body).indexOf(drawing)}`;
+        const part = Number(flowEl.dataset.part) || 0;
+        const key = inPart(`dia:${drawingsOf(body).indexOf(drawing)}`, part);
         const on = this.plugin.data.bookmarks.some(b => b.path === path && b.key === key);
         // A drawing's words are its boxes, and run together they read as one long word
         // ("ViewView modelUse case"). Named one by one, three of them say what it is.
         const said = labelOfDrawing(drawing);
         menu.addItem(i => i.setTitle(on ? 'Unmark diagram' : 'Bookmark diagram').setIcon('bookmark')
           .onClick(() => {
-            const kept = this.plugin.toggleBookmark({ kind: 'image', path, key, label: `Diagram: ${said || 'drawing'}` });
+            const kept = this.plugin.toggleBookmark({ kind: 'image', path, key, label: `Diagram: ${said || 'drawing'}`, ...(part ? { part } : {}) });
             if (kept) this.nameBookmark(path, key, drawing.getBoundingClientRect());
           }));
       }
@@ -2816,9 +2987,10 @@ export class ReaderView extends ItemView {
           .setIcon('bookmark').onClick(() => this.bookmarkHost(flowEl.dataset.path!, host)));
       }
       const local = this.geo ? pageOf(t, flowEl, this.geo.pageW) : 0;
-      const pageOn = this.plugin.data.bookmarks.some(b => b.path === path && b.key === pageKey(local));
+      const pagePart = Number(flowEl.dataset.part) || 0;
+      const pageOn = this.plugin.data.bookmarks.some(b => b.path === path && b.key === pageKey(local, pagePart));
       menu.addItem(i => i.setTitle(pageOn ? 'Unmark page' : 'Bookmark page')
-        .setIcon('bookmark-plus').onClick(() => this.bookmarkPage(path, local)));
+        .setIcon('bookmark-plus').onClick(() => this.bookmarkPage(path, local, pagePart)));
       menu.addSeparator();
     }
     const topic = heading !== undefined ? this.headingsOf(path)[heading]?.text : undefined;
@@ -3538,6 +3710,19 @@ export class ReaderView extends ItemView {
       if (i === undefined) return;
       const headings = await this.plugin.index.get(file);
       if (reconcileHeadings(this.plugin.data.progress, file.path, headings)) this.plugin.save();
+      // A note read in parts, or one that has just grown long enough to be: its parts are
+      // worked out again, which changes the entries, so the book is read again around the
+      // page in front. The stale flows go when their version no longer matches.
+      const cut = file.stat.size > PART_LIMITS.above
+        ? splitNote(await this.app.vault.cachedRead(file), headings).length > 1
+        : false;
+      if (cut || this.parts.has(file.path)) {
+        for (const id of this.entriesOf(file.path).map(k => this.entries[k].id)) this.measures.delete(id);
+        const e = this.entries[this.pos.entry];
+        await this.loadBook(e ? { id: e.id, local: this.pos.local } : undefined);
+        this.progressChanged();
+        return;
+      }
       const shown = this.map.spread(this.pos, !!this.geo?.double).some(s => s.entry === i);
       const anchor = shown ? this.captureAnchor() : null;
       // The note is about to be laid out again, which empties the page and fills it back
@@ -3580,7 +3765,7 @@ export class ReaderView extends ItemView {
   deleted(path: string) {
     const g = this.geo;
     if (!g || !this.book || !this.entries.length || this.afterTear) return;
-    const under = (id: string) => { const p = id.replace(/^(folder|map):/, ''); return p === path || p.startsWith(path + '/'); };
+    const under = (id: string) => { const p = parsePartId(id.replace(/^(folder|map):/, '')).path; return p === path || p.startsWith(path + '/'); };
     const gone = new Set(this.entries.flatMap((e, i) => (under(e.id) ? [i] : [])));
     if (!gone.size) return;
     const sides: number[] = [];

@@ -49,6 +49,9 @@ sb.status()
 `topics` are headings: one tick each. `done` counts the ticked ones. A note with no
 headings counts as a single topic, the note itself.
 
+`note` is always a note's own path, and `page` counts through the whole note, even when a
+very long note is read in parts.
+
 `counting: true` means the page count is still being worked out in the background, so
 `total` is an estimate. The reader shows `≈` while that is true.
 
