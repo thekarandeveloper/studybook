@@ -1626,7 +1626,11 @@ export class ReaderView extends ItemView {
   // ── showing a spread ────────────────────────────────────────────────────
 
   show(pos: Pos) {
-    if (this.turnLayer && this.turnLayer.isConnected) this.finishTurn();
+    // Going somewhere while a page is in the air lands it first — unless it is the turn
+    // itself asking for the pages it is turning to, a frame after it started. That draw is
+    // the turn's own work: renderSpread lifts the turning page off, redraws the spread
+    // underneath and puts it back, and the paper carries on over the new pages.
+    if (!this.laying && this.turnLayer && this.turnLayer.isConnected) this.finishTurn();
     this.pos = this.map.clamp(pos);
     this.annotator.closeCard();
     this.renderSpread();
@@ -1745,6 +1749,14 @@ export class ReaderView extends ItemView {
    * turn pressed straight after the first would read the old position and go nowhere.
    */
   private layPending: (() => void) | null = null;
+  /** True only while a turn is drawing the pages it is turning to. */
+  private laying = false;
+
+  /** Draws them, with the book told that this redraw belongs to the turn in the air. */
+  private layWith<T>(lay: () => T): T {
+    this.laying = true;
+    try { return lay(); } finally { this.laying = false; }
+  }
 
   private layNow() {
     const lay = this.layPending;
@@ -1875,11 +1887,11 @@ export class ReaderView extends ItemView {
     // Turning back on a single page brings the new page down over the old one, so that
     // one page has to exist before the first frame. Every other turn shows the page that
     // was already there first, and can draw the new one while it moves.
-    let after: HTMLElement | null = !double && !fwd ? lay() : null;
+    let after: HTMLElement | null = !double && !fwd ? this.layWith(lay) : null;
     if (!after) {
       this.layPending = () => {
         this.layPending = null;
-        after = lay();
+        after = this.layWith(lay);
       };
     }
 

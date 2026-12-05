@@ -5,6 +5,20 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [1.3.1]
+
+### Changed
+
+- The contents sidebar has no progress bar: the line under the book's name already says
+  how far through it you are, and the panel is there for the chapters.
+
+### Fixed
+
+- **Pages turn again.** A turn draws the pages it is turning to one frame after it starts,
+  through the same redraw as anywhere else — and that redraw lands a page still in the air
+  before going anywhere, so the turn cut itself short on its second frame. The book changed
+  pages with no paper moving. A redraw that belongs to the turn now leaves it alone.
+
 ## [1.3.0]
 
 ### Added
@@ -134,7 +148,8 @@ First public release.
 - Progress, highlights, drawings and bookmarks live in the plugin's own data, with a
   rolling backup and a restore picker.
 
-[Unreleased]: https://github.com/thekarandeveloper/studybook/compare/1.3.0...HEAD
+[Unreleased]: https://github.com/thekarandeveloper/studybook/compare/1.3.1...HEAD
+[1.3.1]: https://github.com/thekarandeveloper/studybook/releases/tag/1.3.1
 [1.3.0]: https://github.com/thekarandeveloper/studybook/releases/tag/1.3.0
 [1.1.0]: https://github.com/thekarandeveloper/studybook/releases/tag/1.1.0
 [1.0.0]: https://github.com/thekarandeveloper/studybook/releases/tag/1.0.0

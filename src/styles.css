@@ -1335,10 +1335,8 @@ body.is-phone .sb-bar { max-width: calc(100% - 16px); }
 
 .sb-contents-top { display: flex; align-items: flex-start; gap: 8px; padding: 16px 12px 6px 18px; }
 .sb-contents-head { flex: 1; min-width: 0; }
-.sb-contents-title { font-size: 1.15em; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 10px; }
-.sb-contents-meta { margin-top: 6px; font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.sb-contents .sb-progress-fill { background: var(--interactive-accent); }
-.sb-contents .sb-progress-bar { background: var(--background-modifier-border); }
+.sb-contents-title { font-size: 1.15em; font-weight: 700; letter-spacing: -0.02em; }
+.sb-contents-meta { margin-top: 4px; font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
 .sb-contents-tabs { display: flex; gap: 2px; margin: 8px 14px 4px; padding: 2px; border-radius: 8px; background: var(--background-modifier-hover); }
 .sb-root button.sb-contents-tab {
@@ -1538,7 +1536,6 @@ body.sb-fs .sb-contents input.sb-contents-search {
   color: #fff;
 }
 body.sb-fs .sb-contents .sb-contents-close { color: rgba(255, 255, 255, 0.6); }
-body.sb-fs .sb-contents .sb-progress-bar { background: rgba(255, 255, 255, 0.16); }
 
 /* ── the docked sidebar ──────────────────────────────────────────────────── */
 
@@ -2686,7 +2683,6 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
 .sb-root button.sb-toc-check.is-partial { border-color: var(--sb-accent, var(--sb-tick)); }
 .sb-root button.sb-toc-check.is-partial::after { background: var(--sb-accent, var(--sb-tick)); }
 .sb-root button.sb-toc-check:hover { border-color: var(--sb-accent, var(--sb-tick)); }
-.sb-contents .sb-contents-head .sb-progress-fill { background: var(--sb-accent, var(--interactive-accent)); }
 .sb-toc-row.is-current { background: color-mix(in srgb, var(--sb-accent, var(--interactive-accent)) 13%, transparent); }
 
 /* While a page turns over from the cover, the side it is turning onto is still bare desk. */

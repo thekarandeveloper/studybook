@@ -27,3 +27,18 @@ test('every part of the reader has its styles', () => {
   const missing = needed.filter(sel => !css.includes(sel));
   assert.deepEqual(missing, [], `no styles for: ${missing.join(', ')}`);
 });
+
+// A page turn draws the pages it is turning to one frame after it starts, by calling the
+// reader's own show(). show() lands a page that is in the air before going anywhere —
+// which, without this, cut off the very turn that asked for the pages, and the book
+// changed pages with no paper moving at all.
+test('a turn cannot cancel itself when it draws the pages it is turning to', () => {
+  const src = readFileSync(new URL('../src/ui/reader.ts', import.meta.url), 'utf8');
+  const show = src.slice(src.indexOf('  show(pos: Pos) {'), src.indexOf('  turn(dir: number) {'));
+  assert.match(show, /if \(!this\.laying && this\.turnLayer/, 'show() must leave a turn that is laying its own pages alone');
+  // Both ways a turn draws them — before the first frame, and on the frame after — go
+  // through layWith, which is what sets that flag.
+  const play = src.slice(src.indexOf('private playTurn('), src.indexOf('private renderSpread()'));
+  assert.equal((play.match(/this\.layWith\(lay\)/g) || []).length, 2);
+  assert.doesNotMatch(play, /= lay\(\)/, 'a turn must not call lay() outside layWith');
+});

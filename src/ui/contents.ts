@@ -167,8 +167,8 @@ export class Contents {
     if (this.view.entries[0]) this.view.paintAccent(this.el, this.view.entries[0]);
     this.headEl.empty();
     this.headEl.createDiv({ cls: 'sb-contents-title', text: book.title });
-    const bar = this.headEl.createDiv({ cls: 'sb-progress-bar' });
-    bar.createDiv({ cls: 'sb-progress-fill' }).style.width = `${pct}%`;
+    // How far through, in words only: the bar said the same thing again, right under the
+    // book's name, where the panel wants to get on with the chapters.
     this.headEl.createDiv({ cls: 'sb-contents-meta', text: `${pct}% studied · ${st.done} of ${st.total} topics` });
 
     this.tabsEl.querySelectorAll<HTMLElement>('.sb-contents-tab').forEach(b => b.toggleClass('is-active', b.dataset.tab === this.tab));
