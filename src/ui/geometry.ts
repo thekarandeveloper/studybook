@@ -42,6 +42,16 @@ export interface Geometry {
   chromeTop: number;
 }
 
+/** Whether the book is the same shape as it was. A piece cut out of a page was cut to
+ *  the sizes of that moment, so what has already been cut is only stale when this is false;
+ *  laying another part of a note out, which happens while a bookmark is being opened, goes
+ *  through the same code and must not be mistaken for a resize. */
+export function sameGeometry(a: Geometry | null, b: Geometry | null): boolean {
+  if (!a || !b) return a === b;
+  const keys = Object.keys(a) as (keyof Geometry)[];
+  return keys.length === Object.keys(b).length && keys.every(k => a[k] === b[k]);
+}
+
 type Opts = { layout: 'auto' | 'single' | 'double'; justify: boolean; zoom: number; text?: number; phone?: 'book' | 'reflow'; onPhone?: boolean; reserve?: number };
 
 /** The text sizes the reader steps through, in pixels of the book page (18 is the book's own). */

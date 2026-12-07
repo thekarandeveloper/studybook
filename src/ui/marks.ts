@@ -53,6 +53,9 @@ export class Marks {
   private from: DOMRect | null = null;
   private leaveTimer = 0;
   private anchor: HTMLElement | null = null;
+  /** The piece of an opened bookmark is being cut out: until it is in, the card holds
+   *  nothing, and a change of shape under it is not a reason to shut it. */
+  private cutting = false;
   /** The list was up when a bookmark was opened, so it comes back when that is put away:
    *  nobody closed it, and going back to the list is what you want next. */
   private listWaiting = false;
@@ -162,7 +165,9 @@ export class Marks {
     }
     // A row's picture is drawn only once the row is in view: laying out every note that
     // has a bookmark in it, for a list that shows six rows at a time, is work for nothing.
-    this.watcher = new IntersectionObserver(entries => {
+    // Made by the window the book is in: one from the main window sees nothing in a floating one.
+    const IO = (this.view.win as Window & typeof globalThis).IntersectionObserver ?? IntersectionObserver;
+    this.watcher = new IO(entries => {
       for (const e of entries) {
         if (!e.isIntersecting) continue;
         const row = e.target as HTMLElement;
@@ -249,13 +254,33 @@ export class Marks {
     setIcon(this.iconEl, b.kind === 'page' ? 'file-text' : b.kind === 'image' ? 'image' : 'bookmark');
     this.stageEl.empty();
     this.stageEl.createDiv({ cls: 'sb-peek-wait' });
-    window.clearTimeout(this.leaveTimer);
+    this.view.win.clearTimeout(this.leaveTimer);
     this.peekEl.addClass('is-shown');
     this.peeking = true;
     this.cardEl.addClass('sb-still', 'sb-clear');
     this.cardEl.style.transform = this.flyFrom();
 
-    const piece = await this.cut(b);
+    // The card comes up at once, with its name and a wait, and the piece is put in when it
+    // is ready. Cutting a piece out can take a moment — a note read in parts may have to
+    // lay one out first — and waiting for it before showing anything left the reader
+    // looking at a blurred page with nothing on it, whether the piece came or not.
+    const fly = () => this.view.win.requestAnimationFrame(() => {
+      if (this.shown !== b) return;
+      this.cardEl.removeClass('sb-still');
+      this.cardEl.removeClass('sb-clear');
+      this.cardEl.style.removeProperty('transform');
+    });
+    fly();
+
+    let piece: Piece | null = null;
+    this.cutting = true;
+    try {
+      piece = await this.cut(b);
+    } catch (e) {
+      this.view.plugin.noteTrouble('bookmark', `${b.label}: ${(e as Error)?.message || String(e)}`, false);
+    } finally {
+      this.cutting = false;
+    }
     if (this.shown !== b) return;
     this.stageEl.empty();
     if (!piece) {
@@ -275,14 +300,15 @@ export class Marks {
       piece.el.style.transform = `scale(${k.toFixed(3)})`;
       fit.appendChild(piece.el);
     }
-    // Measured, then grown into place: the card is already the size it will be when it
-    // starts to move, so nothing jumps while it opens.
-    window.requestAnimationFrame(() => {
-      if (this.shown !== b) return;
-      this.cardEl.removeClass('sb-still');
-      this.cardEl.removeClass('sb-clear');
-      this.cardEl.style.removeProperty('transform');
-    });
+    // Up already, but say it again: a card that was let go and taken back while the piece
+    // was being cut is still on its way out otherwise.
+    fly();
+  }
+
+  /** The book is a different shape now. A piece on show was cut to the old one, so it
+   *  goes; a piece still being cut will be cut to the shape the book has now, so it stays. */
+  geoChanged() {
+    if (this.peeking && !this.cutting) this.closePeek();
   }
 
   closePeek(): boolean {
@@ -295,8 +321,8 @@ export class Marks {
     this.cardEl.addClass('sb-clear');
     this.cardEl.style.transform = this.flyFrom();
     this.shown = null;
-    window.clearTimeout(this.leaveTimer);
-    this.leaveTimer = window.setTimeout(() => {
+    this.view.win.clearTimeout(this.leaveTimer);
+    this.leaveTimer = this.view.win.setTimeout(() => {
       this.peekEl.removeClass('is-shown');
       this.stageEl.empty();
       this.cardEl.style.removeProperty('transform');
@@ -326,7 +352,10 @@ export class Marks {
     const g = this.view.geo;
     const at = await this.view.findBookmark(b);
     const flow = at?.flow;
-    if (!g || !flow?.rendered) return null;
+    if (!g || !flow?.rendered) {
+      this.view.plugin.noteTrouble('bookmark', `${b.label}: ${!g ? 'the book has no shape yet' : !at ? 'that note is not in this book' : 'that part of the note is not laid out'}`, false);
+      return null;
+    }
     const el = createDiv({ cls: `sb-peek-inner ${flow.el.className}` });
     el.removeClass('sb-flow');
 
@@ -343,7 +372,10 @@ export class Marks {
     }
 
     const found = at?.host;
-    if (!found) return null;
+    if (!found) {
+      this.view.plugin.noteTrouble('bookmark', `${b.label}: "${b.key}" is not in ${b.path.split('/').pop()} any more`, false);
+      return null;
+    }
     // Which page it is actually on: the list can only say where its note starts, because
     // only a note that is laid out knows where its own lines fell.
     const start = this.view.bookmarkStart(b);

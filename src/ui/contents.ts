@@ -76,7 +76,10 @@ export class Contents {
   // Docked whenever there is room and it has not been put away. Returns whether that changed.
   updateDock(): boolean {
     const wide = this.view.contentEl.clientWidth >= DOCK_FROM;
-    const want = wide && !this.view.isFullscreen() && this.view.plugin.data.settings.contentsPinned !== false;
+    // A floating window is the book and nothing else: the contents open over it when asked
+    // for, and never stand beside it.
+    const floating = this.view.contentEl.hasClass('sb-float');
+    const want = wide && !floating && !this.view.isFullscreen() && this.view.plugin.data.settings.contentsPinned !== false;
     if (want === this.docked) return false;
     this.docked = want;
     this.view.contentEl.toggleClass('sb-docked', want);
@@ -89,7 +92,7 @@ export class Contents {
    *  contents, the notes, the bookmarks and the book's own words are all searched from
    *  there, so there is one place to look things up rather than two. */
   openSearch() {
-    if (this.isOpen && activeDocument.activeElement === this.search) { this.close(); return; }
+    if (this.isOpen && this.view.doc.activeElement === this.search) { this.close(); return; }
     if (!this.isOpen) this.open();
     this.tab = 'contents';
     this.rebuild();

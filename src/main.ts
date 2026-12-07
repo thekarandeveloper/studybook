@@ -9,7 +9,8 @@ import { FileSystemAdapter, FuzzySuggestModal, Notice, Plugin, TFile, TFolder, t
 import { keyHeadings, parseHeadings, type KeyedHeading } from './core/headings.ts';
 import { renameInList, renamePath, setFile, setHeading, type Progress } from './core/progress.ts';
 import { locate, newId, renameAnnotations, type Annotation, type Annotations, type Color } from './core/anchors.ts';
-import { ReaderView, VIEW_TYPE } from './ui/reader.ts';
+import { ReaderView, VIEW_TYPE, type Anchor } from './ui/reader.ts';
+import { corner, FLOAT_SIZE } from './ui/float.ts';
 import { AskBar } from './ui/ask.ts';
 import { NewBookModal } from './ui/newbook.ts';
 import { StudyBookSettingTab } from './ui/settings.ts';
@@ -21,15 +22,17 @@ import { RenameModal } from './ui/rename.ts';
 import { History, type Data as HistoryData, type Step, type Store } from './core/history.ts';
 import { buildBook } from './core/book.ts';
 import { mergeLists, mergeMaps, remapMoved } from './core/remap.ts';
-import { handleUri, STATUS_FILE, StudyBookApi } from './ui/api.ts';
+import { handleUri, STATUS_FILE, StudyBookApi, type Trouble } from './ui/api.ts';
 import type { Ink, InkColor, InkStore } from './core/ink.ts';
-import { ASK_DEFAULTS, buildPrompt, cleanGloss, cliArgs, contextFor, GLOSS, GLOSS_SYSTEM, putAsk, readResult, SYSTEM, trailOf, uuid, type Ask, type AskSettings, type Asks } from './core/ask.ts';
+import { ASK_DEFAULTS, buildPrompt, carryOn, cleanGloss, earlierTurns, cliArgs, contextFor, fingerprint, followUp, GLOSS, GLOSS_SYSTEM, putAsk, readResult, SYSTEM, trailOf, uuid, type Ask, type AskKind, type AskSettings, type Asks } from './core/ask.ts';
 import { cliPath, runClaude, wasStopped } from './core/claude.ts';
 import { spokenPath, voicesOf } from './core/audio.ts';
 import { readText, type Scan } from './core/disk.ts';
 import { arrange, importFiles, type ImportPlan } from './core/import.ts';
 import { dropBookmark, renameBookmarks, toggleBookmark, type Bookmark } from './core/bookmarks.ts';
 import { applyEdits, buildEditPrompt, chapterOf, CHAPTER_SYSTEM, EDIT_SYSTEM, noteForPrompt, outline, parseEdits, type Edit, type EditPlan } from './core/edit.ts';
+import { KB_FOLDER } from './core/knowledge.ts';
+import { Knowledge } from './ui/kb.ts';
 
 
 export interface Settings {
@@ -56,6 +59,8 @@ export interface Settings {
   justify: boolean;
   /** File names left out of every book. */
   alwaysSkip: string[];
+  /** The folder the knowledge base keeps its records in. '' turns records off. */
+  knowledge?: string;
   /** Asking Claude about a passage, through the CLI this machine is signed in to. */
   ask: AskSettings;
   /** On a phone: the same book as on the desktop (the default), or a page of its own. */
@@ -63,6 +68,13 @@ export interface Settings {
   /** What all this reading is for, in the reader's own words: shown over the library in
    *  place of the vault's name. Unset, the library is headed by the vault itself. */
   goal?: string;
+  /** The book read in a window of its own, beside whatever else is being worked on. */
+  float?: FloatSettings;
+}
+
+export interface FloatSettings {
+  /** Whether it is kept over other applications. On by default: that is what it is for. */
+  pinned?: boolean;
 }
 
 export interface BookState {
@@ -124,7 +136,7 @@ export interface Data {
 
 const DEFAULTS: Data = {
   version: 1,
-  settings: { fontSize: 18, font: 'default', binding: 'spiral', layout: 'auto', justify: false, alwaysSkip: ['CLAUDE.md', 'AGENTS.md'], ask: { ...ASK_DEFAULTS } },
+  settings: { fontSize: 18, font: 'default', binding: 'spiral', layout: 'auto', justify: false, alwaysSkip: ['CLAUDE.md', 'AGENTS.md'], knowledge: KB_FOLDER, ask: { ...ASK_DEFAULTS } },
   books: {},
   progress: {},
   annotations: {},
@@ -139,9 +151,18 @@ const DEFAULTS: Data = {
 
 // What every note's headings are, read once per change. The reader, the contents and the
 // progress counts all ask here, so a note is never parsed twice for the same edit.
+//
+// The headings are the ones of the note **as it is read**: a section a book takes from the
+// knowledge base is a heading of the note like any other, with a tick of its own. So the
+// text parsed here is the expanded text, and what the entry is kept under counts the
+// records as well as the note, or editing a record would leave every tick a line out.
 export class HeadingIndex {
-  private items = new Map<string, { mtime: number; headings: KeyedHeading[] }>();
-  constructor(private app: App) {}
+  private items = new Map<string, { tag: string; headings: KeyedHeading[] }>();
+  constructor(private kb: Knowledge) {}
+
+  private tagOf(file: TFile): string {
+    return `${file.stat.mtime}${this.kb.stamp(file.path)}`;
+  }
 
   peek(path: string): KeyedHeading[] | undefined {
     return this.items.get(path)?.headings;
@@ -149,14 +170,13 @@ export class HeadingIndex {
 
   async get(file: TFile): Promise<KeyedHeading[]> {
     const have = this.items.get(file.path);
-    if (have && have.mtime === file.stat.mtime) return have.headings;
-    const text = await this.app.vault.cachedRead(file);
-    return this.put(file, text);
+    if (have && have.tag === this.tagOf(file)) return have.headings;
+    return this.put(file, await this.kb.text(file));
   }
 
   put(file: TFile, text: string): KeyedHeading[] {
     const headings = keyHeadings(parseHeadings(text));
-    this.items.set(file.path, { mtime: file.stat.mtime, headings });
+    this.items.set(file.path, { tag: this.tagOf(file), headings });
     return headings;
   }
 
@@ -175,6 +195,8 @@ export class HeadingIndex {
 export default class StudyBookPlugin extends Plugin {
   data: Data = structuredClone(DEFAULTS);
   index!: HeadingIndex;
+  /** The knowledge base: one record per topic, laid into every book that asks for it. */
+  knowledge!: Knowledge;
   /**
    * What everything else talks to: another plugin, a script, an agent. Reachable as
    * `app.plugins.plugins.studybook.api`, and documented in docs/API.md.
@@ -184,10 +206,12 @@ export default class StudyBookPlugin extends Plugin {
   private saveTimer: number | null = null;
 
   async onload() {
-    this.index = new HeadingIndex(this.app);
+    this.knowledge = new Knowledge(this.app, KB_FOLDER);
+    this.index = new HeadingIndex(this.knowledge);
     this.api = new StudyBookApi(this.app, this);
     this.registerObsidianProtocolHandler('studybook', params => handleUri(this, params));
     await this.load_();
+    this.knowledge.moveTo(this.data.settings.knowledge ?? KB_FOLDER);
     this.recordPhoneErrors();
     // The copy in the vault is made at once, not only at the next change.
     void this.writeBackup();
@@ -221,6 +245,18 @@ export default class StudyBookPlugin extends Plugin {
       if (!checking) fn(view);
       return true;
     };
+    this.addCommand({
+      id: 'float-book',
+      name: 'Float the book, or put it back',
+      // One key both ways: pressed over a book it floats, pressed in the floating book it
+      // goes home.
+      hotkeys: [{ modifiers: ['Mod'], key: 'h' }],
+      callback: () => {
+        const open = this.app.workspace.getActiveViewOfType(ReaderView);
+        if (open?.ownWindow) { void this.dockBook(open); return; }
+        void this.floatBook(open?.root, open?.here());
+      },
+    });
     this.addCommand({ id: 'next-page', name: 'Next page', checkCallback: inReader(v => v.turn(1)) });
     this.addCommand({ id: 'previous-page', name: 'Previous page', checkCallback: inReader(v => v.turn(-1)) });
     this.addCommand({ id: 'toggle-contents', name: 'Show or hide contents', checkCallback: inReader(v => v.toggleContents()) });
@@ -244,6 +280,7 @@ export default class StudyBookPlugin extends Plugin {
         const root = file.isRoot() ? '' : file.path;
         menu.addItem(i => i.setTitle('Open as StudyBook').setIcon('book-open').onClick(() => this.openBook(root)));
         menu.addItem(i => i.setTitle('Open as StudyBook in a new tab').setIcon('book-open').onClick(() => this.openBook(root, undefined, true)));
+        menu.addItem(i => i.setTitle('Open as StudyBook in a floating window').setIcon('picture-in-picture-2').onClick(() => void this.floatBook(root)));
       } else if (file instanceof TFile && file.extension === 'md') {
         menu.addItem(i => i.setTitle('Open in StudyBook').setIcon('book-open').onClick(() => this.openBook(this.bookFor(file.path), file.path)));
       }
@@ -262,11 +299,17 @@ export default class StudyBookPlugin extends Plugin {
       this.registerEvent(this.app.workspace.on('layout-change', () => void this.ensureLibrary()));
       this.rehomeMoved();
       void this.writeStatus();
-      this.registerEvent(this.app.vault.on('create', f => this.vaultChanged(f)));
-      this.registerEvent(this.app.vault.on('delete', f => { this.index.forget(f.path); this.vaultChanged(f); this.views().forEach(v => v.deleted(f.path)); }));
-      this.registerEvent(this.app.vault.on('rename', (f, old) => this.renamed(f, old)));
+      this.registerEvent(this.app.vault.on('create', f => { if (this.recordChanged(f.path)) return; this.vaultChanged(f); }));
+      this.registerEvent(this.app.vault.on('delete', f => {
+        this.index.forget(f.path);
+        if (this.recordChanged(f.path)) return;
+        this.vaultChanged(f);
+        this.views().forEach(v => v.deleted(f.path));
+      }));
+      this.registerEvent(this.app.vault.on('rename', (f, old) => { this.recordChanged(old); this.renamed(f, old); }));
       this.registerEvent(this.app.vault.on('modify', f => {
         if (!(f instanceof TFile)) return;
+        if (this.recordChanged(f.path)) return;
         if (f.extension === 'md') this.views().forEach(v => v.fileModified(f));
         else if (f.extension === 'canvas') this.views().forEach(v => v.structureChanged());
       }));
@@ -340,6 +383,16 @@ export default class StudyBookPlugin extends Plugin {
   // A small, readable summary of the same facts the api answers with, kept in the vault so
   // anything that can only read files, including while Obsidian is shut, can see where the
   // reading has got to. It is a report, never a source of truth: deleting it loses nothing.
+  /** The last thing that would not work, kept for the status report and said out loud
+   *  once: a reader who presses something and gets nothing should be told why. */
+  trouble: Trouble | null = null;
+  noteTrouble(what: string, why: string, say = true) {
+    this.trouble = { what, why, when: new Date().toISOString() };
+    console.warn(`StudyBook: ${what}: ${why}`);
+    if (say) new Notice(`StudyBook: ${why}`);
+    void this.writeStatus();
+  }
+
   async writeStatus() {
     try {
       const a = this.app.vault.adapter;
@@ -605,7 +658,12 @@ export default class StudyBookPlugin extends Plugin {
 
   async ensureLibrary() {
     if (this.ensuring || this.unloading) return;
-    if (this.app.workspace.getLeavesOfType(LIBRARY_TYPE).length) return;
+    // One library, never two: a reload of the plugin can land while the sidebar's own
+    // library tab is still being brought back, and a second one gets made beside it. Any
+    // extra is closed, the first kept.
+    const have = this.app.workspace.getLeavesOfType(LIBRARY_TYPE);
+    for (const extra of have.slice(1)) extra.detach();
+    if (have.length) return;
     this.ensuring = true;
     try {
       const leaf = this.app.workspace.getLeftLeaf(false);
@@ -853,79 +911,131 @@ export default class StudyBookPlugin extends Plugin {
     this.views().forEach(v => v.refreshAsks(path));
   }
 
-  /** One question, answered by the CLI this machine is signed in to. */
-  async runAsk(p: { path: string; quote: string; heading: string; around: string; diagram?: boolean; selection?: boolean }, ask: Ask, question: string, image: string | null, files: string[] = []): Promise<string> {
+  /** A turn is about to be sent. A thread keeps its session while its turns stay of one
+   *  kind, the way a Claude Code conversation does. A turn of a new kind — Edit turned on,
+   *  or turned off again — begins a session of its own: the CLI keeps the instructions a
+   *  session was started with, so the old ones would answer this turn (see `carryOn`).
+   *  Returns whether this turn carries the session on. */
+  private beginTurn(ask: Ask, kind: AskKind): boolean {
+    const carry = carryOn(ask, kind);
+    // A turn that does not carry the session on is given one of its own in `turnIn`,
+    // which is the one place that knows an id has been spent.
+    ask.under = kind;
+    return carry;
+  }
+
+  /** Runs a turn in the thread's session, carried on when it has one. The CLI clears old
+   *  sessions out: a thread whose session is gone starts a new one, sent everything again
+   *  and what was said before, rather than refusing to answer. */
+  private async turnIn(ask: Ask, carry: boolean, send: (fresh: boolean) => { prompt: string; withImage: boolean; system: string }, stop?: AbortSignal): Promise<string> {
     const s = this.data.settings.ask;
-    // Everything the reader can see, so they never have to say it: which book, where in
-    // the note they are, and the part of the note the words sit in.
-    const file = this.app.vault.getAbstractFileByPath(p.path);
-    const text = file instanceof TFile ? await this.app.vault.cachedRead(file) : '';
-    const bits = p.path.split('/');
-    const note = bits[bits.length - 1].replace(/\.md$/, '');
-    let prompt = buildPrompt({
-      note, book: bits.length > 1 ? bits[bits.length - 2] : undefined,
-      trail: text ? trailOf(outline(text), p.heading || '') : (p.heading ? [p.heading] : []),
-      heading: p.heading || undefined, quote: p.quote,
-      context: text ? contextFor(text, p.quote, chapterOf(text, p.heading || '')) : '',
-      around: p.around, image: image || undefined, files, diagram: p.diagram, selection: p.selection,
-    }, question);
-    // A question that names a chapter with # is sent that chapter with it.
-    const named = [...question.matchAll(/#([^\n#]{2,60})/g)].map(m => m[1].trim()).filter(Boolean);
-    if (named.length) {
-      const parts = named.map(h => chapterOf(text, h)).filter(Boolean).slice(0, 3);
-      const fence = '"""';
-      if (parts.length) {
-        prompt += `\n\nThe chapter${parts.length > 1 ? 's' : ''} they named:\n${fence}\n${parts.join('\n\n')}\n${fence}`;
-      }
-    }
-    const started = ask.turns.length > 1;
     const cwd = this.vaultPath() || '.';
-    const run = (session: string, resume: boolean) => runClaude(cliPath(s.cli), cliArgs({
-      prompt, model: s.model, session, resume, withImage: !!image || files.length > 0, system: SYSTEM,
-    }), cwd);
+    const run = (fresh: boolean) => {
+      const t = send(fresh);
+      return runClaude(cliPath(s.cli), cliArgs({
+        prompt: t.prompt, model: s.model, session: ask.session, resume: !fresh, withImage: t.withImage, system: t.system,
+      }), cwd, stop);
+    };
+    // An id is a session's for ever once the CLI has been given it, even when that turn
+    // failed or was stopped: the CLI answers "Session ID … is already in use" and the
+    // thread can never be asked at again. A session that is begun here is therefore begun
+    // with an id of its own, and the one the CLI answers with is what the next turn
+    // resumes.
+    if (!carry) {
+      ask.session = uuid();
+      ask.seen = undefined;
+    }
     let out: string;
     try {
-      out = await run(ask.session, started);
+      out = await run(!carry);
     } catch (e) {
-      // The CLI clears old sessions out. A thread whose session is gone starts a new one
-      // rather than refusing to answer; only what was said before it is lost.
-      if (!started) throw e;
+      // Stopped is stopped. Anything else and the session is no use to this turn — gone,
+      // because the CLI clears old ones out, or refused — so the turn is asked again in
+      // one of its own.
+      if (wasStopped(e)) throw e;
       ask.session = uuid();
-      out = await run(ask.session, false);
+      ask.seen = undefined;
+      out = await run(true);
     }
     const res = readResult(out);
     if (res.session) ask.session = res.session;
     return res.text;
   }
 
+  /** One question, answered by the CLI this machine is signed in to. */
+  async runAsk(p: { path: string; quote: string; heading: string; around: string; diagram?: boolean; selection?: boolean }, ask: Ask, question: string, image: string | null, files: string[] = [], stop?: AbortSignal): Promise<string> {
+    // Everything the reader can see, so they never have to say it: which book, where in
+    // the note they are, and the part of the note the words sit in. Sent once: a follow-up
+    // in the same session sends the question and what is new with it.
+    const file = this.app.vault.getAbstractFileByPath(p.path);
+    const text = file instanceof TFile ? await this.knowledge.text(file) : '';
+    const bits = p.path.split('/');
+    const note = bits[bits.length - 1].replace(/\.md$/, '');
+    // A question that names a chapter with # is sent that chapter with it.
+    const named = [...question.matchAll(/#([^\n#]{2,60})/g)].map(m => m[1].trim()).filter(Boolean);
+    const parts = named.map(h => chapterOf(text, h)).filter(Boolean).slice(0, 3);
+    const fence = '"""';
+    const chapters = parts.length ? `\n\nThe chapter${parts.length > 1 ? 's' : ''} they named:\n${fence}\n${parts.join('\n\n')}\n${fence}` : '';
+    const carry = this.beginTurn(ask, 'ask');
+    return this.turnIn(ask, carry, fresh => {
+      // A follow-up to a question: the session has the passage, the page around it and the
+      // picture already. Only a turn of the same kind carries a session on, so a session
+      // resumed here is always one that was asking questions.
+      if (!fresh) {
+        return { prompt: followUp(question, files) + chapters, withImage: files.length > 0, system: SYSTEM };
+      }
+      let prompt = buildPrompt({
+        note, book: bits.length > 1 ? bits[bits.length - 2] : undefined,
+        trail: text ? trailOf(outline(text), p.heading || '') : (p.heading ? [p.heading] : []),
+        heading: p.heading || undefined, quote: p.quote,
+        context: text ? contextFor(text, p.quote, chapterOf(text, p.heading || '')) : '',
+        around: p.around, image: image || undefined, files, diagram: p.diagram, selection: p.selection,
+      }, question) + chapters;
+      // A session that begins in the middle of a thread — a question after a change, or one
+      // the CLI has cleared out — is told what the thread already holds.
+      const before = earlierTurns(ask.turns);
+      if (before) prompt += `\n\nEarlier in this thread, which they may be referring back to:\n${fence}\n${before}\n${fence}`;
+      return { prompt, withImage: !!image || files.length > 0, system: SYSTEM };
+    }, stop);
+  }
+
   /** A question about the whole chapter, which may come back as changes to make. */
-  async runChapter(path: string, heading: string, ask: Ask, request: string, files: string[] = [], edit = false): Promise<{ text: string; plan: EditPlan | null }> {
-    const s = this.data.settings.ask;
+  async runChapter(path: string, heading: string, ask: Ask, request: string, files: string[] = [], edit = false, selected = '', stop?: AbortSignal): Promise<{ text: string; plan: EditPlan | null }> {
     const file = this.app.vault.getAbstractFileByPath(path);
+    // The note's own text, not the expanded one: a change is written into this file, so the
+    // words it is asked to find have to be the words that are in it. What the `![[…]]` lines
+    // hold goes separately, as the records', to be read and not rewritten.
     const text = file instanceof TFile ? await this.app.vault.cachedRead(file) : '';
     // A long note goes a part at a time: the sections the request names, else the one in
     // front. The list of every heading always goes, so a section that was not sent can
     // still be named back instead of being declared missing.
     const sent = noteForPrompt(text, heading, 40_000, request);
+    const shared = await this.knowledge.shared(path, sent.text);
     const shown = sent.whole ? heading : `${sent.named.join(', ') || heading} (only ${sent.named.length > 1 ? 'these sections are' : 'this section is'} shown below)`;
-    let prompt = buildEditPrompt(path, shown, sent.text, request, outline(text).map(h => `${'#'.repeat(h.level)} ${h.text}`));
-    if (files.length) prompt += `\n\nThey attached ${files.length === 1 ? 'this file' : 'these files'}, read ${files.length === 1 ? 'it' : 'them'}:\n${files.join('\n')}`;
-    const cwd = this.vaultPath() || '.';
-    const started = ask.turns.length > 1;
-    const run = (session: string, resume: boolean) => runClaude(cliPath(s.cli), cliArgs({
-      prompt, model: s.model, session, resume, withImage: files.length > 0, system: edit ? EDIT_SYSTEM : CHAPTER_SYSTEM,
-    }), cwd);
-    let out: string;
-    try {
-      out = await run(ask.session, started);
-    } catch (e) {
-      if (!started) throw e;
-      ask.session = uuid();
-      out = await run(ask.session, false);
-    }
-    const res = readResult(out);
-    if (res.session) ask.session = res.session;
-    return { text: res.text, plan: parseEdits(res.text) };
+    const headings = outline(text).map(h => `${'#'.repeat(h.level)} ${h.text}`);
+    // The records count too: a record written this morning is a different chapter, even
+    // when the note itself has not been touched.
+    const print = fingerprint(sent.text + shared);
+    const rules = edit ? EDIT_SYSTEM : CHAPTER_SYSTEM;
+    const carry = this.beginTurn(ask, edit ? 'edit' : 'chapter');
+    const answer = await this.turnIn(ask, carry, fresh => {
+      // The note goes when this session has not seen it as it is now: the first turn, a
+      // section not sent before, or a change just written into it. Otherwise only the
+      // request goes, over the history the session already has.
+      const unchanged = !fresh && ask.seen === print;
+      // The words they selected, and on a fresh session what was said before: "now do"
+      // then means the change just offered.
+      let prompt = buildEditPrompt(path, shown, sent.text, request, headings, {
+        selected: fresh ? selected : '',
+        earlier: fresh ? earlierTurns(ask.turns) : '',
+        unchanged,
+        shared: unchanged ? '' : shared,
+      });
+      if (files.length) prompt += `\n\nThey attached ${files.length === 1 ? 'this file' : 'these files'}, read ${files.length === 1 ? 'it' : 'them'}:\n${files.join('\n')}`;
+      return { prompt, withImage: files.length > 0, system: rules };
+    }, stop);
+    ask.seen = print;
+    return { text: answer, plan: parseEdits(answer) };
   }
 
   // ── a new book ──────────────────────────────────────────────────────────
@@ -1190,7 +1300,7 @@ export default class StudyBookPlugin extends Plugin {
   /** The vault's folders that hold notes, in name order: what default colours count by. */
   folders(): string[] {
     if (!this.topFolders) {
-      const shelf = buildBook(this.app.vault.getMarkdownFiles().map(f => f.path), { root: '', exclude: [], alwaysSkip: this.data.settings.alwaysSkip, order: [] }, '');
+      const shelf = buildBook(this.app.vault.getMarkdownFiles().map(f => f.path), { root: '', exclude: [], alwaysSkip: this.data.settings.alwaysSkip, knowledge: this.knowledge.where(), order: [] }, '');
       this.topFolders = shelf.nodes.filter(n => n.kind === 'folder').map(n => n.path);
     }
     return this.topFolders;
@@ -1262,7 +1372,124 @@ export default class StudyBookPlugin extends Plugin {
     this.libraries().forEach(l => l.refreshSoon());
   }
 
+  /**
+   * The book in a window of its own: small, over everything else, to be read beside the
+   * work it is about. The window is Obsidian's; what makes it float is `pin` in
+   * `ui/float.ts`, which the reader does for itself once it is in there.
+   *
+   * A floating reader already open is brought forward and pointed at the new book rather
+   * than a second one being made: one book beside the work, not a pile of windows.
+   */
+  async floatBook(root?: string, at?: Anchor | null) {
+    const book = root ?? this.data.lastBook ?? '';
+    const readers = () => this.app.workspace.getLeavesOfType(VIEW_TYPE)
+      .filter(l => l.view instanceof ReaderView) as Array<WorkspaceLeaf & { view: ReaderView }>;
+    // The tabs this book is open in inside Obsidian: it moves out of them, not copied.
+    const inside = readers().filter(l => !l.view.ownWindow && l.view.root === book);
+    // Floated from the library, the place is wherever that book is open now, if it is.
+    if (!at) at = inside[0]?.view.here();
+    try {
+      const open = readers().find(l => l.view.ownWindow);
+      // Always the same small book in the bottom right corner of the screen being worked
+      // on: it is put away and brought back often, and is looked for in one place.
+      const at0 = corner(window);
+      const leaf = open ?? this.app.workspace.openPopoutLeaf({
+        size: { width: FLOAT_SIZE.width, height: FLOAT_SIZE.height },
+        ...(at0 ? { x: at0.x, y: at0.y } : {}),
+      });
+      // The book leaves its tab in Obsidian before the floating one is even drawn, so it is
+      // never in two places. The tab itself stays, saying where the book has gone, with
+      // the way to bring it back; any second tab of the same book simply closes.
+      inside.forEach((l, i) => { if (l === leaf) return; if (i === 0) l.view.setAway(true); else l.detach(); });
+      // The page that was being read, carried over as the paragraph at its top: the floating
+      // window's pages are a different size, so a page number would land somewhere else.
+      await leaf.setViewState({ type: VIEW_TYPE, active: true, state: { root: book, ...(at ? { at } : {}) } });
+      this.app.workspace.setActiveLeaf(leaf, { focus: true });
+      if (leaf.view instanceof ReaderView) leaf.view.win.focus();
+      this.data.lastBook = book;
+      this.save();
+    } catch (e) {
+      this.noteTrouble('float', (e as Error)?.message || String(e));
+    }
+  }
+
+  /**
+   * A floating book put back into Obsidian's own window, open where it was being read. A
+   * tab cannot be carried back across windows, so the book is opened in the main window
+   * at the same place, and the floating one closed: to the reader it is the same book
+   * coming home. A reader of that book already open there is used rather than a second.
+   */
+  async dockBook(from: ReaderView) {
+    const at = from.here();
+    const root = from.root;
+    const main = this.app.workspace.getLeavesOfType(VIEW_TYPE)
+      .find(l => l.view instanceof ReaderView && !l.view.ownWindow && l.view.root === root);
+    let leaf = main ?? null;
+    if (main?.view instanceof ReaderView) main.view.setAway(false);
+    if (!leaf) {
+      // A new tab beside what is open in the main window, not in the floating one.
+      const there = this.app.workspace.getMostRecentLeaf(this.app.workspace.rootSplit);
+      if (there) this.app.workspace.setActiveLeaf(there, { focus: false });
+      leaf = this.app.workspace.getLeaf('tab');
+    }
+    await leaf.setViewState({ type: VIEW_TYPE, active: true, state: { root, ...(at ? { at } : {}) } });
+    from.leaf.detach();
+    this.app.workspace.setActiveLeaf(leaf, { focus: true });
+    void this.app.workspace.revealLeaf(leaf);
+  }
+
+  /** The floating book, whichever window asks: from the tab left waiting in Obsidian. */
+  floatingReader(root: string): ReaderView | null {
+    const l = this.app.workspace.getLeavesOfType(VIEW_TYPE)
+      .find(x => x.view instanceof ReaderView && x.view.ownWindow && x.view.root === root);
+    return (l?.view as ReaderView | undefined) ?? null;
+  }
+
+  /** A book has come up in a floating window — floated just now, or brought back with the
+   *  rest of the workspace when Obsidian starts: its tab in the main window waits. */
+  floating(root: string) {
+    for (const l of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+      const v = l.view;
+      if (v instanceof ReaderView && !v.ownWindow && v.root === root) v.setAway(true);
+    }
+  }
+
+  /** The floating window was closed some other way than by putting the book back: its
+   *  close button, or Obsidian closing it. The tab left waiting takes the book up again,
+   *  at the place it had got to. */
+  floatClosed(root: string, at: Anchor | null) {
+    for (const l of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+      const v = l.view;
+      if (!(v instanceof ReaderView) || v.ownWindow || v.root !== root || !v.away) continue;
+      v.setAway(false);
+      void v.leaf.setViewState({ type: VIEW_TYPE, state: { root, ...(at ? { at } : {}) } });
+    }
+  }
+
   // ── vault changes ───────────────────────────────────────────────────────
+
+  /**
+   * A knowledge record was written, made or removed. Every note that lays it into a page is
+   * read again: its headings, its ticks and its page count all count the record's words, so
+   * none of them can be left as they were. Returns whether this was a record at all.
+   */
+  private recordChanged(path: string): boolean {
+    if (!this.knowledge.holds(path)) return false;
+    // The base keeps a front page and a template beside its records. They are not records,
+    // so nothing is read again for them; they are simply not part of any book either.
+    if (!this.knowledge.isRecord(path)) return true;
+    const using = this.knowledge.usersOf(path);
+    this.knowledge.forget(path);
+    for (const note of using) {
+      this.index.forget(note);
+      const file = this.app.vault.getAbstractFileByPath(note);
+      if (file instanceof TFile) this.views().forEach(v => v.fileModified(file));
+    }
+    // A record nobody embeds yet still changes what the next search and the next question
+    // see, so the libraries are told either way.
+    this.libraries().forEach(l => l.refreshSoon());
+    return true;
+  }
 
   private vaultChanged(f: TAbstractFile) {
     if (f instanceof TFolder || (f instanceof TFile && (f.extension === 'md' || f.extension === 'canvas'))) {

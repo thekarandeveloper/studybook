@@ -46,15 +46,59 @@ export const CHAPTER_SYSTEM = [
   'change. The reader is shown it as the note would read, presses one button, and their',
   'own program makes the edit. Never say you cannot edit the note, cannot open it, or',
   'lack permission, and never ask for write access: answer with the edits.',
+  '',
+  'When they selected words before asking, the change is to those words unless they name',
+  'something else. A short reply such as "do it" or "now do" means: make the change the',
+  'thread was last about. Never ask them to repeat what the selection or the thread says.',
 ].join('\n');
 
-export function buildEditPrompt(note: string, chapter: string, text: string, request: string, headings: string[] = []): string {
+/** What the reader has already put in front of the request: the words they selected
+ *  before asking, and what was said earlier in the thread when this turn starts afresh. */
+export interface EditContext {
+  selected?: string;
+  earlier?: string;
+  /** The session was already sent this note, and it has not changed since: it is not sent
+   *  again. A 40,000-character note on every turn is most of what a thread costs. */
+  unchanged?: boolean;
+  /** What the note's `![[…]]` lines hold: words kept once in the knowledge base and read by
+   *  every book that needs them. They are on the page, so the model has to see them to
+   *  answer about the chapter at all — and it must not rewrite them here, because they are
+   *  not in this file and changing them would change every other book too. */
+  shared?: string;
+}
+
+/** What the shared lines hold, and the one rule about them. */
+function sharedBlock(shared: string): string {
+  return [
+    'Some of this chapter is not written in this note. Each `![[id#Field]]` line above stands',
+    'for a record in the knowledge base, and its words are what the reader sees in its place.',
+    'Here they are, so you can answer about the chapter as it reads:',
+    '',
+    shared,
+    '',
+    'Those words belong to the record, not to this note. Never put them in `find` and never',
+    'rewrite them here: the same record is read by other books, and this file does not hold',
+    'them. If what they ask for is a change to those words, say which record it is and that',
+    'they should ask again with that section of the page open.',
+  ].join('\n');
+}
+
+export function buildEditPrompt(note: string, chapter: string, text: string, request: string, headings: string[] = [], about: EditContext = {}): string {
+  const fence = '"""';
   return [
     `Note: ${note}`,
     chapter ? `The chapter open in front of them: ${chapter}` : '',
-    headings.length ? `Every heading in the note, in order:\n${headings.join('\n')}` : '',
-    'The note as it is now, between the markers:',
-    `<<<NOTE\n${text}\nNOTE>>>`,
+    about.unchanged ? '' : headings.length ? `Every heading in the note, in order:\n${headings.join('\n')}` : '',
+    about.unchanged
+      ? 'The note is as you were last sent it in this thread: it has not changed since.'
+      : `The note as it is now, between the markers:\n\n<<<NOTE\n${text}\nNOTE>>>`,
+    about.selected?.trim()
+      ? `The words they selected before asking. "This", "it" and "here" mean these words:\n${fence}\n${about.selected.trim()}\n${fence}`
+      : '',
+    about.earlier?.trim()
+      ? `Earlier in this thread, which they may be referring back to:\n${fence}\n${about.earlier.trim()}\n${fence}`
+      : '',
+    about.shared?.trim() ? sharedBlock(about.shared.trim()) : '',
     `They say: ${request.trim()}`,
   ].filter(Boolean).join('\n\n');
 }
@@ -189,25 +233,63 @@ export function outline(text: string): { level: number; text: string }[] {
 
 const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
-/** The headings a request names: "simplify the Plan section" names Plan. */
-export function namedHeadings(text: string, request: string): string[] {
+/** The codes a heading carries: "S03", "7.2.3", "Step 4" — the short, distinctive names a
+ *  reader actually types. A number on its own ("3") is not one: it is in every request. */
+function tagsOf(text: string): string[] {
+  const out = new Set<string>();
+  for (const m of text.matchAll(/\b([a-z]{1,3}\d{1,3}[a-z]?|\d+(?:[.-]\d+)+)\b/gi)) out.add(plain(m[1]));
+  return [...out].filter(Boolean);
+}
+
+/** The headings a request names: "simplify the Plan section" names Plan, and "nothing in
+ *  S03 says how" names every heading carrying S03 — the whole title is rarely typed. */
+export function namedHeadings(text: string, request: string, most = 4): string[] {
   const asked = ` ${plain(request)} `;
-  return outline(text)
-    .map(h => ({ ...h, bare: plain(h.text.replace(/^\d+[.)]\s*/, '')) }))
-    .filter(h => h.bare.length >= 3 && asked.includes(` ${h.bare} `))
-    .sort((a, b) => a.level - b.level || b.bare.length - a.bare.length)
-    .slice(0, 2)
+  const word = (w: string) => !!w && asked.includes(` ${w} `);
+  const all = outline(text);
+  // A title the note uses over and over ("Steps", once under every session) names nothing:
+  // the section it would send is whichever came first, which is rarely the one meant.
+  const once = new Map<string, number>();
+  for (const h of all) once.set(h.text, (once.get(h.text) || 0) + 1);
+  return all
+    .filter(h => once.get(h.text) === 1)
+    .map(h => {
+      const bare = plain(h.text.replace(/^\d+[.)]\s*/, ''));
+      return { ...h, bare, tags: tagsOf(h.text).filter(word), titled: bare.length >= 3 && word(bare) };
+    })
+    .filter(h => h.tags.length > 0 || h.titled)
+    // A code is the sharpest thing a heading has ("S03" is one section, "steps" is forty),
+    // then the whole title, then the shallower heading: it is the one that carries the rest.
+    .sort((a, b) => b.tags.length - a.tags.length || Number(b.titled) - Number(a.titled)
+      || a.level - b.level || b.bare.length - a.bare.length)
+    .slice(0, most)
     .map(h => h.text);
 }
 
 /** What of the note to send: all of it while it is small, else the chapters the request
- *  names, else the chapter in front of the reader. */
+ *  names and the one in front of the reader, as many as fit. */
 export function noteForPrompt(text: string, heading: string, limit = 40_000, request = ''): { text: string; whole: boolean; named: string[] } {
   if (text.length <= limit) return { text, whole: true, named: [] };
   const named = request ? namedHeadings(text, request) : [];
-  const parts = (named.length ? named : [heading]).map(h => chapterOf(text, h)).filter(Boolean);
-  if (parts.length) return { text: parts.join('\n\n'), whole: false, named };
-  return { text: text.slice(0, limit), whole: false, named };
+  // What was named, and where they are standing: a request about another section is still
+  // asked from this page, and "this one too" means nothing without it.
+  const want = [...named, ...(heading && !named.includes(heading) ? [heading] : [])];
+  const sent: string[] = [];
+  const used: string[] = [];
+  let room = limit;
+  for (const h of want) {
+    const part = chapterOf(text, h);
+    if (!part) continue;
+    // The first one goes in whatever its size: a section longer than the limit is still
+    // the section they asked about, cut to fit.
+    if (!sent.length) { sent.push(part.slice(0, limit)); used.push(h); room -= Math.min(part.length, limit); continue; }
+    if (part.length + 2 > room) continue;
+    sent.push(part);
+    used.push(h);
+    room -= part.length + 2;
+  }
+  if (sent.length) return { text: sent.join('\n\n'), whole: false, named: used };
+  return { text: text.slice(0, limit), whole: false, named: [] };
 }
 
 /** The reader has turned edit on: whatever they say is a change to make to the note. */
@@ -238,6 +320,10 @@ export const EDIT_SYSTEM = [
   'change. The reader is shown it as the note would read, presses one button, and their',
   'own program makes the edit. Never say you cannot edit the note, cannot open it, or',
   'lack permission, and never ask for write access: answer with the edits.',
+  '',
+  'When they selected words before asking, the change is to those words unless they name',
+  'something else. A short reply such as "do it" or "now do" means: make the change the',
+  'thread was last about. Never ask them to repeat what the selection or the thread says.',
 ].join('\n');
 
 /** A line of the shape "3 added, 1 removed", for the card above the Apply button. */

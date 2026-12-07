@@ -76,7 +76,7 @@ export class Inker {
         const flowEl = hit?.closest<HTMLElement>('.sb-flow');
         if (!hit || !flowEl?.dataset.path) return;
         e.preventDefault();
-        activeDocument.getSelection()?.removeAllRanges();
+        this.view.doc.getSelection()?.removeAllRanges();
         this.pick(flowEl.dataset.path, hit.dataset.ink!, flowEl);
       });
       spread.addEventListener('pointerdown', e => {
@@ -119,8 +119,8 @@ export class Inker {
       p.el.style.transform = `translate(${(ev.clientX - x0) / k}px, ${(ev.clientY - y0) / k}px)`;
     };
     const up = (ev: PointerEvent) => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
+      this.view.win.removeEventListener('pointermove', move);
+      this.view.win.removeEventListener('pointerup', up);
       const dx = (ev.clientX - x0) / font, dy = (ev.clientY - y0) / font;
       p.el.style.removeProperty('transform');
       if (Math.hypot(dx, dy) < 0.05) return;
@@ -131,8 +131,8 @@ export class Inker {
       // Still picked up after the move, on the drawing that was just redrawn.
       window.setTimeout(() => { if (flowEl) this.pick(p.path, p.id, flowEl); }, 0);
     };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
+    this.view.win.addEventListener('pointermove', move);
+    this.view.win.addEventListener('pointerup', up);
   }
 
   setTool(tool: InkTool | null) {
@@ -196,7 +196,7 @@ export class Inker {
   // paragraph starts.
   private locate(x: number, y: number) {
     this.pad.addClass('sb-pass-through');
-    const hit = activeDocument.elementFromPoint(x, y) as HTMLElement | null;
+    const hit = this.view.doc.elementFromPoint(x, y) as HTMLElement | null;
     this.pad.removeClass('sb-pass-through');
     let flowEl = hit?.closest<HTMLElement>('.sb-flow[data-path]') || null;
     if (!flowEl) {
@@ -335,7 +335,7 @@ export class Inker {
 
   private erase(x: number, y: number) {
     this.pad.addClass('sb-pass-through');
-    const hits = activeDocument.elementsFromPoint(x, y);
+    const hits = this.view.doc.elementsFromPoint(x, y);
     this.pad.removeClass('sb-pass-through');
     // The eraser takes whatever is on top where it touches: a drawing, or a highlight
     // (with its note). ⌘Z puts it back, through the book's history.
@@ -358,7 +358,7 @@ export class Inker {
   // Words on the page: a small box where the pointer went down, or the words already there.
   private write(x: number, y: number, leftOfPoint = false) {
     this.pad.addClass('sb-pass-through');
-    const hit = leftOfPoint ? null : (activeDocument.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('.sb-ink-text');
+    const hit = leftOfPoint ? null : (this.view.doc.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('.sb-ink-text');
     this.pad.removeClass('sb-pass-through');
     const existing = hit?.dataset.ink;
     const notePath = hit?.closest<HTMLElement>('.sb-flow')?.dataset.path;
@@ -379,7 +379,7 @@ export class Inker {
     if (hit) hit.addClass('sb-hidden');
     window.setTimeout(() => {
       box.focus();
-      const sel = window.getSelection();
+      const sel = this.view.win.getSelection();
       sel?.selectAllChildren(box);
       sel?.collapseToEnd();
     }, 10);

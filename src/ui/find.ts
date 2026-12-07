@@ -113,7 +113,7 @@ export class Find {
   }
 
   private async read(file: TFile, title: string): Promise<FindDoc> {
-    const text = await this.view.app.vault.cachedRead(file);
+    const text = await this.view.plugin.knowledge.text(file);
     const headings = (await this.view.plugin.index.get(file)).map(h => ({ text: h.text, line: h.line }));
     return { path: file.path, title, headings, lines: text.split(/\r?\n/) };
   }

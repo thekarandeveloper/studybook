@@ -15,6 +15,9 @@
 
 import { Notice, setIcon } from 'obsidian';
 import { COLORS, describe, locate, newId, snapToWords, type Annotation, type Color } from '../core/anchors.ts';
+import { keyPart } from '../core/bookmarks.ts';
+import { drawingsOf, isDrawing } from './flow.ts';
+import { docOf } from './win.ts';
 import { clock, peaks, pickFormat, tooShort, voiceName, voicesOf, withVoice, withoutVoice, type Spoken } from '../core/audio.ts';
 import type { ReaderView } from './reader.ts';
 import { AskBar, sparkIcon } from './ask.ts';
@@ -25,7 +28,7 @@ const SKIP = 'svg, .mermaid, button, .sb-check, .copy-code-button, .sb-note-dot,
 // StudyBook's own marks are not part of it.
 function textNodes(body: HTMLElement): Text[] {
   const out: Text[] = [];
-  const walker = activeDocument.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
+  const walker = docOf(body).createTreeWalker(body, NodeFilter.SHOW_TEXT, {
     acceptNode: n => ((n.parentElement?.closest(SKIP)) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
   });
   for (let n = walker.nextNode(); n; n = walker.nextNode()) out.push(n as Text);
@@ -34,6 +37,18 @@ function textNodes(body: HTMLElement): Text[] {
 
 export function bodyText(body: HTMLElement): string {
   return textNodes(body).map(n => n.data).join('');
+}
+
+const BLOCK = 'p, li, td, th, h1, h2, h3, h4, h5, h6, blockquote, pre, dt, dd, figcaption, .callout-title';
+
+/** The block (paragraph, list item, cell…) the letter at this place in the text sits in. */
+function blockAt(body: HTMLElement, offset: number): Element | null {
+  let pos = 0;
+  for (const n of textNodes(body)) {
+    if (offset < pos + n.length) return n.parentElement?.closest(BLOCK) ?? null;
+    pos += n.length;
+  }
+  return null;
 }
 
 function rangeOffsets(body: HTMLElement, range: Range): { start: number; end: number } | null {
@@ -79,6 +94,10 @@ export class Annotator {
   private bar: HTMLElement;
   private card: HTMLElement;
   private pending: { path: string; start: number; end: number; body: HTMLElement } | null = null;
+  /** The drawing the bar is up for, when it is up for a drawing rather than for words. */
+  private onDia: { path: string; key: string; label: string; el: HTMLElement } | null = null;
+  private hoverTimer = 0;
+  private hovered: HTMLElement | null = null;
   private open: { path: string; id: string } | null = null;
   private saveTimer = 0;
   /** A recording in progress, which belongs to one note and outlives a redraw of its card. */
@@ -100,14 +119,19 @@ export class Annotator {
     for (const c of COLORS) {
       const dot = this.bar.createEl('button', { cls: `sb-selbar-color sb-c-${c}`, attr: { type: 'button', 'aria-label': `Highlight ${c}` } });
       dot.onmousedown = e => e.preventDefault();
-      dot.onclick = () => this.create(c, false);
+      dot.onclick = () => { if (this.onDia) this.colorDrawing(c); else this.create(c, false); };
     }
     this.bar.createDiv({ cls: 'sb-selbar-sep' });
     const note = this.bar.createEl('button', { cls: 'sb-selbar-note', attr: { type: 'button' } });
     setIcon(note.createSpan(), 'sticky-note');
     note.createSpan({ text: 'Note' });
     note.onmousedown = e => e.preventDefault();
-    note.onclick = () => this.create('yellow', true);
+    note.onclick = () => {
+      const d = this.onDia;
+      if (!d) { this.create('yellow', true); return; }
+      this.hideBar();
+      this.noteOnDrawing(d.path, d.key, d.label, d.el);
+    };
     // A voice note is recorded from inside the note's card, with its mic: the bar only
     // highlights, writes a note, or asks.
     // Ask: the same selection, put to Claude instead of to the page. Only where a CLI can
@@ -118,11 +142,13 @@ export class Annotator {
       ask.createSpan({ text: 'Ask' });
       ask.onmousedown = e => e.preventDefault();
       ask.onclick = () => {
+        const d = this.onDia;
+        if (d) { this.hideBar(); this.view.askbar.askBlock(d.el, d.path); return; }
         const p = this.pending;
         if (!p) return;
         // Where the words are on the glass, caught before the selection is let go: the
         // bar grows out of exactly that.
-        const sel = activeDocument.getSelection();
+        const sel = this.view.doc.getSelection();
         const range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
         const rect = range ? range.getBoundingClientRect() : null;
         // The line it was selected in: the list item, the paragraph, the table cell.
@@ -143,25 +169,43 @@ export class Annotator {
       const flowEl = mark?.closest<HTMLElement>('.sb-flow');
       if (!mark?.dataset.ann || !flowEl?.dataset.path) return;
       e.preventDefault();
-      window.setTimeout(() => this.adjust(flowEl.dataset.path!, mark.dataset.ann!, flowEl), 0);
+      this.view.win.setTimeout(() => this.adjust(flowEl.dataset.path!, mark.dataset.ann!, flowEl), 0);
     });
     for (const side of [0, 1]) {
       const h = host.createDiv({ cls: `sb-hl-handle ${side ? 'is-end' : 'is-start'}` });
       h.addEventListener('pointerdown', e => this.dragHandle(e, side));
       this.handles.push(h);
     }
-    view.registerDomEvent(activeDocument, 'pointerdown', e => {
+    view.registerDomEvent(view.doc, 'pointerdown', e => {
       if (this.adjusting && !(e.target as HTMLElement).closest('.sb-hl-handle')) this.stopAdjusting();
     });
 
-    const check = () => window.setTimeout(() => this.selectionChanged(), 10);
+    // A picture cannot be selected, so the bar comes up when the pointer rests on it: the
+    // same five colours, the same Note, the same Ask, about the whole drawing.
+    this.bar.addEventListener('pointerenter', () => this.view.win.clearTimeout(this.hoverTimer));
+    this.bar.addEventListener('pointerleave', () => { if (this.onDia) this.leaveDrawing(); });
+    spread.addEventListener('pointerover', e => {
+      // Cheap first: the pointer is over a block of the note, and that block has no words
+      // of its own — a diagram, or a picture.
+      const block = (e.target as HTMLElement).closest<HTMLElement>('.sb-flow .sb-body > *');
+      const d = block && (isDrawing(block) || !(block.textContent || '').trim())
+        ? this.view.noteAnchorAt(block) : null;
+      if (!d) { if (this.hovered) this.leaveDrawing(); return; }
+      this.view.win.clearTimeout(this.hoverTimer);
+      if (d.el === this.hovered) return;
+      this.hovered = d.el;
+      this.hoverTimer = this.view.win.setTimeout(() => this.showForDrawing(d), 320);
+    });
+    spread.addEventListener('pointerleave', () => { if (this.hovered) this.leaveDrawing(); });
+
+    const check = () => this.view.win.setTimeout(() => this.selectionChanged(), 10);
     spread.addEventListener('mouseup', check);
     spread.addEventListener('touchend', check);
     spread.addEventListener('keyup', check);
-    view.registerDomEvent(activeDocument, 'selectionchange', () => {
-      if (this.bar.hasClass('is-shown') && (activeDocument.getSelection()?.isCollapsed ?? true)) this.hideBar();
+    view.registerDomEvent(view.doc, 'selectionchange', () => {
+      if (this.bar.hasClass('is-shown') && (this.view.doc.getSelection()?.isCollapsed ?? true)) this.hideBar();
     });
-    view.registerDomEvent(activeDocument, 'mousedown', e => {
+    view.registerDomEvent(view.doc, 'mousedown', e => {
       const t = e.target as HTMLElement;
       if (this.card.hasClass('is-shown') && !this.card.contains(t) && !t.closest('.sb-hl, .sb-note-dot')) this.closeCard();
     });
@@ -201,8 +245,11 @@ export class Annotator {
     for (const m of Array.from(body.querySelectorAll('mark.sb-hl'))) m.replaceWith(...Array.from(m.childNodes));
     body.normalize();
 
-    const list = this.view.plugin.data.annotations[path] || [];
-    if (list.length === 0) return;
+    const all = this.view.plugin.data.annotations[path] || [];
+    if (all.length === 0) return;
+    // A note on a drawing has no words in the note to sit on: it is placed by the drawing
+    // it names, after the words are done.
+    const list = all.filter(a => !a.on);
     const text = bodyText(body);
     const placed = list
       .map(a => ({ a, at: locate(text, a) }))
@@ -238,9 +285,54 @@ export class Annotator {
       if (isNew) {
         this.fresh.delete(a.id);
         // The sweep plays once, as the pen goes over; a page turned back to stays still.
-        window.setTimeout(() => marks.forEach(m => m.removeClass('sb-hl-in')), 600);
+        this.view.win.setTimeout(() => marks.forEach(m => m.removeClass('sb-hl-in')), 600);
       }
     }
+    this.applyOn(flowEl, body, all.filter(a => a.on));
+    // One run of numbers over the page, dots in the order they are read: a note on a
+    // drawing is the same kind of thing as a note on a line, and counts with them.
+    Array.from(body.querySelectorAll<HTMLElement>('.sb-note-dot'))
+      .forEach((d, i) => d.setText(String(i + 1)));
+  }
+
+  /** The notes pinned to drawings: a dot on the corner of each, and the drawing marked so
+   *  it is clear at a glance that something is written about it. */
+  private applyOn(flowEl: HTMLElement, body: HTMLElement, list: Annotation[]) {
+    const part = Number(flowEl.dataset.part) || 0;
+    let drawings: HTMLElement[] | null = null;
+    for (const a of list) {
+      const { key, part: its } = keyPart(a.on || '');
+      if (its !== part) continue;
+      // A drawing is known by its place among the note's drawings; a picture by the key
+      // its own block carries, the same one its bookmark and its tick use.
+      const el = key.startsWith('dia:')
+        ? (drawings ||= drawingsOf(body))[Number(key.slice(4))]
+        : body.querySelector<HTMLElement>(`:scope > [data-sb-blk="${CSS.escape(key)}"]`);
+      if (!el) continue;
+      el.addClass('sb-has-note', `sb-c-${a.color}`);
+      // A colour on its own marks the drawing and nothing more; the dot is for a drawing
+      // something is written or said about, as with words.
+      if (!a.note.trim() && !(a.voices || []).length) continue;
+      const dot = el.createSpan({ cls: `sb-note-dot sb-on-dot sb-c-${a.color}`, attr: { 'aria-label': 'Sticky note' } });
+      dot.dataset.ann = a.id;
+    }
+  }
+
+  /** The note on a drawing: opened if it has one, started if it has not. */
+  noteOnDrawing(path: string, on: string, label: string, el: HTMLElement) {
+    const have = (this.view.plugin.data.annotations[path] || []).find(a => a.on === on);
+    if (have) { this.openCard(path, have.id, el, true); return; }
+    const now = Date.now();
+    const a: Annotation = {
+      id: newId(now), quote: label, prefix: '', suffix: '', on,
+      color: this.view.plugin.data.settings.highlighter || 'yellow', note: '', created: now, updated: now,
+    };
+    this.view.plugin.addAnnotation(path, a);
+    // The dot is drawn when the page is, a moment from now; the card opens on it.
+    this.view.win.setTimeout(() => {
+      const dot = this.view.contentEl.querySelector<HTMLElement>(`.sb-viewport .sb-note-dot[data-ann="${CSS.escape(a.id)}"]`);
+      this.openCard(path, a.id, dot || el, true);
+    }, 30);
   }
 
   /** Whether the annotation's words were found in the note as it is now. */
@@ -252,7 +344,7 @@ export class Annotator {
   click(target: HTMLElement): boolean {
     const hit = target.closest<HTMLElement>('mark.sb-hl, .sb-note-dot');
     if (!hit || !hit.dataset.ann) return false;
-    if (!(activeDocument.getSelection()?.isCollapsed ?? true)) return false;
+    if (!(this.view.doc.getSelection()?.isCollapsed ?? true)) return false;
     const path = hit.closest<HTMLElement>('.sb-flow')?.dataset.path;
     if (!path) return false;
     this.openCard(path, hit.dataset.ann, hit);
@@ -270,7 +362,7 @@ export class Annotator {
     const at = locate(bodyText(body), a);
     if (!at) return;
     this.closeCard();
-    activeDocument.getSelection()?.removeAllRanges();
+    this.view.doc.getSelection()?.removeAllRanges();
     this.adjusting = { path, id, body, ...at };
     this.placeHandles();
   }
@@ -283,7 +375,7 @@ export class Annotator {
   // A range over the note's text, from offsets in it.
   private rangeAt(body: HTMLElement, start: number, end: number): Range | null {
     let pos = 0;
-    const range = activeDocument.createRange();
+    const range = this.view.doc.createRange();
     let set = 0;
     for (const n of textNodes(body)) {
       if (!(set & 1) && start <= pos + n.length) { range.setStart(n, Math.max(0, start - pos)); set |= 1; }
@@ -335,39 +427,69 @@ export class Annotator {
       if (side) a.end = Math.max(a.start + 1, o); else a.start = Math.min(a.end - 1, o);
       // The new extent shows as a selection while the handle is held.
       const range = this.rangeAt(a.body, a.start, a.end);
-      const sel = document.getSelection();
+      const sel = this.view.win.getSelection();
       if (range && sel) { sel.removeAllRanges(); sel.addRange(range); }
       this.placeHandles();
     };
     const up = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
+      this.view.win.removeEventListener('pointermove', move);
+      this.view.win.removeEventListener('pointerup', up);
       this.handles.forEach(h => h.removeClass('sb-pass-through'));
-      document.getSelection()?.removeAllRanges();
+      this.view.win.getSelection()?.removeAllRanges();
       if (!text.slice(a.start, a.end).trim()) return;
       const w = snapToWords(text, a.start, a.end);
       const d = describe(text, w.start, w.end);
       this.view.plugin.updateAnnotation(a.path, a.id, d);
-      window.setTimeout(() => this.placeHandles(), 30);
+      this.view.win.setTimeout(() => this.placeHandles(), 30);
     };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
+    this.view.win.addEventListener('pointermove', move);
+    this.view.win.addEventListener('pointerup', up);
   }
 
-  private selectionChanged() {
-    if (this.adjusting) return;
-    const sel = activeDocument.getSelection();
-    if (!sel || sel.isCollapsed || sel.rangeCount === 0) { this.hideBar(); return; }
+  /** The words selected now, as a place in one note, or null when there are none worth
+   *  marking: nothing selected, or a selection running out of the page it started on. */
+  selected(): { path: string; start: number; end: number; body: HTMLElement } | null {
+    const sel = this.view.doc.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
     const range = sel.getRangeAt(0);
     const startEl = (range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement) as HTMLElement | null;
     const endEl = (range.endContainer.nodeType === 1 ? range.endContainer : range.endContainer.parentElement) as HTMLElement | null;
     const body = startEl?.closest<HTMLElement>('.sb-flow .sb-body');
-    if (!body || !endEl || body !== endEl.closest('.sb-flow .sb-body')) { this.hideBar(); return; }
+    if (!body || !endEl || body !== endEl.closest('.sb-flow .sb-body')) return null;
     const path = body.closest<HTMLElement>('.sb-flow')!.dataset.path;
     const at = rangeOffsets(body, range);
-    if (!path || !at || !bodyText(body).slice(at.start, at.end).trim()) { this.hideBar(); return; }
-    this.pending = { path, ...at, body };
+    if (!path || !at || !bodyText(body).slice(at.start, at.end).trim()) return null;
+    return { path, ...at, body };
+  }
+
+  /** A sticky on words: the ones selected, or the whole of a block. The highlight under it
+   *  is made the way the bar makes one, so it joins anything it touches. */
+  noteOnWords(where: { path: string; start: number; end: number; body: HTMLElement }) {
+    this.pending = where;
+    this.create(this.view.plugin.data.settings.highlighter || 'yellow', true);
+  }
+
+  /** A sticky on a whole block: the paragraph, the list, the table under the pointer. */
+  noteOnBlock(path: string, block: HTMLElement) {
+    const body = block.closest<HTMLElement>('.sb-flow .sb-body');
+    if (!body) return;
+    const range = this.view.doc.createRange();
+    range.selectNodeContents(block);
+    const at = rangeOffsets(body, range);
+    if (!at || !bodyText(body).slice(at.start, at.end).trim()) {
+      new Notice('StudyBook: there are no words here to write a note on.');
+      return;
+    }
+    this.noteOnWords({ path, ...at, body });
+  }
+
+  private selectionChanged() {
+    if (this.adjusting) return;
+    const where = this.selected();
+    if (!where) { this.hideBar(); return; }
+    this.pending = where;
     if (this.mode) { this.create(this.mode, false); return; }
+    const range = this.view.doc.getSelection()!.getRangeAt(0);
 
     const rects = Array.from(range.getClientRects()).filter(r => r.width > 0);
     const first = rects[0] || range.getBoundingClientRect();
@@ -381,9 +503,52 @@ export class Annotator {
     this.bar.style.left = `${left}px`;
   }
 
-  private hideBar() {
-    this.bar.removeClass('is-shown');
+  /** The bar above a drawing, for a note about the picture as a whole. */
+  private showForDrawing(d: { path: string; key: string; label: string; el: HTMLElement }) {
+    if (this.adjusting || this.view.inker?.tool) return;
+    if (!(this.view.doc.getSelection()?.isCollapsed ?? true)) return;
     this.pending = null;
+    this.onDia = d;
+    this.bar.addClass('is-shown', 'is-on-dia');
+    const r = d.el.getBoundingClientRect();
+    const host = this.view.contentEl.getBoundingClientRect();
+    const bw = this.bar.offsetWidth, bh = this.bar.offsetHeight;
+    let top = r.top - host.top - bh - 8;
+    if (top < 6) top = r.bottom - host.top + 8;
+    this.bar.style.top = `${top}px`;
+    this.bar.style.left = `${Math.max(8, Math.min(host.width - bw - 8, r.left - host.left + r.width / 2 - bw / 2))}px`;
+  }
+
+  /** A moment's grace, so the pointer can travel from the drawing to the bar. */
+  private leaveDrawing() {
+    this.hovered = null;
+    this.view.win.clearTimeout(this.hoverTimer);
+    this.hoverTimer = this.view.win.setTimeout(() => { if (this.onDia) this.hideBar(); }, 260);
+  }
+
+  /** A colour on a drawing marks it, the way a highlight marks words. */
+  private colorDrawing(color: Color) {
+    const d = this.onDia;
+    if (!d) return;
+    this.hideBar();
+    const have = (this.view.plugin.data.annotations[d.path] || []).find(a => a.on === d.key);
+    if (have) {
+      this.view.plugin.updateAnnotation(d.path, have.id, { color });
+      return;
+    }
+    const now = Date.now();
+    this.view.plugin.addAnnotation(d.path, {
+      id: newId(now), quote: d.label, prefix: '', suffix: '', on: d.key,
+      color, note: '', created: now, updated: now,
+    });
+  }
+
+  private hideBar() {
+    this.bar.removeClass('is-shown', 'is-on-dia');
+    this.pending = null;
+    this.onDia = null;
+    this.hovered = null;
+    this.view.win.clearTimeout(this.hoverTimer);
   }
 
   private create(color: Color, withNote: boolean) {
@@ -399,7 +564,12 @@ export class Annotator {
       const at = locate(text, other);
       if (!at) continue;
       const gap = at.start > end ? text.slice(end, at.start) : at.end < start ? text.slice(at.end, start) : '';
-      if (at.start <= end && at.end >= start || (gap.length <= 2 && !gap.trim())) {
+      // Only a real overlap, or words beside each other in the same block, join: the next
+      // point of a list, or the next paragraph, is a highlight of its own.
+      const overlaps = at.start < end && at.end > start;
+      const beside = gap.length <= 2 && !gap.trim() && !gap.includes('\n')
+        && blockAt(p.body, Math.min(at.start, start)) === blockAt(p.body, Math.max(at.end, end) - 1);
+      if (overlaps || beside) {
         touched.push(other);
         start = Math.min(start, at.start);
         end = Math.max(end, at.end);
@@ -412,10 +582,10 @@ export class Annotator {
     };
     this.fresh.add(a.id);
     this.view.plugin.replaceAnnotations(p.path, touched.map(t => t.id), a);
-    activeDocument.getSelection()?.removeAllRanges();
+    this.view.doc.getSelection()?.removeAllRanges();
     this.hideBar();
     if (withNote) {
-      window.setTimeout(() => {
+      this.view.win.setTimeout(() => {
         const mark = this.view.contentEl.querySelector<HTMLElement>(`.sb-viewport mark.sb-hl[data-ann="${CSS.escape(a.id)}"]`);
         if (!mark) return;
         this.openCard(p.path, a.id, mark, true);
@@ -449,8 +619,8 @@ export class Annotator {
     };
     area.addEventListener('input', () => {
       grow();
-      window.clearTimeout(this.saveTimer);
-      this.saveTimer = window.setTimeout(() => this.view.plugin.updateAnnotation(path, id, { note: area.value }), 350);
+      this.view.win.clearTimeout(this.saveTimer);
+      this.saveTimer = this.view.win.setTimeout(() => this.view.plugin.updateAnnotation(path, id, { note: area.value }), 350);
     });
     area.addEventListener('keydown', e => {
       if (e.key === 'Escape') { e.stopPropagation(); this.closeCard(); }
@@ -494,7 +664,7 @@ export class Annotator {
     card.style.top = `${below}px`;
     grow();
     if (below + card.offsetHeight > host.height - 12) card.style.top = `${Math.max(12, r.top - host.top - card.offsetHeight - 10)}px`;
-    if (focus || !a.note) window.setTimeout(() => area.focus(), 20);
+    if (focus || !a.note) this.view.win.setTimeout(() => area.focus(), 20);
   }
 
   // ── saying it instead of writing it ─────────────────────────────────────
@@ -542,14 +712,14 @@ export class Annotator {
     stop.onclick = () => void this.stopRec();
     const rec = this.rec;
     if (!rec) return;
-    window.clearInterval(rec.tick);
-    rec.tick = window.setInterval(() => {
-      if (!time.isConnected) { window.clearInterval(rec.tick); return; }
+    this.view.win.clearInterval(rec.tick);
+    rec.tick = this.view.win.setInterval(() => {
+      if (!time.isConnected) { this.view.win.clearInterval(rec.tick); return; }
       time.setText(clock((Date.now() - rec.from) / 1000));
     }, 200);
     listen(rec.stream, () => this.rec === rec && wave.isConnected, levels => {
       levels.forEach((v, i) => bars[i]?.style.setProperty('--h', v.toFixed(3)));
-    });
+    }, this.view.win);
   }
 
   /** One recording: its shape, played through, and the way to let it go. */
@@ -655,7 +825,7 @@ export class Annotator {
   private async stopRec(): Promise<void> {
     const rec = this.rec;
     if (!rec) return;
-    window.clearInterval(rec.tick);
+    this.view.win.clearInterval(rec.tick);
     const seconds = (Date.now() - rec.from) / 1000;
     const done = new Promise<void>(resolve => { rec.recorder.onstop = () => resolve(); });
     try {
@@ -690,7 +860,7 @@ export class Annotator {
     const area = this.card.querySelector('textarea');
     const a = (this.view.plugin.data.annotations[path] || []).find(x => x.id === id);
     if (area && a && a.note !== area.value) {
-      window.clearTimeout(this.saveTimer);
+      this.view.win.clearTimeout(this.saveTimer);
       this.view.plugin.updateAnnotation(path, id, { note: area.value });
     }
     const anchor = this.view.contentEl.querySelector<HTMLElement>(`.sb-viewport mark.sb-hl[data-ann="${CSS.escape(id)}"]`);
@@ -705,7 +875,7 @@ export class Annotator {
     const area = this.card.querySelector('textarea');
     const { path, id } = this.open;
     this.open = null;
-    window.clearTimeout(this.saveTimer);
+    this.view.win.clearTimeout(this.saveTimer);
     if (area) {
       const a = (this.view.plugin.data.annotations[path] || []).find(x => x.id === id);
       if (a && a.note !== area.value) this.view.plugin.updateAnnotation(path, id, { note: area.value });
@@ -770,7 +940,7 @@ function shapeOf(plugin: { spokenData(file: string): Promise<ArrayBuffer | null>
 }
 
 /** The microphone's level while it records, a bar at a time, as long as `alive` holds. */
-function listen(stream: MediaStream, alive: () => boolean, draw: (levels: number[]) => void) {
+function listen(stream: MediaStream, alive: () => boolean, draw: (levels: number[]) => void, win: Window = window) {
   const ctx = audioContext();
   if (!ctx) return;
   void ctx.resume().catch(() => undefined);
@@ -799,7 +969,7 @@ function listen(stream: MediaStream, alive: () => boolean, draw: (levels: number
       levels.push(Math.max(0.08, Math.min(1, rms * 5)));
       draw(levels);
     }
-    window.requestAnimationFrame(frame);
+    win.requestAnimationFrame(frame);
   };
-  window.requestAnimationFrame(frame);
+  win.requestAnimationFrame(frame);
 }

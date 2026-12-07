@@ -11,6 +11,7 @@
 // Nothing here touches the vault. It takes the list of Markdown paths Obsidian already
 // holds, so it is pure and is what the tests exercise.
 
+import { isRecordPath } from './knowledge.ts';
 import { basename, naturalCompare, parseName, stripExtension } from './names.ts';
 import { partId, type NotePart } from './parts.ts';
 
@@ -21,6 +22,9 @@ export interface BookConfig {
   exclude: string[];
   /** Basenames skipped in every book, such as agent instruction files. */
   alwaysSkip: string[];
+  /** The knowledge base's folder. It is a database, not reading matter, so no book holds
+   *  it: its records are read where a book lays them into a page of its own. */
+  knowledge?: string;
   /** Paths in the order the reader chose. Within each folder, listed children come first. */
   order: string[];
 }
@@ -53,8 +57,9 @@ export function globToRegExp(pattern: string): RegExp {
   return new RegExp('^' + esc + '(?:/.*)?$');
 }
 
-export function isExcluded(path: string, config: Pick<BookConfig, 'exclude' | 'alwaysSkip'>): boolean {
+export function isExcluded(path: string, config: Pick<BookConfig, 'exclude' | 'alwaysSkip' | 'knowledge'>): boolean {
   if (path.split('/').some(seg => seg.startsWith('.'))) return true;
+  if (config.knowledge && isRecordPath(path, config.knowledge)) return true;
   const name = basename(path);
   if (config.alwaysSkip.some(s => s.toLowerCase() === name.toLowerCase())) return true;
   return config.exclude.some(p => p && globToRegExp(p.replace(/\/+$/, '')).test(path));

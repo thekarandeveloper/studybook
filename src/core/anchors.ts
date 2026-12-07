@@ -21,6 +21,13 @@ export interface Annotation {
   color: Color;
   /** The sticky note. Empty for a plain highlight. */
   note: string;
+  /**
+   * A note pinned to a whole drawing rather than to words: its place among the note's
+   * drawings, as `dia:3` (and `dia:3@2` in a later part, as a bookmark writes it). There
+   * are no words to anchor to — the picture is an SVG — so `quote` holds what the drawing
+   * is called, for the lists and the card.
+   */
+  on?: string;
   /** The recordings pinned to the same words, oldest first. */
   voices?: Spoken[];
   /** The one recording a note could hold before it could hold several. Read through

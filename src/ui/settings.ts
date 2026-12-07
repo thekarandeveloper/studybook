@@ -3,6 +3,7 @@
 import { PluginSettingTab, Setting, requireApiVersion, type App, type SettingDefinitionItem } from 'obsidian';
 import type StudyBookPlugin from '../main.ts';
 import { AskBar } from './ask.ts';
+import { KB_FOLDER } from '../core/knowledge.ts';
 
 /** One row of settings: what it is called, what it says, and the control it carries. */
 interface Row {
@@ -118,6 +119,19 @@ export class StudyBookSettingTab extends PluginSettingTab {
             control: set => set.addTextArea(t => {
               t.setValue(s.alwaysSkip.join('\n')).onChange(v => { s.alwaysSkip = v.split('\n').map(x => x.trim()).filter(Boolean); reload(); });
               t.inputEl.rows = 3;
+            }),
+          },
+          {
+            name: 'Knowledge base folder',
+            desc: 'Where the records live: one note per topic, laid into every book that embeds it. No book holds this folder itself. Leave it empty to turn records off.',
+            control: set => set.addText(t => {
+              t.setPlaceholder(KB_FOLDER)
+                .setValue(s.knowledge ?? KB_FOLDER)
+                .onChange(v => {
+                  s.knowledge = v.trim();
+                  this.plugin.knowledge.moveTo(s.knowledge);
+                  reload();
+                });
             }),
           },
           ...books,

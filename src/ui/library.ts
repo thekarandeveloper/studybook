@@ -11,7 +11,7 @@
 // A book can be archived: it leaves the shelf and waits, folded away, under Archived at
 // the bottom, until it is brought back. Nothing happens to its notes or its progress.
 
-import { ItemView, Menu, Notice, TFolder, setIcon, type WorkspaceLeaf } from 'obsidian';
+import { ItemView, Menu, Notice, Platform, TFolder, setIcon, type WorkspaceLeaf } from 'obsidian';
 import { basename, dirname, naturalCompare, parseName, renumber } from '../core/names.ts';
 import { ColorModal } from './colors.ts';
 import type StudyBookPlugin from '../main.ts';
@@ -127,12 +127,12 @@ export class LibraryView extends ItemView {
     const el = this.contentEl;
     el.empty();
     const s = this.plugin.data.settings;
-    const shelf = buildBook(this.app.vault.getMarkdownFiles().map(f => f.path), { root: '', exclude: [], alwaysSkip: s.alwaysSkip, order: [] }, this.app.vault.getName());
+    const shelf = buildBook(this.app.vault.getMarkdownFiles().map(f => f.path), { root: '', exclude: [], alwaysSkip: s.alwaysSkip, knowledge: this.plugin.knowledge.where(), order: [] }, this.app.vault.getName());
     // A folder with no notes in it yet is a book too, only an empty one: it stands on the
     // shelf in its place, so a new book shows the moment its folder is made.
     const have = new Set(shelf.nodes.map(n => n.path));
     const empty = this.app.vault.getRoot().children
-      .filter((c): c is TFolder => c instanceof TFolder && !c.name.startsWith('.') && !have.has(c.path) && !s.alwaysSkip.includes(c.name))
+      .filter((c): c is TFolder => c instanceof TFolder && !c.name.startsWith('.') && !have.has(c.path) && !s.alwaysSkip.includes(c.name) && !this.plugin.knowledge.holdsFolder(c.path))
       .map(c => { const { num, title } = parseName(c.name); return { kind: 'folder' as const, path: c.path, name: c.name, num, title, depth: 1, children: [], chapter: -1 }; });
     // Names on the saved order whose folders are gone (renamed or removed outside Obsidian)
     // are dropped, so they cannot hold places on the shelf.
@@ -197,6 +197,7 @@ export class LibraryView extends ItemView {
       const menu = new Menu();
       menu.addItem(i => i.setTitle('Open').setIcon('book-open').onClick(() => void this.plugin.openBook('')));
       menu.addItem(i => i.setTitle('Open in new tab').setIcon('plus-square').onClick(() => void this.plugin.openBook('', undefined, true)));
+      if (!Platform.isMobile) menu.addItem(i => i.setTitle('Open in a floating window').setIcon('picture-in-picture-2').onClick(() => void this.plugin.floatBook('')));
       menu.showAtMouseEvent(e);
     };
 
@@ -283,6 +284,7 @@ export class LibraryView extends ItemView {
       const menu = new Menu();
       menu.addItem(i => i.setTitle('Open').setIcon('book-open').onClick(() => void this.plugin.openBook(n.path)));
       menu.addItem(i => i.setTitle('Open in new tab').setIcon('plus-square').onClick(() => void this.plugin.openBook(n.path, undefined, true)));
+      if (!Platform.isMobile) menu.addItem(i => i.setTitle('Open in a floating window').setIcon('picture-in-picture-2').onClick(() => void this.plugin.floatBook(n.path)));
       menu.addItem(i => i.setTitle('Copy location').setIcon('copy').onClick(() => this.plugin.copyLocation(n.path)));
       menu.addItem(i => i.setTitle('Rename…').setIcon('pencil-line').onClick(() => this.plugin.renameBook(n.path)));
       menu.addItem(i => i.setTitle('Colour…').setIcon('palette').onClick(() =>

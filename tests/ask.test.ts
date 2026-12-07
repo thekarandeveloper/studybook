@@ -3,7 +3,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPrompt, cleanGloss, cliArgs, contextFor, dropAsk, putAsk, readResult, trailOf, type Ask, type Asks, uuid, wantsEdit } from '../src/core/ask.ts';
+import { readFileSync } from 'node:fs';
+import { buildPrompt, carryOn, cleanGloss, earlierTurns, fingerprint, followUp, switching, cliArgs, contextFor, dropAsk, putAsk, readResult, trailOf, type Ask, type Asks, uuid, wantsEdit } from '../src/core/ask.ts';
 
 const ask = (over: Partial<Ask> = {}): Ask => ({
   id: 'k1', quote: 'marginal relief', prefix: 'about ', suffix: ' here',
@@ -156,6 +157,9 @@ test('an instruction to change the note is not a question', () => {
     'yahan ek example jod do',
     'remove the last bullet',
     'translate this section to Hindi',
+    'iski jagah callout he use karlo',
+    'now do',
+    'replace this with a table',
   ]) assert.equal(wantsEdit(q), true, q);
 });
 
@@ -168,4 +172,86 @@ test('a question about the note is left alone', () => {
     'explain the diagram',
     'difference between these two',
   ]) assert.equal(wantsEdit(q), false, q);
+});
+
+// The CLI keeps a session's own instructions when it is resumed: --system-prompt is read
+// when the session begins and ignored on --resume. A thread that began as questions and was
+// then told to change the note answered "I can make that change as soon as you allow
+// editing" with editing already on; a thread that began as a change kept rewriting the note
+// after Edit was turned off. Either way the session has to be thrown away, not resumed.
+test('a turn of a new kind is not resumed in the session the last kind began', () => {
+  const fresh = { turns: [{ q: 'a', a: '', t: 0 }], under: undefined };
+  // The first turn of a thread is never a resume, whatever it is.
+  assert.equal(carryOn(fresh, 'ask'), false);
+  assert.equal(carryOn(fresh, 'edit'), false);
+  assert.equal(switching(fresh, 'edit'), false);
+
+  const turns = [{ q: 'a', a: 'b', t: 0 }, { q: 'c', a: '', t: 1 }];
+  // A session begun under the edit rules answers as an edit for ever: a plain question
+  // starts its own.
+  const editing = { turns, under: 'edit' as const };
+  assert.equal(carryOn(editing, 'edit'), true);
+  assert.equal(carryOn(editing, 'ask'), false);
+  assert.equal(carryOn(editing, 'chapter'), false);
+  assert.equal(switching(editing, 'ask'), true);
+
+  // And the other way about: questions, then told to change the note.
+  const asking = { turns, under: 'ask' as const };
+  assert.equal(carryOn(asking, 'ask'), true);
+  assert.equal(carryOn(asking, 'edit'), false);
+  assert.equal(switching(asking, 'edit'), true);
+  assert.equal(switching(asking, 'chapter'), true);
+
+  // A thread kept before the kind was recorded was asking questions.
+  assert.equal(switching({ turns, under: undefined }, 'ask'), false);
+  assert.equal(carryOn({ turns, under: undefined }, 'ask'), true);
+  assert.equal(carryOn({ turns, under: undefined }, 'edit'), false);
+});
+
+test('a note is known again by its fingerprint, and a change to it is not', () => {
+  const note = '# A\n\nsome text';
+  assert.equal(fingerprint(note), fingerprint('# A\n\nsome text'));
+  assert.notEqual(fingerprint(note), fingerprint('# A\n\nsome text.'));
+  assert.notEqual(fingerprint(''), fingerprint(' '));
+});
+
+test('a follow-up sends the question and only what is new', () => {
+  assert.equal(followUp('and why?'), 'Question: and why?');
+  const withFile = followUp('look', ['/tmp/a.png']);
+  assert.match(withFile, /\/tmp\/a\.png[\s\S]*Question: look/);
+});
+
+// A turn that starts a session of its own was sent alone: "now do" arrived with nothing in
+// front of it and was answered "that names no change".
+test('a fresh session is told what was said before, without the turn being sent', () => {
+  const turns = [
+    { q: 'iski jagah callout he use karlo', a: 'I would turn the blockquote into a warning callout.', t: 1 },
+    { q: 'now do', a: '', t: 2 },
+  ];
+  const s = earlierTurns(turns);
+  assert.match(s, /They: iski jagah callout he use karlo/);
+  assert.match(s, /You: I would turn the blockquote/);
+  assert.doesNotMatch(s, /now do/);
+  assert.equal(earlierTurns([{ q: 'only', a: '', t: 1 }]), '');
+});
+
+test('a long thread is cut to its last turns, each clipped', () => {
+  const turns = Array.from({ length: 10 }, (_, i) => ({ q: `q${i}`, a: 'x'.repeat(2000), t: i }));
+  const s = earlierTurns(turns, 3, 50);
+  assert.doesNotMatch(s, /They: q5\b/);
+  assert.match(s, /They: q6/);
+  assert.match(s, /They: q8/);
+  assert.doesNotMatch(s, /They: q9/);
+  assert.ok(s.split('\n').every(l => l.length < 70));
+});
+
+// A session id is the CLI's for ever once it has been given it, even when that turn failed
+// or was stopped. Reusing it answers "Session ID … is already in use", and the thread at
+// that passage can never be asked at again, which is what happened.
+test('a session that is begun is begun with an id of its own', () => {
+  const src = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  const turnIn = src.slice(src.indexOf('private async turnIn('), src.indexOf('private async turnIn(') + 1400);
+  assert.match(turnIn, /if \(!carry\) \{\s*ask\.session = uuid\(\);/);
+  assert.ok(/catch \(e\) \{[\s\S]*?if \(wasStopped\(e\)\) throw e;[\s\S]*?ask\.session = uuid\(\);/.test(turnIn),
+    'and a turn whose session was refused or has gone is asked again in a new one');
 });

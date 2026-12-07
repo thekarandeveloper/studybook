@@ -3,7 +3,154 @@
 All notable changes to StudyBook. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.3.2]
+
+### Added
+
+- **Feedback, from the page.** A feedback button (a speech bubble with a heart) in the bottom right
+  corner, the bar's own height, and *Send feedback* in the ⋯ menu: write it there and press Send, and it
+  reaches the developer by email. Only what you write, an optional reply address and the
+  versions are sent (see *Network use* in the README).
+
+- **The knowledge base: one topic, written once.** A topic that belongs to several books is
+  written as a *record* in `00. Knowledge/records/` — one note per topic, named after it
+  (`swift.witness-table.md`), with its `##` headings as its fields: *Definition*, *How it
+  works*, *Example*, *Diagram*, *Pitfalls*, *Interview line*. A book asks for one on a line
+  of its own:
+
+  ```
+  ### Witness tables
+
+  ![[swift.witness-table#Definition]]
+
+  In this app it matters because the vault list holds 5,000 rows.
+  ```
+
+  The record's words are laid into the note **before the note is read at all**, so they are
+  the note: a heading and a tick of their own, counted in the page count, found by search,
+  highlighted and annotated like any other words, and answered about by Ask. `![[id]]`
+  without a field lays the whole record out, each field one heading level below the heading
+  it sits under. Edit the record and every page that reads it is laid out again at once.
+
+  A shared section wears a thin rule in the margin, so you know before you change anything
+  that these words are read elsewhere. Ask says so too — *Shared · swift.witness-table ·
+  also read by 4 other notes* — and a change asked for there is written **into the record**,
+  not into the book in front of you, so every book changes with it. What the record holds
+  goes to Claude as the record's words, to be read and not rewritten.
+
+  Nothing ever vanishes: a record that is not there, a field that is empty, or an embed
+  written inside a sentence is left on the page exactly as it was written. The folder is in
+  no book, on no shelf and in no page count; its name is in Settings, and emptying it turns
+  records off.
+
+  `scripts/kb.py` is the tool — `kb find` before writing anything, `kb report` for the
+  topics the vault explains more than once, `kb adopt` to move one into a record (a dry run
+  unless `--apply`, both files backed up, the words checked character for character before
+  the passage is replaced, and `kb undo` to walk it back), `kb check` to say that every
+  embed in every book still resolves.
+- **Stop.** While Ask is working, its send button is a stop button: the run is ended,
+  and what was typed goes back in the field to be changed and sent again.
+- **A sticky note on a diagram or a picture.** Rest the pointer on one and the selection
+  bar comes up over it: five colours, *Note*, *Ask* — the same bar words get, about the
+  whole picture. An embedded image is held by its own block key, a drawn diagram by its
+  place among the note's diagrams.
+  Right-click offers *Note on this diagram* too. There are no words under a picture to
+  highlight, so the note is pinned to the drawing itself: the drawing is outlined in the
+  note's colour, and once there is something written or said about it, a numbered dot sits
+  on its corner, counted in reading order with the notes around it. It is listed under
+  **Notes** by the drawing's name and takes a recording like any other note.
+- **The book in a window of its own.** *Float the book, or put it back* — **⌘H**, the
+  command palette, the book's ⋯ menu, and the library's right-click menu — opens the book over
+  other applications, full-screen ones included, at the very paragraph that was being
+  read. The book moves rather than being copied: its tab in Obsidian waits under a card
+  that says the book is in a floating window, with *Bring it back here*. Closing the floating window any way at all gives the book back to that tab, at
+  the page the floating window had got to. At rest the window is the page and nothing else: it keeps the page's shape at any
+  size it is dragged to, and the page fills it edge to edge, rings and all. The pointer
+  brings the controls — the system's three buttons, a strip at the top with the book's
+  name, a button to put the book back in Obsidian and the pin in the corner, and the bar
+  at the foot. It is read the way a phone reads the book, a page at a time: next moves the
+  notebook across to its other page, spiral and all, and next again turns the page. It
+  opens where it was left; everything in the book works in it, because every part of the
+  reader now asks its own window rather than the main one.
+- **Go to a page.** Double-click the page number in the bar and type the page.
+- **A note from the right-click menu.** The page menu now offers *Note on these words* when
+  something is selected, and otherwise *Note on this passage* — or callout, table, code,
+  list, heading, diagram, picture — for the block under the pointer, highlighted under the note the
+  way the selection bar would highlight it.
+
+### Fixed
+
+- **One library in the sidebar.** Reloading the plugin could leave a second library tab
+  beside the first; the extra one is now closed.
+
+- **The floating book, the same every time.** It opens at one size (402 × 508) in the
+  bottom right corner of the screen, rather than wherever and however large it was last
+  left, and can be made no smaller than a page with its whole bar. **⌘H** floats the book,
+  and in the floating book puts it back. Resizing it, the page follows the window as it is
+  dragged: the floating window now watches its own size and keeps its own time, where it
+  had been relying on the main window's, which never saw it resize and, hidden behind a
+  full-screen app, ran its timers once a second. Coming back to the window no longer
+  shows the page zoomed in for an old size. Made very narrow, the bar keeps only *Ask*, the page
+  and ⋯, and the rest moves into ⋯. Its counter names the one page in view, not the pair.
+
+- **A note on the next point is its own.** A highlight laid on one point of a list joined
+  the highlight on the point above, because only a line break lay between them, so its
+  *Note* opened the note above. Highlights now join only what they overlap, or words beside
+  them in the same paragraph or point.
+
+- **A thread at a passage can always be asked at again.** A session id is the CLI's for
+  ever once it has been given it, even when that turn failed or was stopped, so the next
+  question at that passage came back as "Session ID … is already in use" — and so did
+  every one after it. A session that is begun now is begun with an id of its own, and a
+  turn whose session is refused or has gone is asked again in a new one.
+- **A bookmark opens on the piece, not on a blurred page.** The card of an opened bookmark
+  is drawn empty and fades in, and nothing in the stylesheet ever faded it back in, so the
+  card could stay invisible over the blurred page. On top of that, laying out the part of a
+  note a bookmark sits in runs the reader's layout again, and that shut the card while its
+  piece was still being cut — which is why bookmarks deep in a long note, diagrams
+  especially, showed nothing at all.
+- **A thread is one conversation, and costs like one.** A thread now keeps one CLI session
+  and carries it on, the way a Claude Code conversation does, so each turn sends only what
+  is new over a history the API has cached. A change asked for after a question stays in
+  the same session, with the new rules said in that message; it used to start afresh. The
+  note is sent once and again only when it has changed, where every edit turn used to
+  send it whole, up to 40,000 characters. A follow-up question sends the question, not
+  the passage, the page around it and its picture again.
+- **Ask remembers what it is about.** A change asked for on selected words goes with those
+  words, so "use a callout here" has a "here", and "now do" makes the change just offered
+  instead of coming back "that names no change". A thread whose session the CLI has
+  cleared out starts a new one with everything, and what was said before it. "Karlo",
+  "laga do", "bana do", "replace", "now do" and the like are read as changes, so the bar
+  offers to allow editing instead of answering in prose.
+- **A change asked for with Edit off is offered, not claimed.** The answer says in one line
+  what it would change and one button allows editing and makes it; the switch is still the
+  reader's. It used to answer as a question, and the answer could claim "Removed the …"
+  over a note nobody had touched. A question is now told never to say it changed the note,
+  and a change's line no longer offers *Save as a note* or *Put this in notebook*.
+- **A note on a picture is outlined round the picture**, not round the column it is
+  centred in.
+- **A section named by its code is sent to Claude.** A note too long to send whole goes a
+  section at a time: the ones the request names, and the one in front of the reader. A
+  heading only counted as named when its whole title was typed, so "nothing in S03 says
+  how" sent no S03 and the answer came back "that section is not in the note". A code a
+  heading carries — S03, 7.2.3 — now names it, a title the note repeats under every
+  session ("Steps") names nothing, and the page being read goes along with what was named.
+
+- **The Edit switch is listened to, on and off.** The CLI keeps the instructions a session
+  was started with and ignores the ones passed on a resume, so a thread that started as
+  questions went on answering "I can make that change as soon as you allow editing" with
+  editing already on, and a thread that had made one change went on rewriting the note
+  after Edit was switched off. A turn of a different kind — a question, a chapter, a
+  change — now begins a session of its own, sent what was said earlier in the thread.
+  The bar no longer turns Edit on by itself either: with the switch off, "ise chhota karo"
+  is answered with the change on offer, not with the change made.
+- **A diagram bookmark kept before a note was read in parts opens again.** Its number
+  counts the drawings of the whole note, and each part counts its own, so the part it was
+  looked for in had no such drawing. The parts are walked, counting, until the number is
+  reached, and the bookmark is then kept on that part so the next click is straight there.
+- **A bookmark that is slow or will not open no longer leaves a blurred page and nothing
+  else.** The card came up only once the piece had been cut out of the note; it now comes
+  up at once, with its name and a placeholder, and the piece drops in when it is ready.
 
 ## [1.3.1]
 
@@ -148,7 +295,8 @@ First public release.
 - Progress, highlights, drawings and bookmarks live in the plugin's own data, with a
   rolling backup and a restore picker.
 
-[Unreleased]: https://github.com/thekarandeveloper/studybook/compare/1.3.1...HEAD
+[Unreleased]: https://github.com/thekarandeveloper/studybook/compare/1.3.2...HEAD
+[1.3.2]: https://github.com/thekarandeveloper/studybook/releases/tag/1.3.2
 [1.3.1]: https://github.com/thekarandeveloper/studybook/releases/tag/1.3.1
 [1.3.0]: https://github.com/thekarandeveloper/studybook/releases/tag/1.3.0
 [1.1.0]: https://github.com/thekarandeveloper/studybook/releases/tag/1.1.0

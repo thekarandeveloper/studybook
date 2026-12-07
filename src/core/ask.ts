@@ -14,6 +14,9 @@ export interface Turn {
   t: number;
   /** What was attached to the question, as files on disk, so the thread shows it again. */
   files?: string[];
+  /** How it was sent. An answer to a change is the line that says what the change does,
+   *  not something to save as a note, and it is never offered to be made a change again. */
+  kind?: AskKind;
 }
 
 export interface Ask {
@@ -26,9 +29,77 @@ export interface Ask {
   heading: string;
   /** The CLI session this thread is, so it can be carried on. */
   session: string;
+  /** The instructions the session was begun under. A thread that was asking questions and
+   *  is now told to change the note is not the same conversation: see `carryOn`. */
+  under?: AskKind;
+  /** A fingerprint of the note as this session was last sent it, so a later turn sends the
+   *  note again only when it has changed (see `fingerprint`). Belongs to `session`. */
+  seen?: string;
   turns: Turn[];
   created: number;
   updated: number;
+}
+
+/** What a turn is: a question about a passage, about the chapter, or an instruction to
+ *  change the note. Each goes with its own instructions to the CLI. */
+export type AskKind = 'ask' | 'chapter' | 'edit';
+
+/**
+ * Whether a thread is carried on in the session it already has: once it has one, and while
+ * the turn being sent is of the kind that session was begun under. Carrying on sends the
+ * new message and nothing else, over a history the API has cached, which is what a thread
+ * should do.
+ *
+ * A turn of a new kind is not carried on, because the CLI reads `--system-prompt` when a
+ * session begins and keeps those instructions on every `--resume`, whatever is passed
+ * again. A session begun under the edit rules therefore answers as an edit for ever — the
+ * reader turns Edit off and the note is still rewritten — and one begun under the question
+ * rules says it cannot change the note. Such a turn begins a session of its own instead;
+ * nothing of the thread is lost, because a fresh session is sent what was said before
+ * (see `earlierTurns`).
+ */
+export function carryOn(ask: Pick<Ask, 'turns' | 'under'>, kind: AskKind): boolean {
+  return ask.turns.length > 1 && !switching(ask, kind);
+}
+
+/** Whether a turn is of a different kind from the one the thread's session was begun
+ *  under. A thread kept before this was recorded was asking questions. */
+export function switching(ask: Pick<Ask, 'turns' | 'under'>, kind: AskKind): boolean {
+  return ask.turns.length > 1 && (ask.under ?? 'ask') !== kind;
+}
+
+/** A short, stable fingerprint of some text (FNV-1a, 32 bits), to tell whether a note has
+ *  changed since a session was sent it. Not for anything that must not collide on purpose. */
+export function fingerprint(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return `${text.length.toString(36)}-${(h >>> 0).toString(36)}`;
+}
+
+/** A follow-up in a session that already has the passage: the question, and only what is
+ *  new with it. */
+export function followUp(question: string, files: string[] = []): string {
+  const out: string[] = [];
+  if (files.length) out.push(`They attached ${files.length === 1 ? 'this file' : 'these files'}, read ${files.length === 1 ? 'it' : 'them'} too:\n${files.join('\n')}`);
+  out.push(`Question: ${question.trim() || 'Say more.'}`);
+  return out.join('\n\n');
+}
+
+/**
+ * What was said before the turn being sent, for a thread whose session the CLI has cleared
+ * out. A fresh session has nothing in front of it, so "now do" arrived alone and was
+ * answered with "that names no change": the reader should never have to say again what
+ * the thread already holds. The last turn is the one being sent, so it is left out.
+ */
+export function earlierTurns(turns: Turn[], most = 6, each = 700): string {
+  const clip = (s: string) => { const t = s.trim(); return t.length > each ? `${t.slice(0, each)}…` : t; };
+  return turns.slice(0, -1).slice(-most)
+    .filter(t => t.q.trim() || t.a.trim())
+    .map(t => `They: ${clip(t.q)}\nYou: ${clip(t.a)}`)
+    .join('\n\n');
 }
 
 /** Threads by note path. */
@@ -71,10 +142,11 @@ export function wantsEdit(text: string): boolean {
     'improve', 'tidy', 'clean up', 'simplify', 'summarise', 'summarize', 'translate',
     'turn this into', 'turn it into', 'make it', 'make this', 'put a', 'put the', 'insert',
     'reorder', 'split', 'merge', 'rename', 'number the', 'bullet', 'tabulate',
+    'replace', 'swap', 'convert', 'do it', 'now do', 'go ahead',
   ];
   if (verbs.some(v => t.startsWith(v) || t.includes(` ${v} `))) return true;
   // Hinglish, the way this gets typed in practice.
-  return /\b(karo|kardo|kar do|likho|likh do|badlo|badal do|hatao|hata do|jodo|jod do|theek karo|chhota karo|bada karo)\b/.test(t);
+  return /\b(karo|kardo|kar do|karlo|kar lo|karde|kar de|krdo|kr do|likho|likh do|badlo|badal do|hatao|hata do|jodo|jod do|theek karo|chhota karo|bada karo|banao|bana do|lagao|laga do|dalo|daal do)\b/.test(t);
 }
 
 export const SYSTEM = [
@@ -97,6 +169,8 @@ export const SYSTEM = [
   'If what they typed is an instruction to change the note rather than a question about it,',
   'do not answer it as a question and do not rewrite anything here: say in one line that you',
   'can make the change as soon as they allow editing, name what you would change, and stop.',
+  'You never change the note here, whatever was said earlier in the thread: never say that',
+  'you removed, added, moved or changed anything in it.',
 ].join(' ');
 
 /** The gloss is the one answer that is not a list: it has to fit inside a bracket. */

@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyEdits, chapterOf, namedHeadings, noteForPrompt, outline, parseEdits, shapeOf } from '../src/core/edit.ts';
+import { applyEdits, buildEditPrompt, chapterOf, namedHeadings, noteForPrompt, outline, parseEdits, shapeOf } from '../src/core/edit.ts';
 
 const note = [
   '# Income Tax',
@@ -109,4 +109,74 @@ test('parseEdits: the other names a model reaches for', () => {
 
 test('parseEdits: prose with a brace in it is still prose', () => {
   assert.equal(parseEdits('- A set is written { a, b }.'), null);
+});
+
+// A long note is sent a section at a time, and the reader names a section the way it is
+// written in the book: "S03", not its whole title. Asked about S03 with only the title
+// matched, nothing of S03 went, and the answer came back "that section is not in the note".
+test('a section is found by the code it carries, not only by its whole title', () => {
+  const note = [
+    '# Proton Clone',
+    '## Before S03, create the Xcode project from scratch',
+    'xx '.repeat(400),
+    '## S03 Entities package',
+    'yy '.repeat(400),
+    '## S04 Keychain',
+    'zz '.repeat(400),
+  ].join('\n\n');
+  const asked = 'See before S03, localpackage is empty, but in s03 there is no steps that how files will rise';
+  const named = namedHeadings(note, asked);
+  assert.deepEqual(named.sort(), ['Before S03, create the Xcode project from scratch', 'S03 Entities package'].sort());
+  // Not every section that happens to be numbered.
+  assert.ok(!named.includes('S04 Keychain'));
+  const sent = noteForPrompt(note, 'S04 Keychain', 3_000, asked);
+  assert.equal(sent.whole, false);
+  assert.match(sent.text, /S03 Entities package/);
+  assert.match(sent.text, /Before S03/);
+  // What was named comes first, and what does not fit is left out rather than crowding it.
+  assert.ok(!sent.text.includes('S04 Keychain'));
+  assert.deepEqual(sent.named.length, 2);
+});
+
+test('the section in front of the reader goes with the ones they named', () => {
+  const note = ['# B', '## Plan', 'x '.repeat(300), '## Here', 'y '.repeat(300), '## Other', 'z '.repeat(300)].join('\n\n');
+  const sent = noteForPrompt(note, 'Here', 1_500, 'rewrite the Plan');
+  assert.match(sent.text, /## Plan/);
+  assert.match(sent.text, /## Here/);
+  assert.ok(!sent.text.includes('## Other'));
+});
+
+test('a plain number in the request does not name every numbered heading', () => {
+  const note = ['# B', '## 1. One', 'x '.repeat(400), '## 2. Two', 'y '.repeat(400)].join('\n\n');
+  assert.deepEqual(namedHeadings(note, 'shorten this by 2 lines'), []);
+});
+
+test('a named section longer than the limit is still the one sent, cut to fit', () => {
+  const note = ['# B', '## Plan', 'x '.repeat(900), '## Other', 'y '.repeat(50)].join('\n\n');
+  const sent = noteForPrompt(note, 'Other', 300, 'rewrite the Plan');
+  assert.deepEqual(sent.named, ['Plan']);
+  assert.ok(sent.text.startsWith('## Plan'));
+  assert.ok(sent.text.length <= 300);
+});
+
+// Selected words and the thread so far go with the request, so "do it" has a subject.
+test('an edit request carries the selection and what was said before', () => {
+  const p = buildEditPrompt('Note', 'Ch', 'body', 'now do', [], {
+    selected: 'Catch: String and Array hold a heap buffer',
+    earlier: 'They: use a callout here\nYou: I would make it a warning callout.',
+  });
+  assert.match(p, /selected before asking[\s\S]*Catch: String and Array/);
+  assert.match(p, /Earlier in this thread[\s\S]*warning callout/);
+  assert.ok(p.indexOf('Earlier in this thread') < p.indexOf('They say: now do'));
+  const bare = buildEditPrompt('Note', 'Ch', 'body', 'fix it');
+  assert.doesNotMatch(bare, /selected before asking|Earlier in this thread/);
+});
+
+// A note the session already has is not sent again: on a long note that is most of the cost.
+test('an unchanged note is not sent again', () => {
+  const p = buildEditPrompt('Note', 'Ch', 'THE WHOLE NOTE', 'and the next one', ['# A', '## B'], { unchanged: true });
+  assert.doesNotMatch(p, /THE WHOLE NOTE|<<<NOTE|# A/);
+  assert.match(p, /not changed since/);
+  assert.match(p, /They say: and the next one/);
+  assert.match(buildEditPrompt('Note', 'Ch', 'THE WHOLE NOTE', 'x'), /<<<NOTE\nTHE WHOLE NOTE\nNOTE>>>/);
 });

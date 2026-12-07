@@ -63,6 +63,10 @@ button.sb-viewer-segbtn,
 .sb-root button.sb-lib-rename,
 .sb-root input.sb-lib-goal-in,
 .sb-root button.sb-nothing-btn,
+.sb-root input.sb-bar-goto,
+.sb-root button.sb-away-btn,
+.sb-root button.sb-grip-btn,
+.sb-root button.sb-feedback,
 .sb-root button.sb-lib-none-btn {
   appearance: none;
   display: inline;
@@ -1207,6 +1211,139 @@ body.is-phone .sb-bar { max-width: calc(100% - 16px); }
 }
 .theme-dark .sb-bar { background: color-mix(in srgb, #2c2c2e 70%, transparent); box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.06), 0 12px 36px rgba(0, 0, 0, 0.5); }
 .sb-bar-group { display: flex; align-items: center; gap: 2px; }
+
+/* Feedback: a pill the bar's own height and glass, in the bottom right corner, level with
+   the bar. Where the bar would reach it (a narrow pane, the floating book, a phone) it is
+   not shown; ⋯ → Send feedback is always there. */
+.sb-root button.sb-feedback {
+  position: absolute;
+  right: 16px;
+  bottom: calc(16px + var(--sb-nav-h, 0px) + env(safe-area-inset-bottom, 0px));
+  z-index: 8;
+  box-sizing: border-box;
+  width: 46px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--background-primary) 68%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  border: 0.5px solid color-mix(in srgb, var(--text-normal) 13%, transparent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 10px 32px rgba(0, 0, 0, 0.14);
+  font-family: var(--sb-face);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease, transform 100ms ease;
+}
+.sb-root button.sb-feedback:hover { color: var(--text-normal); }
+.sb-root button.sb-feedback:active { transform: scale(0.97); }
+.sb-root button.sb-feedback .svg-icon { width: 20px; height: 20px; }
+.sb-root.sb-float button.sb-feedback,
+.sb-root.sb-mini button.sb-feedback { display: none; }
+@container sb (max-width: 760px) {
+  .sb-root button.sb-feedback { display: none; }
+}
+
+.sb-feedback-modal { width: min(540px, calc(100vw - 32px)); border-radius: 20px; padding: 26px 26px 22px; }
+.sb-feedback-modal .modal-content { display: flex; flex-direction: column; gap: 14px; }
+.sb-feedback-modal .sb-fb-head { display: flex; gap: 14px; align-items: flex-start; padding-right: 22px; }
+.sb-feedback-modal .sb-fb-badge,
+.sb-feedback-modal .sb-fb-done-badge {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  color: var(--interactive-accent);
+  background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+}
+.sb-feedback-modal .sb-fb-badge .svg-icon { width: 22px; height: 22px; }
+.sb-feedback-modal .sb-fb-title { font-size: 19px; font-weight: 700; letter-spacing: -0.015em; color: var(--text-normal); }
+.sb-feedback-modal .sb-fb-lead { margin-top: 3px; font-size: 13.5px; line-height: 1.5; color: var(--text-muted); }
+.sb-feedback-modal .sb-fb-kinds { display: flex; flex-wrap: wrap; gap: 8px; }
+.sb-feedback-modal button.sb-fb-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 13px 0 11px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-muted);
+  box-shadow: none;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 100ms ease;
+}
+.sb-feedback-modal button.sb-fb-kind:hover { color: var(--text-normal); border-color: color-mix(in srgb, var(--interactive-accent) 40%, var(--background-modifier-border)); }
+.sb-feedback-modal button.sb-fb-kind:active { transform: scale(0.97); }
+.sb-feedback-modal button.sb-fb-kind.is-on {
+  color: var(--interactive-accent);
+  border-color: color-mix(in srgb, var(--interactive-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--interactive-accent) 12%, var(--background-primary));
+}
+.sb-feedback-modal .sb-fb-kind-i { display: grid; place-items: center; }
+.sb-feedback-modal .sb-fb-kind-i .svg-icon { width: 15px; height: 15px; }
+.sb-feedback-modal textarea.sb-fb-text,
+.sb-feedback-modal .sb-fb-reply {
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: var(--background-secondary);
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+.sb-feedback-modal textarea.sb-fb-text {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 140px;
+  resize: vertical;
+  padding: 12px 14px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  box-shadow: none;
+}
+.sb-feedback-modal textarea.sb-fb-text:focus,
+.sb-feedback-modal .sb-fb-reply:focus-within {
+  border-color: color-mix(in srgb, var(--interactive-accent) 60%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+  background: var(--background-primary);
+}
+.sb-feedback-modal .sb-fb-reply { box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 40px; }
+.sb-feedback-modal .sb-fb-reply-i { display: grid; place-items: center; color: var(--text-faint); }
+.sb-feedback-modal .sb-fb-reply-i .svg-icon { width: 16px; height: 16px; }
+.sb-feedback-modal .sb-fb-reply input { flex: 1; min-width: 0; border: 0; background: transparent; box-shadow: none; padding: 0; font-size: 13.5px; height: 100%; }
+.sb-feedback-modal .sb-fb-reply input:focus { box-shadow: none; }
+.sb-feedback-modal .sb-fb-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; flex-wrap: wrap; }
+.sb-feedback-modal .sb-fb-buttons { display: flex; gap: 8px; margin-left: auto; }
+.sb-feedback-modal button.sb-fb-cancel,
+.sb-feedback-modal button.sb-fb-send { height: 38px; border-radius: 12px; padding: 0 16px; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.sb-feedback-modal button.sb-fb-cancel { background: transparent; box-shadow: none; color: var(--text-muted); }
+.sb-feedback-modal button.sb-fb-cancel:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.sb-feedback-modal button.sb-fb-send { display: inline-flex; align-items: center; gap: 7px; padding: 0 16px 0 18px; transition: opacity 140ms ease, transform 100ms ease, filter 140ms ease; }
+.sb-feedback-modal button.sb-fb-send:hover:not([disabled]) { filter: brightness(1.07); }
+.sb-feedback-modal button.sb-fb-send:active:not([disabled]) { transform: scale(0.97); }
+.sb-feedback-modal button.sb-fb-send[disabled] { opacity: 0.45; cursor: default; }
+.sb-feedback-modal button.sb-fb-send.is-sending { opacity: 0.8; }
+.sb-feedback-modal .sb-fb-send-i { display: grid; place-items: center; }
+.sb-feedback-modal .sb-fb-send-i .svg-icon { width: 15px; height: 15px; }
+.sb-feedback-modal button.sb-fb-send.is-sending .sb-fb-send-i { animation: sb-fb-fly 0.9s ease-in-out infinite; }
+@keyframes sb-fb-fly { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(3px, -3px); } }
+.sb-feedback-modal .sb-fb-done { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 26px 10px 18px; }
+.sb-feedback-modal .sb-fb-done-badge { width: 60px; height: 60px; border-radius: 20px; margin-bottom: 8px; color: #e5484d; background: color-mix(in srgb, #e5484d 13%, transparent); animation: sb-fb-pop 520ms cubic-bezier(0.18, 0.89, 0.32, 1.28) both; }
+.sb-feedback-modal .sb-fb-done-badge .svg-icon { width: 28px; height: 28px; fill: currentColor; }
+@keyframes sb-fb-pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .sb-feedback-modal .sb-fb-done-badge,
+  .sb-feedback-modal button.sb-fb-send.is-sending .sb-fb-send-i { animation: none; }
+}
 .sb-root button.sb-bar-btn {
   box-sizing: border-box;
   width: 34px;
@@ -1227,6 +1364,37 @@ body.is-phone .sb-bar { max-width: calc(100% - 16px); }
 .sb-bar-sep { width: 1px; height: 22px; margin: 0 4px; background: color-mix(in srgb, var(--text-normal) 12%, transparent); }
 .sb-bar-where { min-width: 116px; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 0 6px; }
 .sb-bar-page { font-size: 12.5px; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* The counter as a box to type a page into: the same place, the same size of figure, so
+   it reads as the number becoming editable rather than something new arriving. */
+.sb-bar-where { position: relative; cursor: default; }
+.sb-bar-where.is-going .sb-bar-page,
+.sb-bar-where.is-going .sb-bar-track { visibility: hidden; }
+.sb-root input.sb-bar-goto {
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: 74px;
+  height: 24px;
+  padding: 0 6px;
+  /* Dark whatever the theme: it sits on the bar over the book's black desk, and a white
+     box there looked pasted on. */
+  border: 1px solid color-mix(in srgb, var(--sb-accent, #8b7cf6) 65%, rgba(255, 255, 255, 0.2));
+  border-radius: 7px;
+  background: rgba(18, 18, 20, 0.92);
+  color: #f5f5f7;
+  caret-color: var(--sb-accent, #8b7cf6);
+  color-scheme: dark;
+  font: 600 12.5px/1 var(--font-interface, inherit);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sb-accent, #8b7cf6) 28%, transparent), 0 4px 14px rgba(0, 0, 0, 0.35);
+  corner-shape: round;
+}
+.sb-root input.sb-bar-goto::placeholder { color: rgba(255, 255, 255, 0.35); }
+.sb-root input.sb-bar-goto::selection { background: color-mix(in srgb, var(--sb-accent, #8b7cf6) 55%, transparent); color: #fff; }
 .sb-bar-track { width: 100%; height: 2.5px; border-radius: 2px; background: color-mix(in srgb, var(--text-normal) 12%, transparent); overflow: hidden; }
 .sb-bar-fill { height: 100%; border-radius: 2px; background: var(--text-normal); opacity: 0.7; transition: width 200ms ease; }
 .sb-bar-colors { display: flex; align-items: center; gap: 7px; max-width: 0; overflow: hidden; opacity: 0; transition: max-width 220ms ease, opacity 160ms ease, padding 220ms ease; }
@@ -1249,6 +1417,204 @@ body.is-phone .sb-bar { max-width: calc(100% - 16px); }
   .sb-root button.sb-bar-btn.sb-ask-btn { width: auto; padding: 0 9px 0 7px; }
   .sb-ask-btn-t { display: none; }
 }
+
+/* The window that holds nothing but the book: Obsidian's own furniture is taken out
+   of it, so what floats over the work is paper and not an application. The window is
+   frameless on a Mac, where the system's three buttons still sit at its top left: the
+   grip leaves them their room. */
+body.sb-float-window .workspace-tab-header-container,
+body.sb-float-window .workspace-leaf-content > .view-header,
+body.sb-float-window .status-bar,
+body.sb-float-window .workspace-ribbon { display: none; }
+/* Only on a Mac: there the window's three buttons are the system's own and stay whatever
+   is hidden. On Windows and Linux the title bar carries them, so it stays. */
+body.sb-float-window.mod-macos .titlebar { display: none; }
+body.sb-float-window .workspace-split.mod-root > .workspace-tabs > .workspace-tab-container { border-radius: 0; }
+body.sb-float-window,
+body.sb-float-window .workspace,
+body.sb-float-window .workspace-leaf-content { background: var(--sb-desk, var(--background-primary)); }
+
+/* The strip the window is dragged by, as tall as the system's own three buttons so they
+   sit in it, on the desk's black. It holds what the hidden header held: the name of what
+   is being read, faint, and the pin, in the corner, large enough to hit without looking.
+   Closing is the system's red button; a second close beside it was one too many. */
+.sb-grip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px 0 12px;
+  font-family: var(--font-interface, var(--sb-face));
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.5);
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0));
+  transition: opacity 180ms ease;
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+/* At rest the window is the page and nothing else; the pointer brings the controls. The
+   strip still moves the window while it is not shown: the top of the page is where a
+   window is dragged from, seen or not. */
+.sb-float:not(.sb-hovering) .sb-grip { opacity: 0; }
+/* Room for the system's three buttons, which sit over the top left of a Mac window. */
+body.mod-macos .sb-grip { padding-left: 80px; }
+/* A page here is the spread grown to fill the window, by the glass. Held on a layer of its
+   own the glass is painted once at its first size and the letters are then stretched:
+   soft, at twice the size. At rest it is painted again at the size it is shown; only
+   while it moves is it kept on its layer, where the movement is smooth. */
+.sb-float .sb-lens { will-change: auto; }
+.sb-float .sb-lens.is-easing { will-change: transform; }
+.sb-grip-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sb-grip-acts {
+  flex: none;
+  display: flex;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+.sb-root button.sb-grip-btn {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+  corner-shape: round;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.sb-root button.sb-grip-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.sb-root button.sb-grip-btn.is-active { color: var(--sb-accent, #8b7cf6); }
+.sb-grip-btn .svg-icon { width: 17px; height: 17px; }
+
+/* The bar is there when the pointer is, and out of the way when it is not: a book over
+   somebody's work should look like a page, not like an application. */
+.sb-float .sb-bar { transition: opacity 180ms ease; }
+.sb-float:not(.sb-hovering) .sb-bar { opacity: 0; pointer-events: none; }
+
+/* The tab a book was floated out of. It waits, covered by a card that says where the
+   book went, and how to have it back. Nothing of the book shows round it: no bar, no
+   sidebar, only the desk. */
+.sb-is-away .sb-bar,
+.sb-is-away .sb-scrub,
+.sb-is-away .sb-contents { visibility: hidden; }
+.sb-away {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--sb-desk) 82%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  animation: sb-away-in 220ms ease-out both;
+}
+@keyframes sb-away-in { from { opacity: 0; } to { opacity: 1; } }
+.sb-away-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: min(360px, calc(100% - 48px));
+  padding: 26px 28px 22px;
+  border-radius: 20px;
+  background: rgba(28, 28, 30, 0.92);
+  border: 0.5px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45);
+  color: #f5f5f7;
+  text-align: center;
+  font-family: var(--font-interface, var(--sb-face));
+  corner-shape: round;
+}
+.sb-away-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--sb-accent, #8b7cf6) 22%, transparent);
+  color: var(--sb-accent, #8b7cf6);
+  corner-shape: round;
+}
+.sb-away-icon .svg-icon { width: 22px; height: 22px; }
+.sb-away-title { font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
+.sb-away-sub { font-size: 12.5px; color: rgba(255, 255, 255, 0.55); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-away-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; }
+.sb-root button.sb-away-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px;
+  border: 0.5px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f5f5f7;
+  font: 600 13px/1 var(--font-interface, inherit);
+  cursor: pointer;
+  corner-shape: round;
+  transition: background-color 120ms ease, transform 120ms ease;
+}
+.sb-root button.sb-away-btn:hover { background: rgba(255, 255, 255, 0.14); }
+.sb-root button.sb-away-btn:active { transform: scale(0.97); }
+.sb-root button.sb-away-btn.mod-cta { background: var(--sb-accent, #8b7cf6); border-color: transparent; color: #fff; }
+.sb-root button.sb-away-btn.mod-cta:hover { filter: brightness(1.08); }
+.sb-away-btn-i { display: grid; place-items: center; }
+.sb-away-btn-i .svg-icon { width: 15px; height: 15px; }
+
+/* ── the book in a window of its own ──────────────────────────────────────────
+   Small, beside the work, often over a full-screen editor. What is left out is
+   what a reader standing at their desk does not reach for: full screen, revise,
+   the page track. The pin is the one thing added, and it lights when the window
+   is being kept on top. */
+.sb-mini .sb-bar {
+  bottom: 8px;
+  gap: 4px;
+  padding: 4px 6px;
+}
+.sb-mini .sb-bar .sb-bar-wide { display: none; }
+.sb-mini .sb-bar-sep { display: none; }
+.sb-mini .sb-bar-track { display: none; }
+.sb-mini .sb-bar-where { min-width: 56px; }
+.sb-mini .sb-scrub { display: none; }
+.sb-root.sb-mini button.sb-bar-btn { width: 30px; height: 30px; }
+.sb-float .sb-bar { box-shadow: 0 2px 14px rgba(0, 0, 0, 0.18); }
+/* The floating book at its smallest is one page of 238px: the whole bar has to fit under
+   it, so it gives up Find (it is in the ⋯ menu) and its buttons and counter close up. */
+.sb-float .sb-bar { gap: 1px; padding: 3px 4px; max-width: calc(100% - 10px); }
+.sb-float .sb-bar-group { gap: 0; }
+.sb-root.sb-float button.sb-find-btn { display: none; }
+.sb-root.sb-float button.sb-bar-btn,
+.sb-root.sb-float button.sb-bar-btn.sb-ask-btn { width: 26px; height: 28px; padding: 0; }
+.sb-root.sb-float .sb-ask-btn-t { display: none; }
+.sb-root.sb-float .sb-bar-where { min-width: 0; padding: 0 3px; }
+.sb-root.sb-float .sb-bar-page { font-size: 11.5px; }
+/* Narrower still: Ask, the page and ⋯, and nothing else. Turning, bookmarks and find are
+   in the ⋯ menu (NARROW_BAR in reader.ts), and the arrow keys still turn. */
+@container sb (max-width: 300px) {
+  .sb-root button.sb-bar-btn.sb-turn-btn,
+  .sb-root button.sb-bar-btn.sb-marks-btn,
+  .sb-root button.sb-bar-btn.sb-find-btn,
+  .sb-bar-sep { display: none; }
+  .sb-root .sb-bar { gap: 6px; }
+}
+.sb-root button.sb-bar-btn.is-active { color: var(--sb-accent); }
 
 .sb-scrub {
   position: absolute;
@@ -2135,6 +2501,13 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
   color: #fff;
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6);
 }
+.sb-root button.sb-feedback {
+  background: rgba(44, 44, 46, 0.74);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6);
+}
+.sb-root button.sb-feedback:hover { color: #fff; background: rgba(58, 58, 60, 0.8); }
 .sb-root button.sb-bar-btn, .sb-root button.sb-tm-btn { color: rgba(255, 255, 255, 0.72); }
 .sb-root button.sb-bar-btn:hover, .sb-root button.sb-tm-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
 .sb-root button.sb-bar-btn.is-active, .sb-root button.sb-tm-btn.is-active { color: #fff; background: rgba(255, 255, 255, 0.16); }
@@ -2363,6 +2736,36 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
   vertical-align: 0.55em;
   cursor: pointer;
   user-select: none;
+}
+
+/* A note about a whole drawing. There is nothing under it to highlight, so the drawing
+   carries a tinted corner and a dot of its own, in the note's colour. */
+.sb-flow .sb-has-note {
+  position: relative;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--hl-dot) 40%, transparent);
+}
+/* A picture's block is as wide as the column; the picture is centred in it. The ring
+   belongs round the picture, so the block shrinks to it. */
+.sb-flow .sb-has-note:is(.image-embed, figure, :has(> .image-embed), :has(> img)) {
+  width: fit-content;
+  max-width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+}
+.sb-flow .sb-note-dot.sb-on-dot {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  z-index: 2;
+  margin: 0;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  font-size: 9.5px;
+  vertical-align: baseline;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
 }
 
 .sb-selbar {
@@ -3618,6 +4021,11 @@ body.sb-fs:not(#sb-up) :is(.sb-fs-path, .workspace, .workspace-split, .workspace
 .sb-ask.is-ready .sb-ask-send { background: var(--sb-accent); color: #fff; }
 .sb-root .sb-ask.is-ready .sb-ask-send:hover { transform: translateY(-1px) scale(1.04); }
 .sb-ask.is-busy .sb-ask-send { opacity: 0.4; pointer-events: none; }
+/* A run going: the same button stops it, lit, and never greyed out. */
+.sb-root .sb-ask.is-running .sb-ask-send,
+.sb-root .sb-ask.is-running button.sb-ask-send { opacity: 1; pointer-events: auto; background: #fff; color: #1d1d1f; }
+.sb-root .sb-ask.is-running button.sb-ask-send:hover { transform: scale(1.06); }
+.sb-ask.is-running .sb-ask-send .svg-icon { width: 12px; height: 12px; fill: currentColor; }
 
 /* The ring round one box of a drawing, in the viewer. */
 .sb-viewer .sb-pick-ring { color: var(--interactive-accent); pointer-events: none; }
@@ -4087,6 +4495,12 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
   transition: opacity 240ms ease;
 }
 .sb-peek.is-shown .sb-peek-veil { opacity: 1; }
+/* The card is held back until the piece is up, and flies in from the row it was picked
+   from: sb-clear is what holds it back, and the shown card is what lets it go. Without
+   the second rule the card stayed at the opacity it starts at, and a bookmark opened on
+   nothing but the blurred page behind it. */
+.sb-peek.is-shown .sb-peek-card { opacity: 1; }
+.sb-peek.is-shown .sb-peek-card.sb-clear { opacity: 0; }
 .sb-peek-pos {
   position: absolute;
   left: 50%;
@@ -4184,10 +4598,12 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 }
 /* Nothing inside a kept piece is cut off: it is not on a page any more. */
 .sb-peek-block.sb-flow > * { break-inside: auto; margin-top: 0; }
+/* Waiting for the piece: a bar of nothing the size of a small picture, so the card opens
+   at about the size it will be and grows the rest of the way. */
 .sb-peek-wait {
-  width: 180px;
-  height: 0.9em;
-  border-radius: 4px;
+  width: 260px;
+  height: 150px;
+  border-radius: 10px;
   background: var(--sb-code-bg);
   animation: sb-breathe 1.1s ease-in-out infinite;
 }
@@ -4750,3 +5166,34 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 .sb-root button.sb-confirm-btn:hover { background: var(--background-modifier-hover); }
 .sb-root button.sb-confirm-btn.is-primary { border-color: transparent; background: var(--sb-accent); color: #fff; }
 .sb-root button.sb-confirm-btn.is-primary:hover { filter: brightness(1.08); }
+
+/* ── the knowledge base ────────────────────────────────────────────────────
+ *
+ * A section a book takes from a record reads as the book's own: same type, same ticks,
+ * same highlighters. The only sign of it is a thin rule down the margin, so the reader
+ * knows that changing these words changes them everywhere, and knows it before they ask.
+ */
+.sb-flow .sb-heading.sb-shared { position: relative; }
+.sb-flow .sb-heading.sb-shared::before {
+  content: "";
+  position: absolute;
+  left: -0.62em;
+  top: 0.16em;
+  bottom: 0.1em;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--sb-accent, var(--text-accent));
+  opacity: 0.28;
+}
+.sb-hang .sb-flow .sb-heading.sb-shared::before { left: calc(var(--sb-font) * -0.62); }
+
+.sb-ask-shared {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--text-accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.85;
+}
+.sb-ask-shared:empty { display: none; }

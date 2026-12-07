@@ -10,6 +10,7 @@
 
 import { setIcon } from 'obsidian';
 import { blurbs, parseScene, stateAt, type AnimNode, type Scene } from '../core/anim.ts';
+import { stillness, winOf } from './win.ts';
 
 const ROW = 74;      // the height of a row of boxes
 const GAP_Y = 30;
@@ -283,9 +284,10 @@ export class Player {
 
   /** The page this is on has been turned to, or away from. */
   private watch() {
-    const quiet = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const quiet = stillness(this.el);
     if (quiet) { this.show(this.scene.steps.length - 1, false); return; }
-    this.watcher = new IntersectionObserver(entries => {
+    const own = winOf(this.el) as Window & typeof globalThis;
+    this.watcher = new (own.IntersectionObserver ?? IntersectionObserver)(entries => {
       for (const e of entries) {
         if (e.isIntersecting && e.intersectionRatio > 0.45) {
           if (!this.seen) { this.seen = true; this.show(0, false); }
@@ -296,7 +298,7 @@ export class Player {
       }
     }, { threshold: [0, 0.45, 1] });
     this.watcher.observe(this.el);
-    this.sizer = new ResizeObserver(() => this.layout());
+    this.sizer = new (own.ResizeObserver ?? ResizeObserver)(() => this.layout());
     this.sizer.observe(this.stage);
   }
 

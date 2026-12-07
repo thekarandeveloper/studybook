@@ -143,6 +143,40 @@ edit, recolour or remove it. All of them are listed under **Notes** in the conte
 drawer, in reading order, with *Copy all as Markdown*. Choosing one turns to it and makes it
 blink for two seconds; a topic chosen from the contents blinks the same way.
 
+**Feedback.** The feedback button (a speech bubble with a heart) in the bottom right corner (or ⋯ → *Send feedback*
+when the pane is too narrow for it) opens a box: pick what kind it is, write it, and press
+**Send** (or ⌘↵). It reaches the developer by email, with your address if you want a reply.
+
+**Reading beside your work.** *Float the book, or put it back* (**⌘H**, the command
+palette, the ⋯ menu in the bar, or right-click a book in the library) puts the book, open
+at the paragraph you were reading, in a small window of its own in the bottom right corner
+of the screen, that stays above other applications — above a full-screen editor too,
+which is the point. **⌘H** in the floating book puts it back. At rest the window is just
+the page; drag its edge and the page grows or shrinks with it as you drag, keeping its
+shape. Made very narrow, the bar keeps only *Ask*, the page number and ⋯; turning,
+bookmarks and find move into ⋯, and the arrow keys still turn. Move the
+pointer in and the controls come: the window's own buttons, a strip at the top to drag it
+by with the book's name, *back into Obsidian* and the pin, and the bar at the foot. It
+reads a page at a time, like a phone: → moves the notebook across to its other page, → again
+turns it. The tab you floated it from waits, saying the book is in a floating window, with
+a button to bring it back there; closing the floating window brings it back too, at the
+page you had reached.
+
+**Go to a page.** Double-click the page number in the bar, type the page, press Enter.
+
+**A note without selecting first.** Right-click anywhere on a page: *Note on these words*
+when something is selected, and otherwise *Note on this passage* (or callout, table, code,
+list, heading) writes a sticky on the whole block under the pointer.
+
+**A note on a diagram or a picture.** A drawing and an embedded image have no words to
+select, so rest the pointer on one and the same bar comes up over it: the five colours mark the drawing, **Note** pins a
+sticky to it, **Ask** puts the whole diagram to Claude. (Right-click still offers *Note on
+this diagram* as well.) A marked drawing is outlined in its colour, and once something is
+written or said about it, it carries a numbered dot on its corner, counted in with the
+notes around it; clicking the dot, or Note again, reopens it. It is listed under **Notes**
+like the rest, under the drawing's own name, and it can hold a recording as any other note
+can.
+
 **Say it instead of writing it.** The microphone at the bottom of an open note records
 into that note. *Stop* keeps it, and the note then plays it back where it sits. A note
 holds as many recordings as you make, each on its own row with its own play and delete;
@@ -208,8 +242,45 @@ settings say. A new book is given its paper when it is made (*Notebook*, *Textbo
 drag them anywhere; Esc or a click elsewhere puts them down. Double-click a highlight for a
 handle at each end, and drag them to lay it over other words.
 
+**The knowledge base.** A topic that belongs to several books is written once, as a
+*record*, and every book reads it from there. A record is a note in `00. Knowledge/records/`
+named after the topic (`swift.witness-table.md`), whose `##` headings are its fields:
+*Definition*, *How it works*, *Example*, *Diagram*, *Pitfalls*, *Interview line*. A book
+asks for one on a line of its own:
+
+```
+### Witness tables
+
+![[swift.witness-table#Definition]]
+
+In this app it matters because the vault list holds 5,000 rows.
+```
+
+What you read is the record's words *as part of the note*: the same type, a tick of its
+own, highlighters and sticky notes on it, counted in the page count, found by search. The
+only sign is a thin rule in the margin, which says these words are read by other books too.
+Edit the record and every page that reads it is laid out again, at once.
+
+`![[id]]` without a field lays the whole record out, each field under a heading one level
+below the heading above it. An embed written inside a sentence stays a link: a field is a
+block, so it needs a line of its own. A field that is empty, or a record that is not there,
+is **left on the page exactly as you wrote it** — nothing disappears quietly.
+
+**Changing a shared section.** Ask with the words of a shared section selected and the
+panel says *Shared · swift.witness-table · also read by 4 other notes* before you type.
+Turn Edit on, ask for the change, and it is written into the record, not into the book in
+front of you — so every book that reads it changes with it, which is the whole point. A
+section that is partly shared (the record's words, then your own) is changed in the note as
+usual; the record's words go to Claude as the record's, to read and not to rewrite.
+
+The folder itself is never a book: it holds no cover, stands on no shelf, and is read only
+through the pages that lay it in. `00. Knowledge/Knowledge.base` is the table of every
+record, and `scripts/kb.py` is the tool — `kb find` before writing anything, `kb check`
+after. Settings has the folder's name, and emptying it turns records off altogether.
+
 **Settings.** Size, typeface, binding, one page / two / fit, justified text, whether every
-note opens a fresh spread, page turning, and what is left out of each book.
+note opens a fresh spread, page turning, what is left out of each book, and where the
+knowledge base keeps its records.
 
 ## Where your data is
 

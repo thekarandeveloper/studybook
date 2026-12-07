@@ -6,6 +6,7 @@
 import { Modal, setIcon, type App } from 'obsidian';
 import { sparkIcon } from './ask.ts';
 import { fitPicture } from '../core/fit.ts';
+import { stillness } from './win.ts';
 
 export interface ViewerOptions {
   /** Where the picture sits on the page, so it grows out of there. */
@@ -174,7 +175,7 @@ export class Viewer extends Modal {
     // It grows out of the page: drawn first exactly over the picture on the page, then
     // eased to fit while the room darkens behind it.
     const from = this.opts.from;
-    const motion = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const motion = !stillness(this.containerEl);
     if (from && from.width > 0 && motion) {
       // The stage has no size until the modal has been laid out: measured any earlier,
       // the picture is placed against nothing and the first frame throws it across the
@@ -235,7 +236,7 @@ export class Viewer extends Modal {
   // up, there may be nothing to go back into, and then it simply fades.
   close() {
     if (this.leaving) return;
-    if (!this.stage || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!this.stage || stillness(this.containerEl)) {
       super.close();
       return;
     }

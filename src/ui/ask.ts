@@ -17,8 +17,9 @@ import { confirm } from './confirm.ts';
 import { describe, locate, snapToWords } from '../core/anchors.ts';
 import { newAskId, uuid, wantsEdit, type Ask } from '../core/ask.ts';
 import { shapeOf, type EditPlan } from '../core/edit.ts';
+import { stillness } from './win.ts';
 import { parseName } from '../core/names.ts';
-import { joinPath, onDesktop, tempDir, writeFile } from '../core/claude.ts';
+import { joinPath, onDesktop, tempDir, wasStopped, writeFile } from '../core/claude.ts';
 import type { ReaderView } from './reader.ts';
 import { bodyText } from './annotate.ts';
 import { shotOf } from './shot.ts';
@@ -148,6 +149,7 @@ export class AskBar {
   private input!: HTMLTextAreaElement;
   private titleEl!: HTMLElement;
   private whereEl!: HTMLElement;
+  private sharedEl!: HTMLElement;
   private clipsEl!: HTMLElement;
   private picker!: HTMLInputElement;
   private here: { passage: Passage; ask: Ask } | null = null;
@@ -155,6 +157,9 @@ export class AskBar {
   private from: { el: HTMLElement | null; rect: DOMRect | null } = { el: null, rect: null };
   private leaveTimer = 0;
   private busy = false;
+  /** Stops the run in flight: the send button turns into this while it goes. */
+  private stopper: AbortController | null = null;
+  private sendBtn!: HTMLElement;
   private marked: HTMLElement | null = null;
   private clips: { name: string; path: string; url?: string }[] = [];
   /** A picture for each attached image, so a thread shows what was sent, not its name. */
@@ -165,6 +170,9 @@ export class AskBar {
   private editing = false;
   private editBtn!: HTMLElement;
   private plan: EditPlan | null = null;
+  /** Where the plan in hand has to be written: a knowledge record, when the section open is
+   *  shared. Null means the note in front, which is the usual case. */
+  private planTo: { path: string; id: string; used: number } | null = null;
   private moodTimer = 0;
   /** Folded away rather than closed: the thread is still here. */
   private rested = false;
@@ -200,6 +208,8 @@ export class AskBar {
     const names = head.createDiv({ cls: 'sb-ask-names' });
     this.titleEl = names.createDiv({ cls: 'sb-ask-quote' });
     this.whereEl = names.createDiv({ cls: 'sb-ask-where' });
+    // Said before a change is asked for, not after it was made somewhere unexpected.
+    this.sharedEl = names.createDiv({ cls: 'sb-ask-shared' });
     const shut = head.createEl('button', { cls: 'sb-ask-x', attr: { type: 'button', 'aria-label': 'Close' } });
     setIcon(shut, 'x');
     shut.onclick = () => this.close();
@@ -254,9 +264,10 @@ export class AskBar {
       const files = Array.from(e.clipboardData?.files || []);
       if (files.length) { e.preventDefault(); void this.take(files); }
     });
-    const send = tools.createEl('button', { cls: 'sb-ask-send', attr: { type: 'button', 'aria-label': 'Ask' } });
+    const send = this.sendBtn = tools.createEl('button', { cls: 'sb-ask-send', attr: { type: 'button', 'aria-label': 'Ask' } });
     setIcon(send, 'arrow-up');
-    send.onclick = () => void this.send();
+    // While a run goes the same button stops it, where the eye already is.
+    send.onclick = () => { if (this.stopper) this.stopper.abort(); else void this.send(); };
 
     // A click anywhere else, on the page or the desk, puts the bar away. Not a click on
     // the dot that opens a thread, and not on the bar itself.
@@ -290,6 +301,14 @@ export class AskBar {
     this.input.setAttr('placeholder', on ? 'Tell it what to change in the book…' : 'Ask anything about this…');
     this.hintEl.setText(on ? 'Enter to draft the change' : 'Enter to ask');
     this.input.focus();
+  }
+
+  /** The send button while a run goes: a stop button, lit, that ends it. */
+  private running(on: boolean) {
+    this.el.toggleClass('is-running', on);
+    this.sendBtn.empty();
+    setIcon(this.sendBtn, on ? 'square' : 'arrow-up');
+    this.sendBtn.setAttr('aria-label', on ? 'Stop' : 'Ask');
   }
 
   private grow() {
@@ -397,7 +416,7 @@ export class AskBar {
   /** Ask about a block: the whole callout, table, listing or diagram. */
   askBlock(el: HTMLElement, path: string) {
     this.mode = 'passage';
-    this.plan = null;
+    this.plan = null; this.planTo = null;
     const p = passageFromBlock(el, path);
     if (p) this.askAbout(p, el);
   }
@@ -413,7 +432,7 @@ export class AskBar {
       : null;
     const body = head?.closest<HTMLElement>('.sb-body') ?? bodies[0] ?? null;
     this.mode = 'chapter';
-    this.plan = null;
+    this.plan = null; this.planTo = null;
     this.askAbout({
       path,
       quote: heading || file,
@@ -427,7 +446,7 @@ export class AskBar {
   /** One box of a drawing, asked about by what it says. */
   askNode(path: string, text: string, around: string, anchor: HTMLElement | null) {
     this.mode = 'passage';
-    this.plan = null;
+    this.plan = null; this.planTo = null;
     this.askAbout({
       path, quote: text, prefix: '', suffix: '',
       heading: anchor ? headingOf(anchor) : '',
@@ -440,7 +459,7 @@ export class AskBar {
   /** Ask about what is selected. */
   askSelection(path: string, body: HTMLElement, start: number, end: number, rect: DOMRect | null = null, line: HTMLElement | null = null) {
     this.mode = 'passage';
-    this.plan = null;
+    this.plan = null; this.planTo = null;
     const text = bodyText(body);
     const w = snapToWords(text, start, end);
     const d = describe(text, w.start, w.end);
@@ -546,7 +565,7 @@ export class AskBar {
   // so it is clear what the answer belonged to.
   private startTransform(): string {
     // Asked for less motion: the panel only fades, from where it stands.
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 'translate(-50%, 0)';
+    if (stillness(this.el)) return 'translate(-50%, 0)';
     const rect = (this.from.el?.isConnected ? this.from.el.getBoundingClientRect() : null) || this.from.rect;
     const bar = this.el.getBoundingClientRect();
     if (!rect || !bar.width || !bar.height || (rect.width === 0 && rect.height === 0)) return 'translate(-50%, 26px) scale(0.92)';
@@ -571,6 +590,7 @@ export class AskBar {
       ? [h.passage.heading, file]
       : [file];
     this.whereEl.setText(where.filter(Boolean).join('  ·  ').slice(0, 70));
+    this.drawShared();
     window.clearTimeout(this.leaveTimer);
     const fresh = !this.open;
     // It comes to rest just above the toolbar, wherever that is, and in the middle of the
@@ -686,7 +706,9 @@ export class AskBar {
       void MarkdownRenderer.render(this.view.app, t.a, a, h.passage.path, this.view);
       if (i === h.ask.turns.length - 1 && !this.busy) {
         if (this.plan) this.drawPlan(this.plan);
-        else this.drawActions(t.a);
+        // A change already drafted, made or let go: its line says so, and there is nothing
+        // to save or to offer to make again.
+        else if (t.kind !== 'edit') this.drawActions(t.a);
       }
     }
     this.threadEl.scrollTop = this.threadEl.scrollHeight;
@@ -778,7 +800,8 @@ export class AskBar {
     // Asked to change the note with editing off, it answers by asking for it: one button,
     // which turns editing on and sends the same thing again as a change.
     const asked = h.ask.turns[h.ask.turns.length - 1]?.q || '';
-    if (!this.editing && wantsEdit(asked)) {
+    const last = h.ask.turns[h.ask.turns.length - 1];
+    if (!this.editing && last?.kind !== 'chapter' && wantsEdit(asked)) {
       const ask = this.threadEl.createDiv({ cls: 'sb-ask-allow' });
       ask.createDiv({ cls: 'sb-ask-allow-t', text: 'That is a change to the note. Allow editing and I will make it, and show you the change before anything is written.' });
       const go = ask.createEl('button', { cls: 'sb-ask-act is-primary', attr: { type: 'button' } });
@@ -851,7 +874,7 @@ export class AskBar {
     const no = acts.createEl('button', { cls: 'sb-ask-act', attr: { type: 'button' } });
     setIcon(no.createSpan({ cls: 'sb-ask-act-i' }), 'x');
     no.createSpan({ text: 'Leave it' });
-    no.onclick = () => { this.plan = null; this.drawThread(); };
+    no.onclick = () => { this.plan = null; this.planTo = null; this.drawThread(); };
   }
 
   /** One change, as the note reads now and as it would read. Removed words are shown
@@ -884,12 +907,18 @@ export class AskBar {
     this.busy = true;
     acts.addClass('is-busy');
     try {
-      const r = await this.view.plugin.applyToNote(h.passage.path, plan.edits);
+      const to = this.planTo;
+      const r = await this.view.plugin.applyToNote(to ? to.path : h.passage.path, plan.edits);
       if (r.done.length) {
-        this.plan = null;
+        this.plan = null; this.planTo = null;
+        const others = to ? to.used - 1 : 0;
         new Notice(r.missed.length
-          ? `${r.done.length} change${r.done.length === 1 ? '' : 's'} made, ${r.missed.length} did not fit the note any more.`
-          : 'The note has it.');
+          ? `${r.done.length} change${r.done.length === 1 ? '' : 's'} made, ${r.missed.length} did not fit the ${to ? 'record' : 'note'} any more.`
+          : to
+            ? others > 0
+              ? `${to.id} has it, and so do the ${others} other note${others === 1 ? '' : 's'} that read it.`
+              : `${to.id} has it.`
+            : 'The note has it.');
         // The page redraws itself when the file changes; the new words light up once it has.
         this.view.flashEdits(h.passage.path, r.done.map(e => e.replace));
       } else {
@@ -928,25 +957,73 @@ export class AskBar {
     }
   }
 
+  /** The section the panel is about, as the book names it. */
+  private headingHere(): string {
+    const h = this.here;
+    if (!h) return '';
+    const here = this.view.currentChapter();
+    return h.passage.heading || (here && here.path === h.passage.path ? here.heading : '');
+  }
+
+  /** Whether the section open is one the knowledge base holds, and who else reads it. */
+  private sharedHere(): { path: string; id: string; field: string; used: number } | null {
+    const h = this.here;
+    return h ? this.view.sharedAt(h.passage.path, this.headingHere()) : null;
+  }
+
+  /**
+   * Said in the panel's head, before anything is asked: these words are kept once and read
+   * by every book that needs them, so a change here is a change there.
+   */
+  private drawShared() {
+    const shared = this.sharedHere();
+    this.sharedEl.empty();
+    this.el.toggleClass('is-shared', !!shared);
+    if (!shared) return;
+    const others = shared.used - 1;
+    this.sharedEl.setText(others > 0
+      ? `Shared · ${shared.id} · also read by ${others} other note${others === 1 ? '' : 's'}`
+      : `Shared · ${shared.id}`);
+    this.sharedEl.setAttr('title',
+      `These words live in the knowledge base, in ${shared.path}. A change asked for here is written there, and every book that reads it changes with it.`);
+  }
+
   private async send() {
     const h = this.here;
     if (!h || this.busy) return;
     const q = this.input.value.trim();
+    // Edit off means edit off. This used to turn the switch on by itself whenever what was
+    // typed looked like an instruction, which is most of what gets typed in Hinglish
+    // ("ise chhota karo", "explain karo"): with Edit off the note was still rewritten, and
+    // the switch stayed on afterwards, so turning it off changed nothing. Asked for a
+    // change with Edit off, the answer offers to make it and one button sends it again as
+    // a change (see `drawActions`) — the reader is the one who turns it on.
     const clips = this.clips.map(c => c.path);
+    const kept = this.clips;
     this.input.value = '';
     this.clips = [];
     this.drawClips();
     this.grow();
     this.busy = true;
     this.el.addClass('is-busy');
-    h.ask.turns.push({ q: q || 'What does this mean here?', a: '', t: Date.now(), files: clips.length ? clips : undefined });
+    const stopper = this.stopper = new AbortController();
+    this.running(true);
+    const kind = this.editing ? 'edit' : this.mode === 'chapter' ? 'chapter' : 'ask';
+    h.ask.turns.push({ q: q || 'What does this mean here?', a: '', t: Date.now(), files: clips.length ? clips : undefined, kind });
     this.drawThread();
     let image: string | null = null;
     try {
       if (this.editing || this.mode === 'chapter') {
-        const here = this.view.currentChapter();
-        const heading = h.passage.heading || (here && here.path === h.passage.path ? here.heading : '');
-        const r = await this.view.plugin.runChapter(h.passage.path, heading, h.ask, q || 'What is this chapter about?', clips, this.editing);
+        const heading = this.headingHere();
+        // Words selected in the book go with it: "iski jagah callout use karo" is about them.
+        const selected = this.mode === 'chapter' ? '' : h.passage.quote;
+        // A section the knowledge base holds is asked about, and changed, where it lives:
+        // the record. Changing the book that reads it would only put a second copy back.
+        const shared = this.sharedHere();
+        this.planTo = shared ? { path: shared.path, id: shared.id, used: shared.used } : null;
+        const r = shared
+          ? await this.view.plugin.runChapter(shared.path, shared.field, h.ask, q || 'What is this chapter about?', clips, this.editing, selected, stopper.signal)
+          : await this.view.plugin.runChapter(h.passage.path, heading, h.ask, q || 'What is this chapter about?', clips, this.editing, selected, stopper.signal);
         // A plan with nothing in it is an answer, not a change: its reason is shown as text.
         this.plan = r.plan && r.plan.edits.length ? r.plan : null;
         // A plan is kept as the line that says what it does, so the thread reads as a
@@ -960,14 +1037,25 @@ export class AskBar {
         if ((this.view.plugin.data.settings.ask.screenshot && !h.passage.selection) || h.passage.diagram) {
           image = await shotOf(h.passage.el);
         }
-        const answer = await this.view.plugin.runAsk(h.passage, h.ask, q, image, clips);
+        const answer = await this.view.plugin.runAsk(h.passage, h.ask, q, image, clips, stopper.signal);
         h.ask.turns[h.ask.turns.length - 1].a = answer;
       }
     } catch (e) {
       h.ask.turns.pop();
-      new Notice(`Claude: ${(e as Error).message}`);
+      if (wasStopped(e)) {
+        // Stopped: the words go back in the field, to be changed and sent again.
+        this.input.value = q;
+        this.clips = kept;
+        this.drawClips();
+        this.grow();
+        this.ready();
+      } else {
+        new Notice(`Claude: ${(e as Error).message}`);
+      }
     } finally {
       this.busy = false;
+      this.stopper = null;
+      this.running(false);
       this.el.removeClass('is-busy');
       this.view.plugin.saveAsk(h.passage.path, h.ask);
       this.drawThread();

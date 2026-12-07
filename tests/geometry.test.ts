@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TEXT_SIZES, computeGeometry } from '../src/ui/geometry.ts';
+import { TEXT_SIZES, computeGeometry, sameGeometry } from '../src/ui/geometry.ts';
 
 const desk = (text?: number, zoom = 1) => computeGeometry(1400, 900, { layout: 'double', justify: false, zoom, text });
 
@@ -55,4 +55,16 @@ test('a small desktop window is not mistaken for a phone', () => {
   const small = computeGeometry(820, 520, { layout: 'auto', justify: false, zoom: 1, onPhone: false });
   const book = computeGeometry(1400, 900, { layout: 'auto', justify: false, zoom: 1 });
   assert.equal(small.sig, book.sig);
+});
+
+// Laying another part of a long note out runs the reader's layout again with the book at
+// exactly the same size. A piece cut out of a page only goes stale when the shape really
+// changed, which is what a bookmark opening in the middle of that layout depends on.
+test('the same desk gives the same shape, and a wider one does not', () => {
+  const opts = { layout: 'single' as const, justify: false, zoom: 1, text: 18 };
+  assert.ok(sameGeometry(computeGeometry(1200, 800, opts), computeGeometry(1200, 800, opts)));
+  assert.ok(!sameGeometry(computeGeometry(1200, 800, opts), computeGeometry(1400, 800, opts)));
+  assert.ok(!sameGeometry(computeGeometry(1200, 800, opts), computeGeometry(1200, 800, { ...opts, zoom: 1.2 })));
+  assert.ok(!sameGeometry(null, computeGeometry(1200, 800, opts)));
+  assert.ok(sameGeometry(null, null));
 });

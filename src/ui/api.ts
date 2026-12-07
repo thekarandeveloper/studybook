@@ -47,11 +47,23 @@ export interface Where {
   revise: boolean;
 }
 
+/** The last thing the reader asked for that did not work, so a person or an agent can see
+ *  why without opening the console. */
+export interface Trouble {
+  /** What was being done: "bookmark", say. */
+  what: string;
+  /** Why it did not work, in one line. */
+  why: string;
+  when: string;
+}
+
 export interface Status {
   version: number;
   written: string;
   reading: Where | null;
   books: BookInfo[];
+  /** Absent while nothing has gone wrong this session. */
+  trouble?: Trouble;
 }
 
 export class StudyBookApi {
@@ -66,7 +78,7 @@ export class StudyBookApi {
     const s = this.plugin.data.settings;
     const shelf = buildBook(
       this.app.vault.getMarkdownFiles().map(f => f.path),
-      { root: '', exclude: [], alwaysSkip: s.alwaysSkip, order: [] },
+      { root: '', exclude: [], alwaysSkip: s.alwaysSkip, knowledge: this.plugin.knowledge.where(), order: [] },
       this.app.vault.getName(),
     );
     return shelf.nodes
@@ -108,7 +120,9 @@ export class StudyBookApi {
 
   /** The whole picture at once: the same thing written to .studybook/status.json. */
   status(): Status {
-    return { version: API_VERSION, written: new Date().toISOString(), reading: this.where(), books: this.books() };
+    const out: Status = { version: API_VERSION, written: new Date().toISOString(), reading: this.where(), books: this.books() };
+    if (this.plugin.trouble) out.trouble = this.plugin.trouble;
+    return out;
   }
 
   // ── doing ─────────────────────────────────────────────────────────────
@@ -160,7 +174,7 @@ export class StudyBookApi {
     const cfg = this.plugin.book(root);
     const book = buildBook(
       this.app.vault.getMarkdownFiles().map(f => f.path),
-      { root, exclude: cfg.exclude, alwaysSkip: s.alwaysSkip, order: cfg.order },
+      { root, exclude: cfg.exclude, alwaysSkip: s.alwaysSkip, knowledge: this.plugin.knowledge.where(), order: cfg.order },
       root ? root.split('/').pop()! : this.app.vault.getName(),
     );
     return book.files;

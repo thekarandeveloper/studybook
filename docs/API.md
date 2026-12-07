@@ -116,17 +116,95 @@ Remember to percent-encode: spaces become `%20`, and folder names here usually h
   "reading": { "root": "1. Swift", "note": "1. Swift/014-Optionals.md",
                "page": 37, "total": 288, "counting": false, "revise": true },
   "books": [ { "root": "1. Swift", "title": "Swift", "notes": 105,
-               "topics": 892, "done": 311, "archived": false } ]
+               "topics": 892, "done": 311, "archived": false } ],
+  "trouble": { "what": "bookmark", "why": "Diagram: You press Save — \"dia:1\" is not in 001-Proton Clone.md any more",
+               "when": "2026-11-26T11:19:58.004Z" }
 }
 ```
 
-Rewritten when progress changes, when the plugin loads, and on any URL action. It is a
+`trouble` is the last thing the reader asked for that did not work, and why, in one line.
+It is absent until something does. It is there so a person — or an agent helping them —
+can see what happened without opening the developer console.
+
+Rewritten when progress changes, when the plugin loads, on any URL action, and when
+something goes wrong. It is a
 **report, not a source of truth**: delete it and nothing is lost, it comes back. Never
 write to it, and never write to `data.json` while Obsidian is running, because the plugin
 keeps its own copy in memory and will overwrite yours.
 
 If you want to read the full picture rather than the summary, read
 `.studybook/data.json`. Its shape is `Data` in `src/main.ts`.
+
+---
+
+## 4. The knowledge base
+
+A topic that belongs to several books is written once, as a **record**, and read from there
+by every book that needs it. The records are notes in `00. Knowledge/records/`, one per
+topic, named after it: `swift.witness-table.md`. Their `##` headings are the fields.
+
+A book asks for one on a line of its own:
+
+```
+![[swift.witness-table#Definition]]      one field
+![[swift.witness-table]]                 every field, each under a heading
+```
+
+StudyBook replaces those lines with the record's own Markdown **before it reads the note at
+all**, so what follows is true of a record's words exactly as it is of words typed into the
+note: they have a heading and a tick, they are counted in the page count, search finds
+them, a highlighter marks them, and Ask answers about them.
+
+### What that means for a script or an agent
+
+- **Read the note, not the page.** `app.vault.read(file)` gives you the note as it is on
+  disk, with the `![[…]]` lines. What the reader sees is
+  `app.plugins.plugins.studybook.knowledge.text(file)`.
+- **`sb.topics(path)` counts a record's fields as topics of the note**, because they are:
+  each one has a tick. The order is the order on the page.
+- **Write a change where the words live.** A change to a shared section belongs in the
+  record's file, not in the book that reads it. Writing it into the book would put a second
+  copy of the topic back in the vault, which is the thing the base exists to stop.
+- **The folder is not a book.** It is in no book, on no shelf, and in no page count. Rename
+  it in Settings; empty the setting and records are off.
+- **Nothing disappears.** A record that is not there, a field that is empty, an embed
+  written inside a sentence: each is left on the page exactly as it was written. `kb check`
+  lists them.
+
+### The tool
+
+`scripts/kb.py` in this repo, against the vault at `$STUDY_VAULT` (or the Study vault in
+iCloud by default):
+
+| Command | What it does |
+|---|---|
+| `kb find <words>` | what the base already says. **Run this before writing anything** |
+| `kb show <id> [--field F]` | a record, whole or one field |
+| `kb new <id> --title …` | an empty record from the template |
+| `kb check [--strict]` | ids, fields, needs, and every embed in every book |
+| `kb index` | writes `used_by` back into each record's frontmatter |
+| `kb report [--term …]` | topics explained in more than one note |
+| `kb adopt --id … --field … --from "note#heading"` | moves a passage into a record |
+| `kb undo [--list]` | puts the last change back |
+
+`adopt` is a dry run unless you pass `--apply`. When it does write, it copies both files
+into `~/Backups/Study-vault/kb/<when>/` first, writes the record, checks the record holds
+the passage **character for character**, and only then replaces the passage with the embed.
+If any of that fails, both files are put back as they were. A field that is already written,
+differently, is never overwritten: the second version goes under `To merge` with a line
+saying where it came from, and `kb undo` walks the changes back one at a time.
+
+### In the plugin
+
+```ts
+const kb = app.plugins.plugins.studybook.knowledge;
+kb.on                       // false when the setting is empty
+kb.where()                  // "00. Knowledge"
+kb.all()                    // every record, by id
+kb.get("swift.witness-table")
+await kb.text(file)         // the note as it is read
+kb.usedBy("swift.witness-table")   // the notes that embed it
+```
 
 ---
 
@@ -143,3 +221,5 @@ If you want to read the full picture rather than the summary, read
   whole vault read as one book.
 - **Ask before ticking.** `done` is a record of what a person has studied. Writing to it
   on their behalf, without being asked to, makes their own progress a lie.
+- **Look a topic up before writing it.** `kb find <topic>`. A topic the knowledge base
+  already holds is embedded, not retyped; see section 4.
