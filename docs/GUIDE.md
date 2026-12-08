@@ -156,7 +156,10 @@ the page; drag its edge and the page grows or shrinks with it as you drag, keepi
 shape. Made very narrow, the bar keeps only *Ask*, the page number and ⋯; turning,
 bookmarks and find move into ⋯, and the arrow keys still turn. Move the
 pointer in and the controls come: the window's own buttons, a strip at the top to drag it
-by with the book's name, *back into Obsidian* and the pin, and the bar at the foot. It
+by with the book's name, *back into Obsidian* and the pin, and the bar at the foot. On a Mac, Obsidian's Dock icon
+blinks once as the book takes its place over full-screen apps. If the book still stays
+behind when an app goes full screen, turn off ⋯ → *Keep Obsidian in the Dock*: Obsidian then
+leaves the Dock and the menu bar while the book floats, and both come back with the book. It
 reads a page at a time, like a phone: → moves the notebook across to its other page, → again
 turns it. The tab you floated it from waits, saying the book is in a floating window, with
 a button to bring it back there; closing the floating window brings it back too, at the
@@ -245,7 +248,8 @@ handle at each end, and drag them to lay it over other words.
 **The knowledge base.** A topic that belongs to several books is written once, as a
 *record*, and every book reads it from there. A record is a note in `00. Knowledge/records/`
 named after the topic (`swift.witness-table.md`), whose `##` headings are its fields:
-*Definition*, *How it works*, *Example*, *Diagram*, *Pitfalls*, *Interview line*. A book
+*Definition*, *When we use*, *Remember*, *How it works*, *Example*, *Diagram*,
+*Interview line*. A book
 asks for one on a line of its own:
 
 ```

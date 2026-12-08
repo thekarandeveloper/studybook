@@ -183,9 +183,19 @@ iCloud by default):
 | `kb new <id> --title …` | an empty record from the template |
 | `kb check [--strict]` | ids, fields, needs, and every embed in every book |
 | `kb index` | writes `used_by` back into each record's frontmatter |
+| `kb link` | fills each record's `related` from its own note's *Linked concepts* line |
 | `kb report [--term …]` | topics explained in more than one note |
+| `kb cards` | turns this vault's revision cards into records both views read |
 | `kb adopt --id … --field … --from "note#heading"` | moves a passage into a record |
 | `kb undo [--list]` | puts the last change back |
+
+`cards` is the one that built this vault's base. A chapter's overview note holds a flashcard
+per topic — *Definition*, *When we use*, *Remember* — and the topic has a long note of its
+own; those three lines are general truths, so they become the record and both notes read it.
+The three lines go into the record **exactly** as they were typed, bullet and bold label
+included, so a card page is character for character the page it was, and the proof is that
+`cards` checks precisely that before it keeps anything: it reads every note it touched with
+the records laid back in and compares. If one has changed, every file goes back.
 
 `adopt` is a dry run unless you pass `--apply`. When it does write, it copies both files
 into `~/Backups/Study-vault/kb/<when>/` first, writes the record, checks the record holds

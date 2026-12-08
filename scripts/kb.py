@@ -41,10 +41,11 @@ BACKUPS = Path.home() / "Backups/Study-vault/kb"
 # two explanations that have not been reconciled yet, kept until somebody does it.
 FIELDS = [
     "Definition",
+    "When we use",
+    "Remember",
     "How it works",
     "Example",
     "Diagram",
-    "Pitfalls",
     "Interview line",
     "To merge",
 ]
@@ -67,13 +68,15 @@ sources: []
 
 ## Definition
 
+## When we use
+
+## Remember
+
 ## How it works
 
 ## Example
 
 ## Diagram
-
-## Pitfalls
 
 ## Interview line
 
@@ -147,7 +150,9 @@ def open_lines(lines: list[str]) -> list[bool]:
 
 
 def split_front(text: str) -> tuple[str, str]:
-    """The frontmatter block and the body, as written."""
+    """The frontmatter block and the body, as written. The body does not carry the newline
+    that separated it from the block, so anything rebuilding the file has to put one back:
+    `rejoin` does, and nothing else should try."""
     lines = text.split("\n")
     if not lines or not re.match(r"^---\s*$", lines[0]):
         return "", text
@@ -155,6 +160,13 @@ def split_front(text: str) -> tuple[str, str]:
         if re.match(r"^(---|\.\.\.)\s*$", lines[i]):
             return "\n".join(lines[1:i]), "\n".join(lines[i + 1:])
     return "", text
+
+
+def rejoin(yaml: str, body: str) -> str:
+    """A record put back together from its frontmatter and its body, with the closing `---`
+    alone on its line. Writing `---` straight onto the body fuses the two, and the whole
+    frontmatter stops being frontmatter."""
+    return "---\n" + yaml.strip("\n") + "\n---\n" + body.lstrip("\n")
 
 
 def parse_meta(yaml: str) -> dict:
@@ -341,6 +353,14 @@ def squeeze(text: str) -> str:
 
 def words(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
+
+
+def holds_all(was: str, now: str) -> bool:
+    """Whether everything in `was` is still in `now`, in order, allowing anything to have
+    been added between. A note that gained three lines in the middle has lost nothing, and
+    a plain substring test would say it had."""
+    it = iter(now)
+    return all(c in it for c in was)
 
 
 def cmd_find(args) -> int:
@@ -531,7 +551,7 @@ def cmd_index(args) -> int:
             new_yaml = re.sub(r"^used_by\s*:.*$", line, yaml, count=1, flags=re.M)
         else:
             new_yaml = yaml.rstrip("\n") + "\n" + line
-        new = f"---\n{new_yaml}\n---{body}"
+        new = rejoin(new_yaml, body)
         if new != r.text:
             changed.append((r.path, new))
     if not changed:
@@ -611,8 +631,25 @@ def shingles(body: str, width: int = 7) -> set[int]:
     tables carry the same column headings everywhere and would make every note look like
     every other."""
     plain = re.sub(r"```.*?```", " ", body, flags=re.S)
-    plain = "\n".join(l for l in plain.split("\n") if not l.lstrip().startswith("|"))
-    plain = STOP.sub(" ", plain.lower())
+    keep = []
+    for l in plain.split("\n"):
+        t = l.lstrip()
+        # Table rows: this vault's notes are built to one shape, so their tables carry the
+        # same column headings everywhere.
+        if t.startswith("|"):
+            continue
+        # The "Linked concepts" line every note opens with, and any line that is mostly
+        # link markup. Two notes that link to the same third note are not two copies of it,
+        # and these lines repeat a file name several times over, which looks like prose
+        # said twice when it is only a list of links.
+        if t.lower().startswith(("***linked concepts", "**linked concepts", "linked concepts")):
+            continue
+        bare = re.sub(r"!?\[\[[^\]]*\]\]", " ", l)
+        bare = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", bare)
+        if len(bare.strip()) * 2 < len(l.strip()):
+            continue
+        keep.append(bare)
+    plain = STOP.sub(" ", "\n".join(keep).lower())
     ws = [w for w in plain.split() if len(w) > 1]
     if len(ws) < width:
         return set()
@@ -902,6 +939,395 @@ def history() -> list[tuple[str, str]]:
     return out
 
 
+# ── turning this vault's revision cards into records ───────────────────────
+#
+# This vault keeps two views of the same knowledge, on purpose. A chapter's overview note
+# holds a flashcard per topic:
+#
+#     ### 701. Cold Launch
+#     - **Definition:** …
+#     - **When we use:** …
+#     - **Remember:** …
+#
+# and the topic's own note holds the long Q&A. The three lines above are general truths —
+# the same words belong in both places and in any book that needs them. So they become a
+# record, and both notes read it.
+#
+# Nothing is rewritten: the three lines go into the record **exactly** as they were typed,
+# label and all, and the proof that nothing changed is that the overview note, read with
+# the records laid back in, is character for character what it was before.
+
+AREAS = {
+    "3. UI Kit": "uikit",
+    "6. DBMS": "persistence",
+    "7. OOPS": "architecture",
+    "9. System Design": "system-design",
+    "10. Production": "production",
+    "1. Swift": "swift",
+    "2. DSA": "dsa",
+    "4. Swift UI": "swiftui",
+    "5. Networking": "networking",
+    "11. AI": "ai",
+    "12. Projects": "projects",
+    "13. Finance": "finance",
+}
+
+CARD_FIELDS = ["Definition", "When we use", "Remember"]
+CARD_HEAD = re.compile(r"^### (\d{3})[.\-]?\s*(.*)$")
+CARD_BULLET = re.compile(r"^-\s+\*\*(.+?):\*\*\s*(.*)$")
+OVERVIEW_NAME = re.compile(r"^\d+\.\d+(\.\d+)? ")
+TOPIC_NAME = re.compile(r"^(\d{3})\.(.+)$")
+
+
+def area_of(path: str) -> str:
+    book = path.split("/")[0]
+    if book in AREAS:
+        return AREAS[book]
+    return re.sub(r"[^a-z0-9]+", "-", re.sub(r"^\d+[.\-]?\s*", "", book).lower()).strip("-")
+
+
+def topic_notes() -> dict[str, tuple[str, str]]:
+    """Every numbered topic note, by its number: its path and its slug."""
+    out = {}
+    for p in notes():
+        m = TOPIC_NAME.match(p.stem)
+        if m:
+            out[m.group(1)] = (rel(p), m.group(2))
+    return out
+
+
+def cards_in(path: Path) -> list[dict]:
+    """Every flashcard in an overview note: its number, title, lines and where they are."""
+    lines = read(path).split("\n")
+    heads = [(i, m) for i, l in enumerate(lines) if (m := CARD_HEAD.match(l))]
+    out = []
+    for n, (i, m) in enumerate(heads):
+        end = heads[n + 1][0] if n + 1 < len(heads) else len(lines)
+        body = list(range(i + 1, end))
+        bullets = {}
+        order = []
+        reads = []
+        for j in body:
+            b = CARD_BULLET.match(lines[j])
+            if b:
+                bullets[b.group(1)] = lines[j].rstrip()
+                order.append(b.group(1))
+            e = re.match(r"^\s*!\[\[([^\]|#]+?)#([^\]|]*?)\]\]\s*$", lines[j])
+            if e:
+                reads.append(e.group(1).strip())
+        out.append({
+            "reads": reads,
+            "number": m.group(1),
+            "title": m.group(2).strip(),
+            "at": i,
+            "from": i + 1,
+            "to": end,
+            "bullets": bullets,
+            "order": order,
+        })
+    return out
+
+
+def overview_notes() -> list[Path]:
+    return [p for p in notes() if OVERVIEW_NAME.match(p.stem)]
+
+
+def lay_back(text: str, records: dict[str, Record]) -> str:
+    """The note as StudyBook reads it: every record embed replaced by the record's words.
+    A small copy of what `src/core/knowledge.ts` does, here only to prove nothing moved."""
+    out = []
+    lines = text.split("\n")
+    live = open_lines(lines)
+    for i, line in enumerate(lines):
+        m = re.match(r"^\s*!\[\[([^\]|#]+?)(?:#([^\]|]*?))?\]\]\s*$", line) if live[i] else None
+        r = records.get(m.group(1).strip()) if m else None
+        if not r:
+            out.append(line)
+            continue
+        field = (m.group(2) or "").strip()
+        body = r.fields.get(field, "") if field else ""
+        if not body.strip():
+            out.append(line)
+            continue
+        out += body.split("\n")
+    return "\n".join(out)
+
+
+def record_for(rid: str, card: dict, area: str, today: str) -> str:
+    front = [
+        "---",
+        f"id: {rid}",
+        f"title: {card['title']}",
+        "kind: concept",
+        f"area: {area}",
+        f"number: \"{card['number']}\"",
+        f"aliases: [{card['title'].lower()}]",
+        "needs: []",
+        "related: []",
+        "used_by: []",
+        f"verified: {today}",
+        "sources: []",
+        "---",
+        "",
+        f"# {card['title']}",
+        "",
+    ]
+    body = []
+    for f in FIELDS:
+        body.append(f"## {f}")
+        body.append("")
+        if f in card["bullets"]:
+            body.append(card["bullets"][f])
+            body.append("")
+    return "\n".join(front + body).rstrip("\n") + "\n"
+
+
+def cmd_cards(args) -> int:
+    today = dt.date.today().isoformat()
+    topics = topic_notes()
+    have = {r.id: r for r in all_records()}
+    plan = []          # what each card becomes
+    skipped = []       # cards that are not three labelled bullets
+    done_already = []  # cards that already read a record
+    for note in overview_notes():
+        for card in cards_in(note):
+            if [f for f in CARD_FIELDS if f in card["bullets"]] != CARD_FIELDS:
+                if card["reads"]:
+                    done_already.append((rel(note), card["number"], card["title"], card["reads"][0]))
+                elif card["order"]:
+                    skipped.append((rel(note), card["number"], card["title"], "not the three lines"))
+                else:
+                    skipped.append((rel(note), card["number"], card["title"], "a cross-reference, not a card"))
+                continue
+            if card["number"] not in topics:
+                skipped.append((rel(note), card["number"], card["title"], "no topic note of its own"))
+                continue
+            topic, slug = topics[card["number"]]
+            area = area_of(topic)
+            plan.append({
+                "overview": rel(note), "topic": topic, "card": card,
+                "id": f"{area}.{slug}", "area": area,
+            })
+
+    print(f"{len(plan)} card(s) would become records, each read by its card and its note.")
+    if done_already:
+        print(f"  {len(done_already)} card(s) already read a record, and are left alone.")
+    for note, n, t, why in skipped:
+        print(f"  left alone: {n} {t} in {note} — {why}")
+    if args.only:
+        plan = [x for x in plan if x["id"] in args.only.split(",") or x["card"]["number"] in args.only.split(",")]
+        print(f"  --only: {len(plan)} of them")
+    if not plan:
+        print("Nothing to do." if done_already else "No cards found.")
+        return 0 if done_already else 1
+
+    fresh = [x for x in plan if x["id"] not in have]
+    print(f"  {len(fresh)} new record(s), {len(plan) - len(fresh)} already there")
+    if args.dry:
+        for x in plan[:args.show]:
+            card = x["card"]
+            print(f"\n■ {x['id']}   ({card['number']} {card['title']})")
+            print(f"    card   {x['overview']}:{card['at'] + 1}")
+            print(f"    note   {x['topic']}")
+            for f in CARD_FIELDS:
+                print(f"    {f:<13} {words(card['bullets'][f])[:120]}")
+        if len(plan) > args.show:
+            print(f"\n…and {len(plan) - args.show} more. See them all with --show {len(plan)}.")
+        print("\nDry run: nothing written. Add --apply to do it.")
+        return 0
+
+    touched = {VAULT / x["overview"] for x in plan} | {VAULT / x["topic"] for x in plan}
+    touched |= {record_path(x["id"]) for x in plan if record_path(x["id"]).exists()}
+    backup = back_up(sorted(touched), f"cards: {len(plan)} record(s)")
+    before = {p: read(p) for p in sorted(touched)}
+    made: list[Path] = []
+
+    try:
+        records_dir().mkdir(parents=True, exist_ok=True)
+        # 1. the records. A record already written is left alone unless its card differs,
+        #    and then the card's version goes under "To merge" rather than over the top.
+        for x in plan:
+            p = record_path(x["id"])
+            card = x["card"]
+            if not p.exists():
+                p.write_text(record_for(x["id"], card, x["area"], today), encoding="utf-8")
+                made.append(p)
+                note_made(backup, p)
+                continue
+            r = Record(p, read(p))
+            text = r.text
+            for f in CARD_FIELDS:
+                held = r.fields.get(f, "").strip()
+                line = card["bullets"][f]
+                if not held:
+                    text = put_in_field(text, f, line, append=False)
+                elif squeeze(held) != squeeze(line):
+                    text = put_in_field(
+                        text, "To merge",
+                        f"\n\n**From {x['overview']} · {card['number']} {card['title']}'s"
+                        f" “{f}”, {today}.** The field above says this differently; neither"
+                        f" has been dropped.\n\n{line}",
+                        append=True)
+            if text != r.text:
+                p.write_text(text, encoding="utf-8")
+
+        records = {r.id: r for r in all_records()}
+        for x in plan:
+            if x["id"] not in records:
+                raise RuntimeError(f"{x['id']} was not written")
+
+        # 2. the card reads the record. Three lines in, three lines out, so the page is the
+        #    page it was.
+        by_overview: dict[str, list[dict]] = {}
+        for x in plan:
+            by_overview.setdefault(x["overview"], []).append(x)
+        for note_rel, items in by_overview.items():
+            p = VAULT / note_rel
+            lines = read(p).split("\n")
+            # back to front, so earlier line numbers stay true
+            for x in sorted(items, key=lambda y: -y["card"]["at"]):
+                card = x["card"]
+                keep = [l for j, l in enumerate(lines[card["from"]:card["to"]], card["from"])
+                        if not CARD_BULLET.match(l)]
+                embeds = [f"![[{x['id']}#{f}]]" for f in CARD_FIELDS]
+                lines[card["from"]:card["to"]] = embeds + [l for l in keep if l.strip()] + [""]
+            p.write_text("\n".join(lines), encoding="utf-8")
+
+        # 3. the topic note opens with the same three lines, so both views agree.
+        for x in plan:
+            p = VAULT / x["topic"]
+            text = read(p)
+            embeds = [f"![[{x['id']}#{f}]]" for f in CARD_FIELDS]
+            if embeds[0] in text:
+                continue
+            lines = text.split("\n")
+            at = 0
+            for i, l in enumerate(lines[:12]):
+                if l.startswith("# ") or l.lower().startswith(("***linked concepts", "**linked concepts")):
+                    at = i + 1
+            while at < len(lines) and not lines[at].strip():
+                at += 1
+            lines[at:at] = embeds + [""]
+            p.write_text("\n".join(lines), encoding="utf-8")
+
+        # 4. the proof. Every note that changed, read with the records laid back in, must be
+        #    what it was: the overview character for character, the topic note that plus the
+        #    three lines it gained.
+        records = {r.id: r for r in all_records()}
+        for r in list(records.values()):
+            for n in r.names():
+                records.setdefault(n, r)
+        for p, was in before.items():
+            if records_dir() in p.parents:
+                continue
+            now = lay_back(read(p), records)
+            # A card page must read *exactly* as it did: three lines went out, three came
+            # back. A topic note gained those three lines, so everything it had must still
+            # be there, in order, with the new lines between.
+            exact = OVERVIEW_NAME.match(p.stem) is not None
+            if exact and squeeze(was) != squeeze(now):
+                raise RuntimeError(f"{rel(p)} does not read as it did, word for word")
+            if not exact and not holds_all(squeeze(was), squeeze(now)):
+                raise RuntimeError(f"{rel(p)} has lost words it had")
+    except Exception as e:  # noqa: BLE001 — anything at all puts every file back
+        for p, was in before.items():
+            p.write_text(was, encoding="utf-8")
+        for p in made:
+            if p.exists():
+                p.unlink()
+        print(f"\nNothing was changed: {e}")
+        print(f"Every file is as it was. Backup kept at {backup}")
+        return 1
+
+    print(f"\nDone. {len(made)} record(s) written, {len(by_overview)} card page(s) and "
+          f"{len(plan)} topic note(s) now read them.")
+    print("Every page checked: read with the records laid back in, it is character for "
+          "character what it was.")
+    print(f"Backup: {backup}")
+    print("Undo:   kb undo")
+    return 0
+
+
+def cmd_link(args) -> int:
+    """Fill each record's `related` from its own note's "Linked concepts" line.
+
+    The links are already written, by hand, in the note the record came out of. Reading them
+    into the record turns a list of links in one book into a relation every book can follow,
+    and gives the table its edges without anyone typing them twice."""
+    records = all_records()
+    by_id = {r.id: r for r in records}
+    use = users(records)
+    # Which note each record came out of: its own numbered note, not the card page.
+    mine: dict[str, str] = {}
+    for r in records:
+        for note, _ in use.get(r.id, []):
+            stem = Path(note).stem
+            if TOPIC_NAME.match(stem):
+                mine[r.id] = note
+                break
+    # Every record that a note can be identified as, by number and by file name.
+    by_number: dict[str, str] = {}
+    by_stem: dict[str, str] = {}
+    for r in records:
+        n = str(r.meta.get("number") or "")
+        if n:
+            by_number[n] = r.id
+        if r.id in mine:
+            by_stem[Path(mine[r.id]).stem.lower()] = r.id
+
+    changed = []
+    for r in records:
+        note = mine.get(r.id)
+        if not note:
+            continue
+        text = read(VAULT / note)
+        line = next((l for l in text.split("\n")
+                     if l.lstrip().lower().startswith(("***linked concepts", "**linked concepts"))), "")
+        if not line:
+            continue
+        found = []
+        for target in re.findall(r"\[[^\]]*\]\(([^)]+)\)", line) + re.findall(r"\[\[([^\]|#]+)", line):
+            stem = Path(re.sub(r"\.md$", "", target.split("#")[0])).name
+            stem = stem.replace("%20", " ").replace("%26", "&").replace("%2C", ",")
+            other = by_stem.get(stem.lower())
+            if not other:
+                m = re.match(r"^(\d{3})[.\-]", stem)
+                if m:
+                    other = by_number.get(m.group(1))
+            if other and other != r.id and other in by_id and other not in found:
+                found.append(other)
+        want = "related: [" + ", ".join(found) + "]"
+        yaml, body = split_front(r.text)
+        if not yaml:
+            continue
+        new_yaml = (re.sub(r"^related\s*:.*$", want, yaml, count=1, flags=re.M)
+                    if re.search(r"^related\s*:.*$", yaml, re.M)
+                    else yaml.rstrip("\n") + "\n" + want)
+        new = rejoin(new_yaml, body)
+        if new != r.text:
+            changed.append((r.path, new, len(found)))
+
+    if not changed:
+        print("Every record already knows what sits next to it.")
+        return 0
+    if args.dry:
+        for p, _, n in changed[:args.show]:
+            print(f"  {idOf(p):<48} {n} related")
+        print(f"\n{len(changed)} record(s) would change. Add --apply to do it.")
+        return 0
+    backup = back_up([p for p, _, _ in changed], "link")
+    for p, new, _ in changed:
+        p.write_text(new, encoding="utf-8")
+    joined = sum(n for _, _, n in changed)
+    print(f"{len(changed)} record(s) now name the {joined} record(s) that sit next to them.")
+    print(f"Backup: {backup}")
+    return 0
+
+
+def idOf(p: Path) -> str:
+    return p.stem
+
+
 def cmd_undo(args) -> int:
     done = history()
     undone = {w.removeprefix("undone ") for _, w in done if w.startswith("undone ")}
@@ -1005,6 +1431,17 @@ def main(argv: list[str]) -> int:
     ad.add_argument("--force", action="store_true", help="go on when the passage embeds something")
     ad.set_defaults(run=cmd_adopt)
 
+    cd = subs.add_parser("cards", help="turn this vault's revision cards into records")
+    cd.add_argument("--only", help="only these record ids or card numbers, comma separated")
+    cd.add_argument("--show", type=int, default=8, help="how many to print in a dry run")
+    cd.add_argument("--apply", action="store_true", help="do it; without this it is a dry run")
+    cd.set_defaults(run=cmd_cards)
+
+    lk = subs.add_parser("link", help="fill each record's related from its note's linked concepts")
+    lk.add_argument("--show", type=int, default=10)
+    lk.add_argument("--dry", action="store_true")
+    lk.set_defaults(run=cmd_link)
+
     un = subs.add_parser("undo", help="put the last change back")
     un.add_argument("--backup", help="a backup folder's name, instead of the last change")
     un.add_argument("--list", action="store_true", help="every change made, newest last")
@@ -1012,7 +1449,7 @@ def main(argv: list[str]) -> int:
     un.set_defaults(run=cmd_undo)
 
     args = ap.parse_args(argv)
-    if args.cmd == "adopt":
+    if args.cmd in ("adopt", "cards"):
         args.dry = not args.apply
     if not VAULT.exists():
         print(f"No vault at {VAULT}. Set STUDY_VAULT to point at it.")

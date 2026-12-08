@@ -149,9 +149,9 @@ test('the note reads as one note: its headings are its own plus the record\'s', 
 
 test('nothing is dropped: a record or field that is not there stays on the page', () => {
   const r = parseRecord('00. Knowledge/records/a.md', '## Definition\n\nA thing.\n');
-  const out = expandRecords('![[a#Pitfalls]]\n\n![[a#Definition]]\n', lookupOf(r));
-  assert.equal(out.text, '![[a#Pitfalls]]\n\nA thing.\n');
-  assert.deepEqual(out.missing.map(m => m.raw), ['![[a#Pitfalls]]']);
+  const out = expandRecords('![[a#Nowhere]]\n\n![[a#Definition]]\n', lookupOf(r));
+  assert.equal(out.text, '![[a#Nowhere]]\n\nA thing.\n');
+  assert.deepEqual(out.missing.map(m => m.raw), ['![[a#Nowhere]]']);
 });
 
 test('an empty field is treated as not there', () => {

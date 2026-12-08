@@ -23,13 +23,20 @@
 //
 // Nothing here touches Obsidian: the caller hands in the records, this does the text.
 
-/** The fields a record holds, in the order a whole-record embed lays them out. */
+/**
+ * The fields a record holds, in the order a whole-record embed lays them out.
+ *
+ * The first three are this vault's own flashcard: what the thing is, when it is reached
+ * for, and the one thing that bites. They are written as the vault writes them, label and
+ * all, so a card that reads all three looks exactly as it did when it was typed by hand.
+ */
 export const FIELDS = [
   'Definition',
+  'When we use',
+  'Remember',
   'How it works',
   'Example',
   'Diagram',
-  'Pitfalls',
   'Interview line',
   'To merge',
 ] as const;

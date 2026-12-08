@@ -3,6 +3,19 @@
 All notable changes to StudyBook. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **The floating book over a full-screen app.** It stayed behind on its own desktop when
+  another app went full screen, because the one step macOS asks for was being skipped: the
+  app has to be out of the Dock, for a moment, while the window says it belongs on every
+  desktop. That step is taken now, the window can no longer go full screen itself (which
+  macOS treats as the opposite), and Obsidian's Dock icon is put back straight after,
+  without taking the focus from what you went on to. Where a Mac will not keep the book
+  there with Obsidian in the Dock, ⋯ → *Keep Obsidian in the Dock* off keeps it there with
+  Obsidian out of the Dock and the menu bar until the book goes back.
+
 ## [1.3.2]
 
 ### Added
@@ -14,8 +27,8 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 - **The knowledge base: one topic, written once.** A topic that belongs to several books is
   written as a *record* in `00. Knowledge/records/` — one note per topic, named after it
-  (`swift.witness-table.md`), with its `##` headings as its fields: *Definition*, *How it
-  works*, *Example*, *Diagram*, *Pitfalls*, *Interview line*. A book asks for one on a line
+  (`swift.witness-table.md`), with its `##` headings as its fields: *Definition*, *When we
+  use*, *Remember*, *How it works*, *Example*, *Diagram*, *Interview line*. A book asks for one on a line
   of its own:
 
   ```
@@ -44,10 +57,12 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   records off.
 
   `scripts/kb.py` is the tool — `kb find` before writing anything, `kb report` for the
-  topics the vault explains more than once, `kb adopt` to move one into a record (a dry run
-  unless `--apply`, both files backed up, the words checked character for character before
-  the passage is replaced, and `kb undo` to walk it back), `kb check` to say that every
-  embed in every book still resolves.
+  topics the vault explains more than once, `kb cards` to turn a vault's revision cards into
+  records both its views read, `kb adopt` to move one passage in, `kb link` to fill each
+  record's relations from the links already written in its note, `kb index` for who reads
+  what, and `kb check` to say that every embed in every book still resolves. Everything that
+  writes is a dry run unless `--apply`, backs every file up first, checks the pages read as
+  they did before it keeps anything, and is walked back one change at a time by `kb undo`.
 - **Stop.** While Ask is working, its send button is a stop button: the run is ended,
   and what was typed goes back in the field to be changed and sent again.
 - **A sticky note on a diagram or a picture.** Rest the pointer on one and the selection
