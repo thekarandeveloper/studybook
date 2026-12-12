@@ -19,7 +19,19 @@ import type StudyBookPlugin from '../main.ts';
 /** How the book is going to be made. */
 type Way = 'guided' | 'blank' | 'files';
 
-type Step = 'start' | 'allow' | 'topic' | 'purpose' | 'size' | 'reads' | 'look' | 'folder' | 'finish' | 'plan' | 'making';
+type Step = 'review' | 'start' | 'allow' | 'topic' | 'purpose' | 'size' | 'reads' | 'look' | 'folder' | 'finish' | 'plan' | 'making';
+
+/**
+ * A book already worked out elsewhere (a recommended one, from what the jobs ask for): every
+ * answer filled in, each with why, so making it is reviewing one page and pressing on.
+ */
+export interface BookSeed {
+  wish: Partial<BookWish>;
+  /** Why each answer was chosen, by question. */
+  why: Partial<Record<'depth' | 'length' | 'style', string>>;
+  /** One line over the page: where these answers came from. */
+  from: string;
+}
 
 /** What the button under a page says, and what it does. */
 type Act = [string, () => void];
@@ -90,9 +102,14 @@ export class NewBookModal extends Modal {
   private scan: Scan | null = null;
   private typing = false;
 
-  constructor(app: App, private plugin: StudyBookPlugin, parent = '') {
+  constructor(app: App, private plugin: StudyBookPlugin, parent = '', private seed?: BookSeed) {
     super(app);
     this.parent = parent;
+    if (seed) {
+      this.way = 'guided';
+      this.wish = { ...this.wish, ...seed.wish };
+      this.trail = ['review'];
+    }
   }
 
   onOpen() {
@@ -130,7 +147,7 @@ export class NewBookModal extends Modal {
 
   /** The questions this way asks, which is what the marks under the page count. */
   private walk(): Step[] {
-    const steps = WALK[this.way];
+    const steps: Step[] = this.seed ? ['review', 'allow', 'plan'] : WALK[this.way];
     return this.allowed() ? steps.filter(s => s !== 'allow') : steps;
   }
 
@@ -161,6 +178,9 @@ export class NewBookModal extends Modal {
     let on: Act | null = null;
     let also: Act | null = null;
     switch (this.step) {
+      case 'review':
+        on = this.pageReview(page);
+        break;
       case 'start':
         on = this.pageStart(page);
         break;
@@ -190,7 +210,7 @@ export class NewBookModal extends Modal {
         break;
       case 'plan':
         on = this.pagePlan(page);
-        also = ['Plan again', () => { this.plan = null; this.trail = ['start', 'topic', 'purpose', 'size', 'reads', 'look']; this.draw(); }];
+        also = ['Plan again', () => { this.plan = null; this.trail = this.seed ? ['review'] : ['start', 'topic', 'purpose', 'size', 'reads', 'look']; this.draw(); }];
         break;
       case 'making':
         on = this.pageMaking(page);
@@ -324,7 +344,7 @@ export class NewBookModal extends Modal {
     return ['Allow', () => {
       this.plugin.data.settings.ask.writeBooks = true;
       this.plugin.save();
-      this.go('topic');
+      if (this.seed) void this.askForPlan(); else this.go('topic');
     }];
   }
 
@@ -348,6 +368,62 @@ export class NewBookModal extends Modal {
 
     this.switch(el, 'Look it up on the web first', 'So the plan is what the subject contains now, not what was remembered about it.', this.wish.web, v => { this.wish.web = v; });
     return ['Next', next];
+  }
+
+  /**
+   * A recommended book, every answer filled in from what the jobs ask for: its name, what it
+   * is about, and the four choices, each with the reason it was made. Anything can be
+   * changed here; then the plan is made, as for any book written for you.
+   */
+  private pageReview(el: HTMLElement): Act {
+    const seed = this.seed!;
+    const top = el.createDiv({ cls: 'sb-new-seed' });
+    setIcon(top.createSpan({ cls: 'sb-new-seed-i' }), 'sparkles');
+    top.createSpan({ text: seed.from });
+    this.ask(el, 'Review your book', 'Everything is set from what the jobs ask for. Change anything you like, then make it.');
+
+    const name = el.createEl('input', { cls: 'sb-new-text sb-new-big', attr: { type: 'text', spellcheck: 'false', placeholder: 'Name' } });
+    name.value = this.wish.name;
+    name.addEventListener('input', () => { this.wish.name = name.value; });
+
+    const about = el.createDiv({ cls: 'sb-new-field' });
+    about.createDiv({ cls: 'sb-new-rv-l', text: 'What it covers' });
+    const topic = about.createEl('textarea', { cls: 'sb-new-topic', attr: { rows: '3' } });
+    topic.value = this.wish.topic;
+    topic.addEventListener('input', () => { this.wish.topic = topic.value; });
+
+    const row = <T extends string>(label: string, items: Array<Choice<T>>, now: T, set: (v: T) => void, why?: string) => {
+      const r = el.createDiv({ cls: 'sb-new-rv' });
+      const head = r.createDiv({ cls: 'sb-new-rv-h' });
+      head.createDiv({ cls: 'sb-new-rv-l', text: label });
+      const say = head.createDiv({ cls: 'sb-new-rv-d' });
+      const chips = r.createDiv({ cls: 'sb-new-rv-opts' });
+      const show = (v: T) => {
+        const it = items.find(i => i[0] === v);
+        say.setText(it ? it[2] : '');
+      };
+      for (const [value, text] of items) {
+        const b = chips.createEl('button', { cls: 'sb-new-rv-opt' + (value === now ? ' is-on' : ''), text, attr: { type: 'button' } });
+        b.onclick = () => { set(value); chips.findAll('.sb-new-rv-opt').forEach(x => x.toggleClass('is-on', x === b)); show(value); };
+      }
+      show(now);
+      if (why) r.createDiv({ cls: 'sb-new-rv-why', text: why });
+    };
+    row('For', PURPOSES, this.wish.depth, v => { this.wish.depth = v; }, seed.why.depth);
+    row('Size', SIZES, this.wish.length, v => { this.wish.length = v; }, seed.why.length);
+    row('Reads', READS, this.wish.style, v => { this.wish.style = v; }, seed.why.style);
+    row('Look', PAPERS, this.wish.kind, v => { this.wish.kind = v; });
+    this.switch(el, 'Look it up on the web first', 'So the book is what the jobs ask for now, not what was remembered.', this.wish.web, v => { this.wish.web = v; });
+
+    if (!this.plugin.canAsk()) {
+      el.createDiv({ cls: 'sb-new-hint', text: 'The Claude CLI is not on this machine, so the book cannot be written for you. It can be made empty, with this name, for you to write.' });
+      return ['Create empty book', () => void this.makeEmpty()];
+    }
+    const go = () => {
+      if (!this.wish.name.trim() || !this.wish.topic.trim()) { new Notice('StudyBook: the book needs a name and what it covers'); return; }
+      if (this.allowed()) void this.askForPlan(); else this.go('allow');
+    };
+    return ['Create book', go];
   }
 
   // -- notes that already exist ------------------------------------------------

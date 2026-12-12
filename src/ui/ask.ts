@@ -12,10 +12,10 @@
 // note alone, or written into the note itself in brackets, which is the one thing this
 // plugin otherwise never does, so it is asked for by name and shown before it happens.
 
-import { MarkdownRenderer, Notice, setIcon } from 'obsidian';
+import { MarkdownRenderer, Menu, Notice, setIcon } from 'obsidian';
 import { confirm } from './confirm.ts';
 import { describe, locate, snapToWords } from '../core/anchors.ts';
-import { newAskId, uuid, wantsEdit, type Ask } from '../core/ask.ts';
+import { MODELS, modelName, newAskId, uuid, wantsEdit, type Ask, type Model } from '../core/ask.ts';
 import { shapeOf, type EditPlan } from '../core/edit.ts';
 import { stillness } from './win.ts';
 import { parseName } from '../core/names.ts';
@@ -169,6 +169,9 @@ export class AskBar {
   /** Edit on: whatever is typed is a change to make to the book, not a question. */
   private editing = false;
   private editBtn!: HTMLElement;
+  /** Which model answers, shown and changed without leaving the question being typed. */
+  private modelBtn!: HTMLElement;
+  private modelNameEl!: HTMLElement;
   private plan: EditPlan | null = null;
   /** Where the plan in hand has to be written: a knowledge record, when the section open is
    *  shared. Null means the note in front, which is the usual case. */
@@ -210,6 +213,14 @@ export class AskBar {
     this.whereEl = names.createDiv({ cls: 'sb-ask-where' });
     // Said before a change is asked for, not after it was made somewhere unexpected.
     this.sharedEl = names.createDiv({ cls: 'sb-ask-shared' });
+    // Edit: one switch that turns every message into a change to the book. Off, the bar
+    // answers; on, it rewrites, and shows the change before anything is written. It sits
+    // in the head beside the cross, because it says what the whole bar is for, not what is
+    // being done to the message being typed.
+    this.editBtn = head.createEl('button', { cls: 'sb-ask-pill sb-ask-edit', attr: { type: 'button', 'aria-pressed': 'false', 'aria-label': 'Edit the book' } });
+    setIcon(this.editBtn.createSpan({ cls: 'sb-ask-pill-i' }), 'pencil');
+    this.editBtn.createSpan({ cls: 'sb-ask-pill-t', text: 'Edit' });
+    this.editBtn.onclick = () => this.setEditing(!this.editing);
     const shut = head.createEl('button', { cls: 'sb-ask-x', attr: { type: 'button', 'aria-label': 'Close' } });
     setIcon(shut, 'x');
     shut.onclick = () => this.close();
@@ -234,13 +245,15 @@ export class AskBar {
     this.picker = box.createEl('input', { cls: 'sb-ask-picker', attr: { type: 'file', multiple: 'true' } });
     this.picker.addEventListener('change', () => void this.take(Array.from(this.picker.files || [])));
 
-    // Edit: one switch that turns every message into a change to the book. Off, the bar
-    // answers; on, it rewrites, and shows the change before anything is written. It sits
-    // next to the paperclip, because both are things done to the message being written.
-    this.editBtn = tools.createEl('button', { cls: 'sb-ask-edit', attr: { type: 'button', 'aria-pressed': 'false', 'aria-label': 'Edit the book' } });
-    setIcon(this.editBtn.createSpan({ cls: 'sb-ask-edit-i' }), 'pencil');
-    this.editBtn.createSpan({ cls: 'sb-ask-edit-t', text: 'Edit' });
-    this.editBtn.onclick = () => this.setEditing(!this.editing);
+    // Which model answers, beside the message it will answer: the choice belongs to the
+    // question being asked, not to a settings tab two rooms away. It is the same setting,
+    // so what is picked here is what the settings tab shows and what the next thread uses.
+    this.modelBtn = tools.createEl('button', { cls: 'sb-ask-pill sb-ask-model', attr: { type: 'button', 'aria-label': 'Which model answers' } });
+    setIcon(this.modelBtn.createSpan({ cls: 'sb-ask-pill-i' }), 'sparkles');
+    this.modelNameEl = this.modelBtn.createSpan({ cls: 'sb-ask-pill-t' });
+    setIcon(this.modelBtn.createSpan({ cls: 'sb-ask-model-i' }), 'chevron-down');
+    this.modelBtn.onclick = e => this.pickModel(e);
+    this.drawModel();
 
     this.hintEl = tools.createDiv({ cls: 'sb-ask-hint', text: 'Enter to ask' });
 
@@ -292,6 +305,34 @@ export class AskBar {
    *  out, and the hint under the field gives way to what is attached. */
   private ready() {
     this.el.toggleClass('is-ready', !!this.input.value.trim() || this.clips.length > 0);
+  }
+
+  /** The name on the button, from the setting, which is the one place it is kept. */
+  private drawModel() {
+    const m = this.view.plugin.data.settings.ask.model;
+    this.modelNameEl.setText(modelName(m));
+    this.modelBtn.setAttr('title', `Answering with ${modelName(m)}. Click to change.`);
+  }
+
+  private pickModel(e: MouseEvent) {
+    const s = this.view.plugin.data.settings.ask;
+    const menu = new Menu();
+    for (const m of MODELS) {
+      menu.addItem(it => it
+        .setTitle(`${m.name}  ·  ${m.note}`)
+        .setChecked(s.model === m.id)
+        .onClick(() => this.setModel(m.id)));
+    }
+    menu.showAtMouseEvent(e);
+  }
+
+  private setModel(m: Model) {
+    const s = this.view.plugin.data.settings.ask;
+    if (s.model === m) return;
+    s.model = m;
+    this.view.plugin.save();
+    this.drawModel();
+    this.input.focus();
   }
 
   private setEditing(on: boolean) {
@@ -605,6 +646,8 @@ export class AskBar {
       ? `${Math.round(desk.left - host.left + desk.width / 2)}px`
       : '';
     this.el.removeClass('is-leaving');
+    this.el.toggleClass('is-editing', this.editing);
+    this.drawModel();
     this.el.addClass('is-shown');
     this.el.closest('.sb-root')?.addClass('sb-asking');
     this.rested = false;
@@ -700,6 +743,10 @@ export class AskBar {
       if (!t.a && this.busy) { this.drawThinking(t.q); continue; }
       this.drawSent(t.files);
       this.threadEl.createDiv({ cls: 'sb-ask-q' }).createSpan({ text: t.q });
+      // Which side said it: a question is a bubble on the right, an answer is marked with
+      // the star and set in its own column on the left. Without that the two sides are
+      // the same grey text and a thread reads as one long paragraph.
+      this.drawFrom();
       const a = this.threadEl.createDiv({ cls: 'sb-ask-a markdown-rendered' });
       // The answer comes as bullets, sometimes with a snippet: it is set as the note's own
       // text is set, so a list looks like a list and code looks like code.
@@ -747,16 +794,25 @@ export class AskBar {
     this.el.toggleClass('has-thread', this.threadEl.childElementCount > 0);
   }
 
-  // Waiting has something to watch: the question stands, three lines of paper fill in
-  // under it, and the word says what is being done rather than counting seconds.
+  /** The mark an answer begins with: the star in the gutter, and nothing written beside
+   *  it. Which model answered is on the pill by the field; over the answer it is noise.
+   *  Live while the answer is still coming, so the star breathes where it will stand. */
+  private drawFrom(live = false) {
+    const row = this.threadEl.createDiv({ cls: 'sb-ask-from' });
+    sparkIcon(row.createDiv({ cls: `sb-ask-mark${live ? ' is-live' : ''}` }));
+  }
+
+  // Waiting has something to watch: the question stands, the star breathes beside the word
+  // for what is being done, and three lines of paper fill in under it. It is the one thing
+  // on the glass that moves, so it is light: a glow and a sheen, nothing spinning.
   private drawThinking(question: string) {
     this.el.addClass('has-thread');
     this.threadEl.createDiv({ cls: 'sb-ask-q' }).createSpan({ text: question });
+    // Marked before it is written: the answer lands in the column the star is already in.
+    this.drawFrom(true);
     if (this.editing) { this.drawDrafting(); return; }
     const wait = this.threadEl.createDiv({ cls: 'sb-ask-think' });
     const mood = wait.createDiv({ cls: 'sb-ask-mood' });
-    const dots = mood.createSpan({ cls: 'sb-ask-dots' });
-    for (let i = 0; i < 3; i++) dots.createSpan();
     const word = mood.createSpan({ cls: 'sb-ask-word', text: 'reading the passage' });
     const lines = wait.createDiv({ cls: 'sb-ask-skel' });
     for (const w of ['94%', '82%', '61%']) lines.createSpan().style.width = w;
@@ -765,6 +821,11 @@ export class AskBar {
     this.moodTimer = window.setInterval(() => {
       n = (n + 1) % says.length;
       word.setText(says[n]);
+      // One word gives way to the next rather than cutting to it: the animation is
+      // restarted by hand, because setting the same class again does nothing.
+      word.removeClass('is-swap');
+      void word.offsetWidth;
+      word.addClass('is-swap');
     }, 2600);
   }
 
@@ -822,16 +883,38 @@ export class AskBar {
       b.onclick = () => void run();
       return b;
     };
-    act('sticky-note', 'Save as a note', () => {
-      this.view.plugin.keepAsNote(h.passage.path, { quote: h.passage.quote, prefix: h.passage.prefix, suffix: h.passage.suffix }, answer);
-      new Notice('Saved as a note on these words.');
-      this.view.refreshAnnotations(h.passage.path);
-    });
-    act('file-pen', 'Put this in notebook', () => this.putInNote(row));
+    // What is wanted after an answer is almost always the same answer said another way:
+    // shorter, or in the words an interview wants, or with something to hold on to. Each
+    // chip asks for it in the thread the answer is already in, so nothing is explained
+    // twice.
+    const again = (icon: string, label: string, said: string) => {
+      const b = act(icon, label, () => {
+        this.input.value = said;
+        this.ready();
+        void this.send();
+      });
+      b.addClass('is-again');
+    };
+    again('minimize-2', 'In one line', 'Say that in one line.');
+    again('mic', 'For an interview', 'Say that the way I would answer it in an interview: two sentences, spoken, no bullets.');
+    again('lightbulb', 'Give an example', 'One concrete example of that, from this note\'s own subject, with real names and numbers.');
     act('copy', 'Copy', () => {
       void navigator.clipboard.writeText(answer);
       new Notice('Copied.');
     });
+    // Keeping the answer is a quieter thing than asking again: the two live on, by their
+    // marks alone, where they do not crowd the chips that shape the reply.
+    const keep = (icon: string, label: string, run: () => void | Promise<void>) => {
+      const b = row.createEl('button', { cls: 'sb-ask-act is-mark', attr: { type: 'button', 'aria-label': label, title: label } });
+      setIcon(b.createSpan({ cls: 'sb-ask-act-i' }), icon);
+      b.onclick = () => void run();
+    };
+    keep('sticky-note', 'Save as a note on these words', () => {
+      this.view.plugin.keepAsNote(h.passage.path, { quote: h.passage.quote, prefix: h.passage.prefix, suffix: h.passage.suffix }, answer);
+      new Notice('Saved as a note on these words.');
+      this.view.refreshAnnotations(h.passage.path);
+    });
+    keep('file-pen', 'Put this in the notebook', () => this.putInNote(row));
   }
 
   // What the chapter would become: every change, the words out and the words in, and one
@@ -1009,7 +1092,7 @@ export class AskBar {
     const stopper = this.stopper = new AbortController();
     this.running(true);
     const kind = this.editing ? 'edit' : this.mode === 'chapter' ? 'chapter' : 'ask';
-    h.ask.turns.push({ q: q || 'What does this mean here?', a: '', t: Date.now(), files: clips.length ? clips : undefined, kind });
+    h.ask.turns.push({ q: q || 'What does this mean here?', a: '', t: Date.now(), files: clips.length ? clips : undefined, kind, model: this.view.plugin.data.settings.ask.model });
     this.drawThread();
     let image: string | null = null;
     try {
@@ -1025,7 +1108,11 @@ export class AskBar {
           ? await this.view.plugin.runChapter(shared.path, shared.field, h.ask, q || 'What is this chapter about?', clips, this.editing, selected, stopper.signal)
           : await this.view.plugin.runChapter(h.passage.path, heading, h.ask, q || 'What is this chapter about?', clips, this.editing, selected, stopper.signal);
         // A plan with nothing in it is an answer, not a change: its reason is shown as text.
-        this.plan = r.plan && r.plan.edits.length ? r.plan : null;
+        // And with Edit off there is no change to show at all, whatever came back: the
+        // switch is the reader's, and a card offering to rewrite the note under it would
+        // be the one thing they did not ask for. The line it came with is the answer, and
+        // the actions under it offer to turn editing on and do it.
+        this.plan = this.editing && r.plan && r.plan.edits.length ? r.plan : null;
         // A plan is kept as the line that says what it does, so the thread reads as a
         // conversation and not as a wall of json when it is opened again tomorrow.
         h.ask.turns[h.ask.turns.length - 1].a = r.plan ? r.plan.why : r.text;

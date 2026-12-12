@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyEdits, buildEditPrompt, chapterOf, namedHeadings, noteForPrompt, outline, parseEdits, shapeOf } from '../src/core/edit.ts';
+import { applyEdits, buildEditPrompt, chapterOf, namedHeadings, noteForPrompt, onlyOnce, outline, parseEdits, shapeOf, slicesOfNote, wholeNote } from '../src/core/edit.ts';
 
 const note = [
   '# Income Tax',
@@ -179,4 +179,36 @@ test('an unchanged note is not sent again', () => {
   assert.match(p, /not changed since/);
   assert.match(p, /They say: and the next one/);
   assert.match(buildEditPrompt('Note', 'Ch', 'THE WHOLE NOTE', 'x'), /<<<NOTE\nTHE WHOLE NOTE\nNOTE>>>/);
+});
+
+test('a change asked for across the whole note is known from one asked of a chapter', () => {
+  for (const said of ['rename it in every chapter', 'poore note mein ContentView ki jagah ViewController likho',
+    'har chapter mein change karo', 'replace it everywhere', 'fix the whole note', 'sab jagah badal do']) {
+    assert.equal(wholeNote(said), true, said);
+  }
+  for (const said of ['simplify this section', 'make it shorter', 'add a line under the Plan heading',
+    'is chapter ko theek karo']) {
+    assert.equal(wholeNote(said), false, said);
+  }
+});
+
+test('a long note is cut into pieces at its headings, each inside the limit', () => {
+  const body = (n: number) => `${'word '.repeat(n)}\n`;
+  const note = ['# One', body(60), '## Two', body(60), '## Three', body(60)].join('\n');
+  const parts = slicesOfNote(note, 400);
+  assert.ok(parts.length > 1);
+  // Nothing is lost and nothing is said twice.
+  assert.equal(parts.join('\n'), note);
+  // Every piece after the first begins at a heading.
+  for (const p of parts.slice(1)) assert.match(p.split('\n')[0], /^#{1,6}\s/);
+});
+
+test('a short note is one piece, whatever the limit', () => {
+  assert.deepEqual(slicesOfNote('# One\n\nshort', 400), ['# One\n\nshort']);
+});
+
+test('an edit is only worth offering when its words are in the note exactly once', () => {
+  assert.equal(onlyOnce('a b a', 'b'), true);
+  assert.equal(onlyOnce('a b a', 'a'), false);
+  assert.equal(onlyOnce('a b a', 'c'), false);
 });

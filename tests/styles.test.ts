@@ -23,6 +23,8 @@ test('every part of the reader has its styles', () => {
     'button.sb-fold', '.sb-chev', '.sb-away',
     '.sb-map-card', '.sb-viewer-bar', '.sb-ink-line', '.sb-ink-pad', '.sb-strip', '.sb-lib-book',
     '.sb-lib-reading', '.sb-lib-archived-head', 'body.sb-fs', '@keyframes sb-blink-mark',
+    '.sb-snip', '.sb-snip-plan', '.sb-snip-code', '.sb-snip-eye', '.sb-snip-bar', '.sb-snip-file',
+    '.sb-snip-empty', '.sb-snip-gen', '.sb-snip-wait', '.sb-snip-bad',
   ];
   const missing = needed.filter(sel => !css.includes(sel));
   assert.deepEqual(missing, [], `no styles for: ${missing.join(', ')}`);
@@ -67,8 +69,15 @@ test('the card of an opened bookmark is actually shown', () => {
 // keeps it on top, and on a Mac only the highest level shows over a full-screen app.
 test('a floating window is kept over other applications, full screen and all', () => {
   const float = readFileSync(new URL('../src/ui/float.ts', import.meta.url), 'utf8');
-  assert.match(float, /setAlwaysOnTop\(on, 'screen-saver'\)/);
-  assert.match(float, /setVisibleOnAllWorkspaces\(on, \{ visibleOnFullScreen: true/);
+  assert.match(float, /setAlwaysOnTop\(true, 'screen-saver', 1\)/);
+  // The application has to become an accessory for this call, or macOS keeps the window off
+  // other applications' full-screen desktops: the transform must not be skipped here.
+  assert.match(float, /setVisibleOnAllWorkspaces\(true, \{ visibleOnFullScreen: true \}\)/);
+  assert.ok(!/setVisibleOnAllWorkspaces\(true[^)]*skipTransformProcessType: true/.test(float));
+  // A window that can go full screen cannot also be a guest on another full-screen desktop.
+  assert.match(float, /setFullScreenable\?\.\(false\)/);
+  // The Dock icon comes back without the focus being handed to the Dock and taken back.
+  assert.match(float, /setActivationPolicy\('regular'\)/);
   // A window the system thinks is hidden stops its frames: the page would never turn.
   assert.match(float, /setBackgroundThrottling\(!on\)/);
   assert.match(css, /\.sb-mini \.sb-bar \.sb-bar-wide \{ display: none; \}/);
@@ -177,4 +186,23 @@ test('feedback has a button the bar\'s size in the corner, and sends only what i
   assert.match(fb, /if \(!FEEDBACK_FORM\)/);
   assert.match(fb, /export const FEEDBACK_FORM = '[a-z]{8}';/);
   assert.ok(!/app\.vault|getFiles|\.cachedRead\(/.test(fb), 'nothing from the vault');
+});
+
+// The code is never opened on the page: it is clipped to nothing there, and Show code
+// opens the full-screen view instead. The block itself may be cut across two pages, so a
+// long plan does not push itself whole on to the next page and leave this one empty; one
+// part of the plan is what is never cut.
+test('a snippet keeps its code clipped on the page, and runs on over a break', () => {
+  const shut = css.match(/\.sb-flow \.sb-snip-code \{[\s\S]{0,120}?\}/);
+  assert.ok(shut, 'no rule for a snippet\u2019s code');
+  assert.match(shut[0], /height: 0/);
+  assert.match(shut[0], /overflow: hidden/);
+  assert.doesNotMatch(css, /\.sb-snip\.is-open/);
+  assert.doesNotMatch(css, /\.sb-flow \.sb-snip \{ break-inside: avoid; \}/);
+  assert.match(css, /\.sb-flow \.sb-snip \.callout,[\s\S]{0,120}\.sb-snip-part \{ break-inside: auto; \}/);
+  assert.match(css, /\.sb-flow \.sb-snip \.sb-snip-label \{ break-after: avoid; \}/);
+  const bar = css.match(/\.sb-flow \.sb-snip-bar \{[\s\S]{0,400}?\}/);
+  assert.ok(bar, 'no rule for a snippet\u2019s bar');
+  assert.match(bar[0], /break-after: avoid/);
+  assert.match(bar[0], /background: color-mix/);
 });

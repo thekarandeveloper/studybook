@@ -72,9 +72,16 @@ export class Knowledge {
     if (!this.on) { this.records.clear(); this.names.clear(); return; }
     const seen = new Set<string>();
     let changed = false;
+    // Read side by side, not one after another: a record iCloud has kept only in the cloud
+    // is downloaded before it can be read, and a hundred of those in a row hold the book,
+    // and Obsidian's start with it, for minutes.
+    const due: TFile[] = [];
     for (const file of this.files()) {
       seen.add(file.path);
       if (this.stamps.get(file.path) === file.stat.mtime && this.records.has(idOfPath(file.path))) continue;
+      due.push(file);
+    }
+    const readOne = async (file: TFile) => {
       try {
         const record = parseRecord(file.path, await this.app.vault.cachedRead(file));
         // The file's own name is the key, whatever the frontmatter says: two records cannot
@@ -86,7 +93,11 @@ export class Knowledge {
       } catch {
         // A record that cannot be read is left as it was. Nothing is dropped on a bad parse.
       }
-    }
+    };
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(24, due.length) }, async () => {
+      while (next < due.length) await readOne(due[next++]);
+    }));
     for (const [path] of [...this.stamps]) {
       if (seen.has(path)) continue;
       this.stamps.delete(path);

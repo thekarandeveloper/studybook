@@ -7,13 +7,27 @@
 // is shut (Obsidian on a phone, a build without it), and the book is then an ordinary
 // window that the next application covers.
 //
-// On a Mac a full-screen application takes a desktop of its own, and an ordinary window
-// never shows over it. Two things together make the book show anyway: the highest "always
-// on top" level, and being told it belongs to every desktop, full-screen ones included.
+// On a Mac a full-screen application takes a desktop of its own, and since macOS 10.14 a
+// window shows on another application's full-screen desktop only if all of this holds:
+//
+//   - it is at the highest "always on top" level, the one above full-screen applications;
+//   - it may join every desktop, full-screen ones included ("full-screen auxiliary"), and is
+//     not itself a window that can go full screen, which is the opposite behaviour and wins;
+//   - its application is an accessory (no Dock icon) at the moment it says so. Electron
+//     makes the application one for that call by hiding the Dock icon; passing
+//     `skipTransformProcessType` skips exactly this, and the book then stays behind on its
+//     own desktop, which is what it used to do.
+//
+// The Dock icon is then put back, and the window keeps its place over full-screen
+// applications. Where a Mac will not keep it there that way, `keepDock: false` leaves
+// Obsidian an accessory for as long as the book floats: no Dock icon and no menu bar, until
+// the book goes back, when both return.
 
 /** What Electron hands back for a window. Only what is used here is named. */
 interface NativeWindow {
-  setAlwaysOnTop(on: boolean, level?: string): void;
+  setAlwaysOnTop(on: boolean, level?: string, relativeLevel?: number): void;
+  setFullScreenable?(on: boolean): void;
+  isVisibleOnAllWorkspaces?(): boolean;
   isAlwaysOnTop(): boolean;
   setVisibleOnAllWorkspaces(on: boolean, opts?: { visibleOnFullScreen?: boolean; skipTransformProcessType?: boolean }): void;
   getBounds(): Bounds;
@@ -56,23 +70,101 @@ export function canFloat(win: Window): boolean {
   return !!nativeWindow(win);
 }
 
+/** Electron's own application, for putting Obsidian's Dock icon back. */
+interface ElectronApp {
+  setActivationPolicy?(policy: 'regular' | 'accessory' | 'prohibited'): void;
+  dock?: { show(): Promise<void> | void; isVisible?(): boolean };
+}
+function appOf(win: Window): ElectronApp | null {
+  return required<{ remote?: { app?: ElectronApp } }>(win, 'electron')?.remote?.app ?? null;
+}
+
+/** Whether Obsidian is in the Dock now; null when the system cannot be asked. */
+function inDock(win: Window): boolean | null {
+  try {
+    return appOf(win)?.dock?.isVisible?.() ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** When the Dock icon was last put back. Electron ignores hiding it again within a second of
+ *  that (two quick turns leave a second Dock icon behind), so pinning waits that second out. */
+let dockShown = 0;
+
+/** Obsidian back in the Dock, if it is out of it. Set straight on the application rather
+ *  than through `dock.show()`, which hands the focus to the Dock and takes it back a second
+ *  later — from whatever the reader has gone on to type in by then. */
+function showDock(win: Window) {
+  const app = appOf(win);
+  if (!app || inDock(win) !== false) return;
+  try {
+    if (app.setActivationPolicy) app.setActivationPolicy('regular');
+    else void app.dock?.show();
+    dockShown = Date.now();
+  } catch {
+    // It comes back when Obsidian is next started.
+  }
+}
+
 /** Keep this window over every other application, full-screen ones included, or stop.
- *  Returns whether it is pinned now. */
-export function pin(win: Window, on: boolean): boolean {
+ *  Returns whether it is pinned now. With `keepDock`, Obsidian's Dock icon is put back
+ *  straight after; without it, Obsidian stays out of the Dock until `pin(win, false)`. */
+export function pin(win: Window, on: boolean, keepDock = true): boolean {
   const native = nativeWindow(win);
   if (!native) return false;
   try {
-    // 'screen-saver' is the level above a full-screen application; the ordinary 'floating'
-    // level sits under one, which is the half of this that people notice is missing.
-    native.setAlwaysOnTop(on, 'screen-saver');
-    native.setVisibleOnAllWorkspaces(on, { visibleOnFullScreen: true, skipTransformProcessType: true });
     // A window the system thinks is hidden has its timers slowed to a crawl and its frames
     // stopped: a book floating over a full-screen editor is exactly that window, and the
     // page would turn once a second.
     native.webContents?.setBackgroundThrottling(!on);
-    return on;
+    if (!on) {
+      native.setAlwaysOnTop(false);
+      native.setVisibleOnAllWorkspaces(false, { visibleOnFullScreen: false, skipTransformProcessType: true });
+      native.setFullScreenable?.(true);
+      showDock(win);
+      return false;
+    }
+    // A window that can go full screen is the primary window of a full-screen desktop, and
+    // macOS will not also let it be a guest on another one.
+    native.setFullScreenable?.(false);
+    // 'screen-saver' is the level above a full-screen application; the ordinary 'floating'
+    // level sits under one.
+    native.setAlwaysOnTop(true, 'screen-saver', 1);
+    const join = () => {
+      if (native.isDestroyed()) return;
+      // No `skipTransformProcessType`: the Dock icon goes for this call, which is what lets
+      // the window onto other applications' full-screen desktops at all.
+      native.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+      // Back in the Dock once the system has taken the window as one for every desktop: the
+      // change of kind is made in the background, so it is waited for, not assumed.
+      if (!keepDock) return;
+      let tries = 0;
+      const back = () => {
+        if (inDock(win) === false) { showDock(win); return; }
+        if (++tries < 12) win.setTimeout(back, 200);
+      };
+      win.setTimeout(back, 300);
+    };
+    const wait = 1100 - (Date.now() - dockShown);
+    if (wait > 0) win.setTimeout(join, wait); else join();
+    return true;
   } catch {
     return false;
+  }
+}
+
+/** What the system says of a pinned window, for the floating book's trace. */
+export function pinState(win: Window): Record<string, boolean | null> {
+  const native = nativeWindow(win);
+  try {
+    return {
+      onTop: native?.isAlwaysOnTop() ?? null,
+      allDesktops: native?.isVisibleOnAllWorkspaces?.() ?? null,
+      inDock: inDock(win),
+    };
+  } catch {
+    return {};
   }
 }
 

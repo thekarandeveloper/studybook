@@ -33,7 +33,9 @@ VAULT = Path(os.environ.get(
     "STUDY_VAULT",
     Path.home() / "Library/Mobile Documents/com~apple~CloudDocs/Study",
 ))
-KB = "00. Knowledge"
+KB = "Knowledge"
+# What the folder used to be called. A vault that still has it keeps working.
+KB_LEGACY = "00. Knowledge"
 RECORDS = "records"
 BACKUPS = Path.home() / "Backups/Study-vault/kb"
 
@@ -87,7 +89,11 @@ sources: []
 # ── the vault ──────────────────────────────────────────────────────────────
 
 def kb_dir() -> Path:
-    return VAULT / KB
+    """Where the records live. A vault that still has the old folder goes on using it."""
+    here = VAULT / KB
+    if not here.is_dir() and (VAULT / KB_LEGACY).is_dir():
+        return VAULT / KB_LEGACY
+    return here
 
 
 def records_dir() -> Path:

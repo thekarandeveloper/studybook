@@ -42,9 +42,30 @@ sb.where()
 //   counting: false, revise: true }
 // null when no book is open.
 
+sb.market()
+// { updated: "…", jobs: 16, counted: 142, interviews: 12,
+//   job: { title: "iOS Developer", from: "ios", search: "normal" },
+//   target: { levels: ["junior", "mid"], regions: ["india", "remote"] },
+//   skills: [{ skill: "swiftui", label: "SwiftUI", share: 0.35, stars: 3, studied: 0.1 }, …],
+//   plan: [{ skill: "system-design", path: "8. System Design/…", heading: 0, topic: "System Design" }, …],
+//   gaps: ["git", "computer-networks"] }
+// null while the job market is off or has not been read yet.
+
 sb.status()
-// { version: 1, written: "…", reading: <where()>, books: [<books()>] }
+// { version: 1, written: "…", reading: <where()>, books: [<books()>], market: <market()> }
 ```
+
+`market` is the job market read against the vault, for the job set in the goal box: `job.from`
+says where its profile came from (`ios` and `built-in` are hand-made, `esco` is the EU's
+list of occupations, `typed` is a title on no list, `ai` was written by the Claude CLI from
+real postings). `share` is the part of matching jobs (the reader's levels and places; other
+jobs of the kind count a fifth) that ask for the skill,
+`stars` is 0 to 3, `studied` the share of the notes and headings teaching it that are
+ticked. `plan` is what the contents mark to read today; `gaps` are skills wanted that no note
+teaches. The jobs and interview write-ups themselves are in `.studybook/market/feed.json`,
+a line a day in `.studybook/market/history.json`; both are rewritten by each run. A job other
+than iOS keeps its own pair, `feed-<job>.json` and `history-<job>.json`, so going back to a
+job finds its list again.
 
 `topics` are headings: one tick each. `done` counts the ticked ones. A note with no
 headings counts as a single topic, the note itself.
@@ -68,6 +89,7 @@ await sb.mark("1. Swift/014-Optionals.md", true, 2);      // tick its 3rd headin
 sb.revise();        // revise mode on or off, returns whether it is on now
 sb.revise(true);    // make sure it is on
 sb.turn(1);         // next page; -1 for back
+await sb.refreshMarket();   // read the job market again now
 ```
 
 Heading numbers are positions in the note, from 0, in the order they appear. `sb.topics()`
@@ -85,6 +107,8 @@ open "obsidian://studybook?action=open&root=2.%20DSA&path=2.%20DSA/905-Binary%20
 open "obsidian://studybook?action=mark&path=1.%20Swift/014-Optionals.md&done=true&heading=2"
 open "obsidian://studybook?action=revise&on=true"
 open "obsidian://studybook?action=turn&by=1"
+open "obsidian://studybook?action=market"
+open "obsidian://studybook?action=market&refresh=true"
 open "obsidian://studybook?action=status"
 ```
 
@@ -96,6 +120,7 @@ On Linux use `xdg-open`, on Windows `start`.
 | `mark` | `path`, `done` (default true), optional `heading` | ticks or unticks |
 | `revise` | optional `on` | revise mode on, off, or toggled |
 | `turn` | optional `by` (default 1) | turns pages |
+| `market` | optional `refresh` | opens the Job tab of the contents, or reads the market again |
 | `status` | nothing | rewrites `.studybook/status.json` |
 
 A URL cannot hand anything back, so **every action rewrites `.studybook/status.json`**.
@@ -117,6 +142,12 @@ Remember to percent-encode: spaces become `%20`, and folder names here usually h
                "page": 37, "total": 288, "counting": false, "revise": true },
   "books": [ { "root": "1. Swift", "title": "Swift", "notes": 105,
                "topics": 892, "done": 311, "archived": false } ],
+  "market": { "updated": "2026-12-08T04:30:00.000Z", "jobs": 16, "counted": 142, "interviews": 12,
+              "job": { "title": "iOS Developer", "from": "ios", "search": "normal" },
+              "target": { "levels": ["junior", "mid"], "regions": ["india", "remote"] },
+              "skills": [ { "skill": "swiftui", "label": "SwiftUI", "share": 0.35, "stars": 3, "studied": 0.1 } ],
+              "plan": [ { "skill": "swiftui", "path": "4. Swift UI/001-@State & @Binding.md", "topic": "@State & @Binding" } ],
+              "gaps": [ "git" ] },
   "trouble": { "what": "bookmark", "why": "Diagram: You press Save — \"dia:1\" is not in 001-Proton Clone.md any more",
                "when": "2026-11-26T11:19:58.004Z" }
 }
@@ -140,7 +171,7 @@ If you want to read the full picture rather than the summary, read
 ## 4. The knowledge base
 
 A topic that belongs to several books is written once, as a **record**, and read from there
-by every book that needs it. The records are notes in `00. Knowledge/records/`, one per
+by every book that needs it. The records are notes in `Knowledge/records/`, one per
 topic, named after it: `swift.witness-table.md`. Their `##` headings are the fields.
 
 A book asks for one on a line of its own:
@@ -209,7 +240,7 @@ saying where it came from, and `kb undo` walks the changes back one at a time.
 ```ts
 const kb = app.plugins.plugins.studybook.knowledge;
 kb.on                       // false when the setting is empty
-kb.where()                  // "00. Knowledge"
+kb.where()                  // "Knowledge"
 kb.all()                    // every record, by id
 kb.get("swift.witness-table")
 await kb.text(file)         // the note as it is read

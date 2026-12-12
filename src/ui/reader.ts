@@ -20,21 +20,26 @@ import { addStats, fileStats, isDone, reconcileHeadings, reconcileOrphans, setHe
 import { Annotator, bodyText, wrap } from './annotate.ts';
 import { FeedbackModal } from './feedback.ts';
 import { AskBar, applyAskMarks, sparkIcon } from './ask.ts';
+import { labelOf as skillLabel } from '../core/market/skills.ts';
 import { bookmarkId, inPart, keyPart, labelOf, pageKey, type Bookmark } from '../core/bookmarks.ts';
 import { Marks } from './marks.ts';
 import { askForName } from './name.ts';
 import { buildMapFlow, drawMap, type MapInfo } from './canvasmap.ts';
 import { Contents } from './contents.ts';
 import { Find } from './find.ts';
+import { onDesktop } from '../core/claude.ts';
+import type { GenerateRequest, SnippetHost } from './snippets.ts';
 import { anchorOf, applyFolds, destroyFlow, filledPages, measureFlow, newFlow, pageOf, pageOfBlock, renderNote, type Flow, taskState, markState, drawingsOf, labelOfDrawing } from './flow.ts';
 import { mermaidSources, turnFlowchart } from '../core/diagrams.ts';
 import { TEXT_SIZES, computeGeometry, sameGeometry, type Geometry } from './geometry.ts';
 import { docOf, stillness, winOf } from './win.ts';
-import { canFloat, cursorInside, fitTo, pin, resizable, systemButtons, toCorner, unfit } from './float.ts';
+import { canFloat, cursorInside, fitTo, pin, pinState, resizable, systemButtons, toCorner, unfit } from './float.ts';
 import { coverInk } from '../core/contrast.ts';
 import type { Step } from '../core/history.ts';
 import { buildContents, buildCover, buildOpener, type ContentsRow, type Row, coverArt, buildBackCover } from './openers.ts';
 import { svgSize, Viewer } from './viewer.ts';
+import { HistoryPanel } from './history.ts';
+import { voicesOf } from '../core/audio.ts';
 import { Inker, inkIcon } from './ink.ts';
 import { ColorModal } from './colors.ts';
 import { INK_COLORS } from '../core/ink.ts';
@@ -117,6 +122,8 @@ export class ReaderView extends ItemView {
   marks!: Marks;
   annotator!: Annotator;
   askbar!: AskBar;
+  /** Every version of the note in front, and the way back to one. */
+  historyPanel!: HistoryPanel;
   private lensEl!: HTMLElement;
   private lens = { s: 1, x: 0, y: 0 };
   /** On a phone held upright: which page of the spread is in view, 0 left, 1 right. */
@@ -233,6 +240,7 @@ export class ReaderView extends ItemView {
     this.marks = new Marks(this, c);
     this.annotator = new Annotator(this, c, this.spreadEl);
     this.askbar = new AskBar(this, c);
+    this.historyPanel = new HistoryPanel(this, c);
     this.inker = new Inker(this, this.deskEl, this.spreadEl);
 
     this.addAction('pencil', 'Edit this note beside the book', () => this.openNote(true));
@@ -944,7 +952,7 @@ export class ReaderView extends ItemView {
           const file = this.app.vault.getFileByPath(e.node.path);
           if (!file) continue;
           const text = await this.plugin.knowledge.text(file);
-          await renderNote(this.app, f, file, text, this.plugin.index.put(file, text), true, e.part);
+          await renderNote(this.app, f, file, text, this.plugin.index.put(file, text), true, e.part, this.snippetHost(file.path));
           this.applyFoldsTo(f);
         } else {
           this.buildPage(e, f);
@@ -1027,8 +1035,9 @@ export class ReaderView extends ItemView {
         const text = await this.plugin.knowledge.text(file);
         const headings = this.plugin.index.put(file, text);
         if (reconcileHeadings(this.plugin.data.progress, file.path, headings)) this.plugin.save();
-        await renderNote(this.app, flow, file, text, headings, false, e.part);
+        await renderNote(this.app, flow, file, text, headings, false, e.part, this.snippetHost(file.path));
         this.markShared(flow, file.path, headings);
+        this.markStars(flow, file.path);
         taskState(flow.el, this.plugin.data.tasks[file.path]);
         this.annotator.apply(flow.el, file.path);
         applyAskMarks(flow.el, file.path, this.plugin.data.asks[file.path] || []);
@@ -1499,6 +1508,37 @@ export class ReaderView extends ItemView {
     this.contents.refreshSoon();
   }
 
+  /** The job market read again, or the target changed: the stars on the pages and in the
+   *  contents are drawn again. */
+  marketChanged() {
+    for (const f of this.flows.values()) {
+      if (!f.rendered) continue;
+      if (this.entries[this.entryIndex.get(f.id) ?? -1]?.kind === 'file') this.markStars(f, parsePartId(f.id).path);
+    }
+    this.contents.marketChanged();
+  }
+
+  /**
+   * A heading the job market wants carries a star in the margin, one to three by how much
+   * it is wanted. The star is drawn by CSS on an empty element out of the flow of the text,
+   * so the heading's words, the page count and every highlight's place are as they were.
+   */
+  private markStars(flow: Flow, path: string) {
+    for (const old of Array.from(flow.el.querySelectorAll('.sb-star'))) old.remove();
+    for (const h of Array.from(flow.el.querySelectorAll('.sb-starred'))) h.removeClass('sb-starred');
+    const market = this.plugin.market;
+    if (!market.on) return;
+    flow.headingEls.forEach((el, i) => {
+      if (!el) return;
+      const st = market.starOf(`${path}#${i}`);
+      if (!st) return;
+      el.addClass('sb-starred');
+      const star = el.createSpan({ cls: `sb-star is-t${st.tier}`, attr: { role: 'button', tabindex: '-1' } });
+      star.setAttr('aria-label', `Wanted by the job market: ${st.skills.map(skillLabel).join(', ')}`);
+      star.onclick = e => { e.stopPropagation(); e.preventDefault(); this.contents.showTopic(`${path}#${i}`); };
+    });
+  }
+
   inkChanged(path: string) {
     for (const f of this.flowsOf(path)) if (f.rendered) this.inker.apply(f.el, path);
   }
@@ -1859,6 +1899,29 @@ export class ReaderView extends ItemView {
     this.renderSpread();
     this.contents.refreshSoon();
     void this.countPages();
+  }
+
+  /**
+   * What a snippet block on the page can do: ask for its steps, open full screen, and be
+   * asked about there.
+   */
+  private snippetHost(path: string): SnippetHost {
+    const s = this.plugin.data.settings.ask;
+    const desktop = onDesktop();
+    return {
+      canGenerate: desktop && s.enabled,
+      cannotWhy: !desktop
+        ? 'The steps are written by the Claude CLI, which only runs in the desktop app.'
+        : 'Turn Ask on in StudyBook\u2019s settings and the steps can be written for you.',
+      generate: (req: GenerateRequest) => this.plugin.writeSteps(path, req),
+      app: this.app,
+      ask: desktop && s.enabled ? (q, session, resume) => this.plugin.askCode(q, session, resume) : undefined,
+      mark: (w, how) => {
+        const at = { path, ...w };
+        if (how === 'note') this.annotator.noteOnWords(at);
+        else this.annotator.highlightAt(at, how);
+      },
+    };
   }
 
   private syncChecks(f: Flow) {
@@ -2528,9 +2591,14 @@ export class ReaderView extends ItemView {
     // the pen, the eraser) is one press further in, under the chevron. Three buttons for
     // three tools made the bar a tool chest; this is a pencil case.
     this.markerBtn = button(left, 'highlighter', 'Mark up the page (H)', () => {
+      // Words already chosen: the press marks them, rather than arming the pen for words
+      // to be chosen next. Reaching for a highlighter over a selected line means that line.
+      if (this.annotator.highlightNow(this.annotator.mode ?? this.lastHl)) return;
       if (this.annotator.mode || this.inker.tool) this.openToolMenu('marks', this.markerBtn);
       else this.annotator.setMode('yellow');
     }, 'sb-bar-tool-btn');
+    // The selection has to survive the press: a button taking focus would let it go first.
+    this.markerBtn.onmousedown = e => e.preventDefault();
     this.markerBtn.createSpan({ cls: 'sb-bar-chev' });
     this.toolMenu = this.contentEl.createDiv({ cls: 'sb-toolmenu' });
     this.registerDomEvent(this.doc, 'pointerdown', e => {
@@ -2606,8 +2674,11 @@ export class ReaderView extends ItemView {
     doc.body.addClass('sb-float-window');
     const grip = this.buildGrip();
     const f = this.plugin.data.settings.float || {};
-    this.pinned = f.pinned !== false && pin(win, true);
+    this.pinned = f.pinned !== false && pin(win, true, f.keepDock !== false);
     this.gripPin?.toggleClass('is-active', this.pinned);
+    // What the system made of it, once it has had time to: the trace says whether the window
+    // is on every desktop and whether Obsidian is in the Dock.
+    win.setTimeout(() => this.trace('pinned', pinState(win)), 2500);
     // Any size at all: a strip down the side of the editor, or half the screen.
     resizable(win);
     // Opened, or brought back with the workspace: the same size in the same corner.
@@ -2736,9 +2807,22 @@ export class ReaderView extends ItemView {
   }
 
   /** Over other applications, or an ordinary window again. */
+  /** Obsidian in the Dock while the book floats, or out of it; the pin made again to match. */
+  private setKeepDock(keep: boolean) {
+    const s = this.plugin.data.settings;
+    s.float = { ...(s.float || {}), keepDock: keep };
+    this.plugin.save();
+    if (!this.pinned) return;
+    pin(this.win, false);
+    this.pinned = pin(this.win, true, keep);
+    this.win.setTimeout(() => this.trace('pinned', pinState(this.win)), 2500);
+    new Notice(keep ? 'Obsidian stays in the Dock while the book floats.' : 'Obsidian leaves the Dock and the menu bar while the book floats, and comes back with the book.');
+  }
+
   togglePin() {
     if (!this.ownWindow) return;
-    this.pinned = pin(this.win, !this.pinned);
+    this.pinned = pin(this.win, !this.pinned, this.plugin.data.settings.float?.keepDock !== false);
+    this.win.setTimeout(() => this.trace('pinned', pinState(this.win)), 2500);
     this.gripPin?.toggleClass('is-active', this.pinned);
     const s = this.plugin.data.settings;
     s.float = { ...(s.float || {}), pinned: this.pinned };
@@ -3071,6 +3155,22 @@ export class ReaderView extends ItemView {
   currentId(): string | undefined {
     const e = this.entries[this.pos.entry];
     return e?.kind === 'file' ? e.node.path : e?.id;
+  }
+
+  /** The heading the page in front sits under: the last one in the note that starts on
+   *  this page or before it. Only headings whose pages have been measured count. */
+  currentHeading(): { path: string; index: number } | null {
+    const e = this.entries[this.pos.entry];
+    if (!e || e.kind !== 'file') return null;
+    const path = e.node.path;
+    let best = -1;
+    this.headingsOf(path).forEach((_, i) => {
+      const at = this.entryOfHeading(path, i);
+      const page = this.headPage(path, i);
+      if (at === undefined || page === undefined) return;
+      if (at < this.pos.entry || (at === this.pos.entry && page <= this.pos.local)) best = i;
+    });
+    return best >= 0 ? { path, index: best } : null;
   }
 
   private currentFile(): TFile | null {
@@ -3464,6 +3564,12 @@ export class ReaderView extends ItemView {
       if (AskBar.possible() && !heads) {
         menu.addItem(i => i.setTitle(`Ask about this ${kind}`).setIcon('sparkles').onClick(() => this.askbar.askBlock(block, path)));
       }
+      // A starred heading says what the market wants it for.
+      const starAt = heads && block.dataset.sbIndex !== undefined ? this.plugin.market.starOf(`${path}#${block.dataset.sbIndex}`) : undefined;
+      if (starAt) {
+        menu.addItem(i => i.setTitle(`Why the job market wants this: ${skillLabel(starAt.skills[0])}`).setIcon('briefcase')
+          .onClick(() => this.contents.showTopic(`${path}#${block.dataset.sbIndex}`)));
+      }
       // Selected words are what the note is about when there are any; otherwise the whole
       // block, highlighted under the note the way the selection bar would highlight it.
       const words = this.annotator.selected();
@@ -3541,6 +3647,14 @@ export class ReaderView extends ItemView {
       menu.addItem(i => i.setTitle('Bookmarks').setIcon('bookmark').onClick(() => this.marks.toggle(from)));
       menu.addSeparator();
     }
+    // Every version of the note in front of you, and the way back to one.
+    menu.addItem(i => i.setTitle('History of this note').setIcon('history').onClick(() => {
+      const here = this.currentChapter();
+      const path = here?.path
+        || this.contentEl.querySelector<HTMLElement>('.sb-flow[data-path]')?.dataset.path
+        || '';
+      this.historyPanel.toggle(path);
+    }));
     menu.addItem(i => i.setTitle('Mark done').setIcon('check-check').onClick(() => this.markSpread(true)));
     menu.addItem(i => i.setTitle('Send feedback').setIcon('message-square-heart').onClick(() => this.giveFeedback()));
     menu.addItem(i => i.setTitle('Find').setIcon('search').onClick(() => this.contents.openSearch()));
@@ -3551,6 +3665,13 @@ export class ReaderView extends ItemView {
       if (canFloat(this.win)) {
         menu.addItem(i => i.setTitle(this.pinned ? 'Stop keeping it on top' : 'Keep it over other apps')
           .setIcon('pin').onClick(() => this.togglePin()));
+        // A Mac that will not keep the book over a full-screen app while Obsidian is in the
+        // Dock keeps it there with Obsidian out of it.
+        if (Platform.isMacOS) {
+          const keep = this.plugin.data.settings.float?.keepDock !== false;
+          menu.addItem(i => i.setTitle('Keep Obsidian in the Dock').setIcon('dock').setChecked(keep)
+            .onClick(() => this.setKeepDock(!keep)));
+        }
       }
       menu.addItem(i => i.setTitle('Put the book back in Obsidian').setIcon('square-arrow-down-left')
         .onClick(() => void this.plugin.dockBook(this)));
@@ -3738,10 +3859,20 @@ export class ReaderView extends ItemView {
         if (r.right < 8 || r.left > this.win.innerWidth - 8) return null;
         return r;
       };
+      // What is written about this drawing goes with it: a note read beside the picture it
+      // is about, rather than left behind on the page under it.
+      const dia = this.drawingAt(box);
+      const notes = dia
+        ? (this.plugin.data.annotations[dia.path] || [])
+          .filter(a => a.on === dia.key && (a.note.trim() || voicesOf(a).length))
+          .sort((a, b) => a.created - b.created)
+          .map(a => ({ color: a.color, text: a.note.trim(), voices: voicesOf(a).length, when: a.updated }))
+        : [];
       new Viewer(this.app, book, size, 'Diagram', {
         from: rectNow() || hit.getBoundingClientRect(),
         back: rectNow,
         plain,
+        notes,
         onAsk: path && AskBar.possible()
           ? text => this.askbar.askNode(path, text, whole, box)
           : undefined,

@@ -9,6 +9,8 @@
 
 import { Component, MarkdownRenderer, type App, type TFile } from 'obsidian';
 import { mountScenes } from './anim.ts';
+import { mountSnippets, type SnippetHost } from './snippets.ts';
+import { spaceTables } from '../core/snippets.ts';
 import { baseKey, keyOf, type KeyedHeading } from '../core/headings.ts';
 import { parseName } from '../core/names.ts';
 import { MERMAID } from '../core/diagrams.ts';
@@ -59,7 +61,8 @@ export async function renderNote(
   text: string,
   headings: KeyedHeading[],
   measuring: boolean,
-  part?: NotePart
+  part?: NotePart,
+  snips?: SnippetHost
 ): Promise<void> {
   const el = flow.el;
   el.empty();
@@ -74,7 +77,7 @@ export async function renderNote(
   const first = !part || part.index === 0;
   const lead = first ? leadHeading(text, headings, title) : -1;
 
-  let source = part ? partSource(text, part) : text;
+  let source = spaceTables(part ? partSource(text, part) : text);
   if (measuring) {
     source = source.replace(MERMAID, (_m, _i, _f, body: string) =>
       `\n<div class="sb-ph" data-lines="${body.split('\n').length}"></div>\n`);
@@ -97,6 +100,11 @@ export async function renderNote(
     const lines = Number(ph.dataset.lines) || 8;
     ph.style.height = `min(calc(var(--sb-col-h) * 0.8), ${120 + lines * 18}px)`;
   }
+
+  // Snippets first, before anything is measured or matched: a steps callout and the fence
+  // under it become one block, with the code closed, which is the height the rest of the
+  // page is laid out around.
+  mountSnippets(body, !measuring, snips);
 
   // A table that would be cut by the end of a page is cut here instead, on a row, and
   // every piece carries the heading row again.
@@ -248,7 +256,7 @@ function ticksForTasks(body: HTMLElement) {
 // belongs, the way a list line does.
 // A diagram is left out on purpose: its words are the mermaid source before it draws and
 // the drawn labels afterwards, so a key taken from them would not be the same key twice.
-const TICKABLE = 'p, blockquote, .callout, table, pre, .math-block, .internal-embed, figure';
+const TICKABLE = 'p, blockquote, .callout, .sb-snip, table, pre, .math-block, .internal-embed, figure';
 const NOT_TICKABLE = 'h1, h2, h3, h4, h5, h6, ul, ol, hr, .sb-end, .sb-title';
 
 export function blockKey(el: HTMLElement): string {

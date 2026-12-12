@@ -13,6 +13,7 @@
 // something says so in its name, and goes through the same undo history a person's own
 // clicks do.
 
+import { gapsOf } from '../core/market/insight.ts';
 import { Notice, type App } from 'obsidian';
 import type StudyBookPlugin from '../main.ts';
 import { ReaderView } from './reader.ts';
@@ -57,11 +58,30 @@ export interface Trouble {
   when: string;
 }
 
+/** What the job market wants, in short: absent while it is off or has not been read. */
+export interface MarketInfo {
+  updated: string;
+  /** Jobs on the reader's target, and jobs of that kind counted in all. */
+  jobs: number;
+  counted: number;
+  interviews: number;
+  /** The job studied for: its title, where its profile came from, and how it is searched. */
+  job: { title: string; from: string; search: 'normal' | 'ai' };
+  target: { levels: string[]; regions: string[] };
+  /** The skills wanted most: share of matching jobs, 0 to 1, stars 0 to 3, share studied. */
+  skills: { skill: string; label: string; share: number; stars: number; studied: number }[];
+  /** What to read today. */
+  plan: { skill: string; path: string; heading?: number; topic: string }[];
+  /** Wanted, and no note teaches it. */
+  gaps: string[];
+}
+
 export interface Status {
   version: number;
   written: string;
   reading: Where | null;
   books: BookInfo[];
+  market?: MarketInfo;
   /** Absent while nothing has gone wrong this session. */
   trouble?: Trouble;
 }
@@ -118,9 +138,35 @@ export class StudyBookApi {
     };
   }
 
+  /** What the job market wants, read against the vault; null while it is off or unread. */
+  market(): MarketInfo | null {
+    const m = this.plugin.market;
+    if (!m.on || !m.last) return null;
+    const { market, plan } = m.read();
+    const t = this.plugin.data.settings.market.target;
+    const round = (n: number) => Math.round(n * 100) / 100;
+    return {
+      updated: new Date(m.last).toISOString(),
+      jobs: market.jobs.length, counted: market.counted, interviews: m.experiences.length,
+      job: { title: m.profile.title, from: m.profile.how, search: this.plugin.data.settings.market.search },
+      target: { levels: [...t.levels], regions: [...t.regions] },
+      skills: market.skills.filter(k => !k.soft && !k.side).slice(0, 25)
+        .map(k => ({ skill: k.id, label: k.label, share: round(k.share), stars: k.tier, studied: round(k.done) })),
+      plan: plan.map(p => ({ skill: p.skill, path: p.topic.path, heading: p.topic.heading, topic: p.topic.text })),
+      gaps: gapsOf(market).map(k => k.id),
+    };
+  }
+
+  /** Read the job market again now. Resolves when the run is over. */
+  async refreshMarket(): Promise<void> {
+    await this.plugin.market.refresh();
+  }
+
   /** The whole picture at once: the same thing written to .studybook/status.json. */
   status(): Status {
     const out: Status = { version: API_VERSION, written: new Date().toISOString(), reading: this.where(), books: this.books() };
+    const market = this.market();
+    if (market) out.market = market;
     if (this.plugin.trouble) out.trouble = this.plugin.trouble;
     return out;
   }
@@ -209,6 +255,7 @@ export class StudyBookApi {
  *   mark    &path=…&done=true|false[&heading=3]
  *   revise  [&on=true|false]
  *   turn    [&by=1]
+ *   market  [&refresh=true]
  *   status
  */
 export function handleUri(plugin: StudyBookPlugin, params: Record<string, string>): void {
@@ -235,6 +282,10 @@ export function handleUri(plugin: StudyBookPlugin, params: Record<string, string
     case 'turn':
       api.turn(num(params.by) ?? 1);
       after();
+      return;
+    case 'market':
+      if (bool(params.refresh, false)) void api.refreshMarket().then(after);
+      else void plugin.showJob().then(after);
       return;
     case 'status':
       after();

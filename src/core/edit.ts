@@ -18,38 +18,55 @@ export interface EditPlan {
   edits: Edit[];
 }
 
+/**
+ * How a diagram is drawn, wherever asking writes one into a note. A diagram is the one
+ * thing in a note that is looked at rather than read, so a row of grey boxes joined by
+ * arrows, each holding the sentence it came from, is worse than no diagram: it is the
+ * theory again, sideways. These rules are the difference between that and a drawing.
+ */
+export const DIAGRAMS = [
+  'DIAGRAMS. A drawing is made with mermaid, in a ```mermaid fence, and only where a thing',
+  'really has parts, steps or layers. One drawing says one thing. Never draw a sentence.',
+  '- Colour it, always. Declare two to four classDef roles and put every node in one:',
+  '  `classDef in fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#0b2447;`. Pastel',
+  '  fill, a darker stroke of the same hue, dark text. A diagram left in default grey is',
+  '  not finished. Colour has to mean something: one role, one colour, said in the labels.',
+  '- Shape it in two directions. `flowchart LR` with subgraphs that run `direction TB`',
+  '  inside them (or the other way round), so the drawing is a shape and not one long',
+  '  line. Group what belongs together in a named subgraph. Never a chain of ten boxes.',
+  '- Give the arrows words: what passes along them, `A -->|token| B`, not "then" or',
+  '  "next". An arrow with nothing to say means the two boxes are one box.',
+  '- Node labels are three or four real words from the note, names and numbers included,',
+  '  never a restated line of prose. Eleven nodes at the most.',
+  '- Let the shapes carry meaning: `[step]`, `(thing)`, `{choice}`, `[(store)]`,',
+  '  `>note]`. Keep it to the ones mermaid draws well.',
+  '- It is read on paper, light and dark: no black fills, no hairline strokes, no colour',
+  '  that carries meaning on its own without a label saying the same thing.',
+].join('\n');
+
 export const CHAPTER_SYSTEM = [
-  'You are beside someone reading one note of their own study book. They will either ask',
-  'a question about it, or ask for the note itself to be changed.',
+  'You are beside someone reading one note of their own study book. They are asking a',
+  'question about the chapter in front of them.',
   '',
-  'A QUESTION is answered as two or three bullets, one short line each, shortest first:',
-  'twelve to eighteen words a bullet. No preamble, no heading, no closing line, and no',
-  'restating the question. A short fenced snippet only where code says it better.',
+  'Answer as two or three bullets, one short line each, shortest first: twelve to eighteen',
+  'words a bullet. No preamble, no heading, no closing line, and no restating the question.',
+  'Set it so it can be read at a glance: the word the bullet turns on in **bold**, and every',
+  'file, path, folder, symbol, flag or exact value in `backticks`. A short fenced snippet',
+  'only where code says it better, and the fence always names its language (swift, bash,',
+  'yaml, json, text), because that is what colours it. Under 80 characters a line.',
   '',
-  'A CHANGE is not answered in prose. Reply with one fenced json block and nothing else:',
-  '```json',
-  '{"why":"one line, what you changed","edits":[{"find":"exact text from the note","replace":"what it becomes"}]}',
-  '```',
-  'Rules for edits:',
-  '- `find` is copied exactly from the note as it was given, punctuation and case and all,',
-  '  and must appear exactly once in it. Take enough of the line around it to be unique.',
-  '- Keep the note\'s own voice, its heading levels, its table style, its spelling.',
-  '- Change only what was asked for. Never tidy what you were not asked about.',
-  '- To add something, `find` the line it goes after and `replace` with that line and the',
-  '  new text under it.',
-  '- To remove something, replace it with an empty string.',
-  '- At most six edits, and no edit longer than it has to be.',
-  '- The json must parse on its own: a newline inside `find` or `replace` is written',
-  '  \\n, and a ``` fence copied out of the note is fine inside a string.',
+  'You are NOT editing the note here. Editing is a switch the reader holds, and it is off:',
+  'never reply with json, never with edits, never rewrite the chapter, and never say that',
+  'you have changed anything. If what they typed is an instruction to change the note, say',
+  'in one line what you would change and that you can make it as soon as they allow editing,',
+  'and stop there.',
   '',
-  'You have no tools here and you are not the one writing the file: this reply IS the',
-  'change. The reader is shown it as the note would read, presses one button, and their',
-  'own program makes the edit. Never say you cannot edit the note, cannot open it, or',
-  'lack permission, and never ask for write access: answer with the edits.',
+  'When they selected words before asking, the question is about those words unless they',
+  'name something else. Never ask what they mean, which one they mean, or for more context,',
+  'and never say the question is unclear: take the meaning this note is using and answer it.',
+  'Never mention what you could not open, read or check.',
   '',
-  'When they selected words before asking, the change is to those words unless they name',
-  'something else. A short reply such as "do it" or "now do" means: make the change the',
-  'thread was last about. Never ask them to repeat what the selection or the thread says.',
+  DIAGRAMS,
 ].join('\n');
 
 /** What the reader has already put in front of the request: the words they selected
@@ -149,7 +166,7 @@ function loosen(body: string): string {
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
 /** The edits in what came back, or null when it was an ordinary answer. */
-export function parseEdits(out: string): EditPlan | null {
+export function parseEdits(out: string, most = 8): EditPlan | null {
   const body = carve(out);
   if (!body) return null;
   let raw: unknown;
@@ -175,7 +192,7 @@ export function parseEdits(out: string): EditPlan | null {
   }
   // No edits is still an answer: the reason says why nothing was changed, and that is
   // what is shown, rather than the json it came in.
-  return { why: typeof o.why === 'string' ? o.why.trim() : (edits.length ? 'Changed the note.' : 'Nothing was changed.'), edits: edits.slice(0, 8) };
+  return { why: typeof o.why === 'string' ? o.why.trim() : (edits.length ? 'Changed the note.' : 'Nothing was changed.'), edits: edits.slice(0, most) };
 }
 
 export interface Applied {
@@ -195,6 +212,12 @@ export function applyEdits(text: string, edits: Edit[]): Applied {
     done.push(e);
   }
   return { text: out, done, missed };
+}
+
+/** Whether the words are in the text exactly once: the one thing an edit must be true of
+ *  before it is worth offering, since applyEdits refuses anything else. */
+export function onlyOnce(hay: string, needle: string): boolean {
+  return count(hay, needle) === 1;
 }
 
 function count(hay: string, needle: string): number {
@@ -266,6 +289,69 @@ export function namedHeadings(text: string, request: string, most = 4): string[]
     .map(h => h.text);
 }
 
+/**
+ * Whether the change asked for is to the whole note rather than to the chapter in front
+ * of them. A long note is sent a chapter at a time, so "rename it everywhere" answered
+ * from one chapter says the words are not there: true here means the note is gone through
+ * from end to end instead. English and the Hinglish the reader actually types.
+ */
+export function wholeNote(request: string): boolean {
+  const t = ` ${plain(request)} `;
+  return / (whole|entire|complete|full) (note|book|file|document|thing|chapter) /.test(t)
+    || / (every|each|all) (chapter|section|note|page|place|occurrence|instance|heading) /.test(t)
+    || / (everywhere|throughout) /.test(t)
+    || / (poore|poora|pura|puri|poori|saare|sare|sari|sabhi|har|hr) (note|book|chapter|section|jagah|page|file) /.test(t)
+    || / (sab|sabhi) (jagah|chapter|section|note) /.test(t);
+}
+
+/**
+ * A long note cut into pieces to be gone through one at a time, each piece starting at a
+ * heading so no section is split down the middle. A section longer than the limit on its
+ * own is cut at a line, because something has to give.
+ */
+export function slicesOfNote(text: string, limit = 40_000): string[] {
+  if (text.length <= limit) return [text];
+  // The note as its sections: a heading and everything under it, fences left alone, so a
+  // piece never begins in the middle of a paragraph or of a block of code.
+  const secs: string[][] = [];
+  let cur: string[] = [];
+  let fenced = false;
+  for (const line of text.split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+    if (!fenced && /^#{1,6}\s/.test(line) && cur.length) { secs.push(cur); cur = []; }
+    cur.push(line);
+  }
+  if (cur.length) secs.push(cur);
+
+  const out: string[] = [];
+  const width = (a: string[]) => a.reduce((n, l) => n + l.length + 1, 0);
+  let buf: string[] = [];
+  let size = 0;
+  const flush = () => { if (buf.length) { out.push(buf.join('\n')); buf = []; size = 0; } };
+  for (const sec of secs) {
+    const w = width(sec);
+    if (size && size + w > limit) flush();
+    // One section longer than the limit has to be cut inside itself; a line is the only
+    // place left to cut it.
+    if (w > limit) {
+      flush();
+      let part: string[] = [];
+      let got = 0;
+      for (const line of sec) {
+        if (got && got + line.length + 1 > limit) { out.push(part.join('\n')); part = []; got = 0; }
+        part.push(line);
+        got += line.length + 1;
+      }
+      if (part.length) out.push(part.join('\n'));
+      continue;
+    }
+    buf.push(...sec);
+    size += w;
+  }
+  flush();
+  return out;
+}
+
 /** What of the note to send: all of it while it is small, else the chapters the request
  *  names and the one in front of the reader, as many as fit. */
 export function noteForPrompt(text: string, heading: string, limit = 40_000, request = ''): { text: string; whole: boolean; named: string[] } {
@@ -324,6 +410,15 @@ export const EDIT_SYSTEM = [
   'When they selected words before asking, the change is to those words unless they name',
   'something else. A short reply such as "do it" or "now do" means: make the change the',
   'thread was last about. Never ask them to repeat what the selection or the thread says.',
+  '',
+  'The chapter in front of them is where they are standing, not the edge of the change.',
+  'When they say the whole note, every chapter, everywhere, poore note mein or har chapter',
+  'mein, go through all of the text you were sent and change it wherever it applies, not',
+  'only under that heading. Where the text sent is part of a longer note, say so in `why`',
+  'and change what is in front of you: never answer that the words are not in the note',
+  'when what you were given is a part of it.',
+  '',
+  DIAGRAMS,
 ].join('\n');
 
 /** A line of the shape "3 added, 1 removed", for the card above the Apply button. */

@@ -17,6 +17,9 @@ export interface Turn {
   /** How it was sent. An answer to a change is the line that says what the change does,
    *  not something to save as a note, and it is never offered to be made a change again. */
   kind?: AskKind;
+  /** Which model answered. Shown over the answer, so a thread that was begun on Haiku and
+   *  carried on with Opus says which is which. A turn kept before this was not recorded. */
+  model?: Model;
 }
 
 export interface Ask {
@@ -107,9 +110,23 @@ export type Asks = Record<string, Ask[]>;
 
 export type Model = 'haiku' | 'sonnet' | 'opus';
 
+/** The three the CLI takes, best first. They are aliases rather than versions, so whichever
+ *  model the installed CLI resolves each one to is the one that answers. The note is what
+ *  the chooser in the ask bar says under each name. */
+export const MODELS: { id: Model; name: string; note: string }[] = [
+  { id: 'opus', name: 'Opus', note: 'The best answer there is' },
+  { id: 'sonnet', name: 'Sonnet', note: 'Quicker, and nearly all of it' },
+  { id: 'haiku', name: 'Haiku', note: 'A word back in seconds' },
+];
+
+export function modelName(m: Model): string {
+  return MODELS.find(x => x.id === m)?.name ?? MODELS[0].name;
+}
+
 export interface AskSettings {
   /** Off by default: it spends the account the Claude CLI is signed in to. */
   enabled: boolean;
+  /** Which of the three answers. Opus by default, and changed from the ask bar itself. */
   model: Model;
   /** Where the CLI is, when it is not on the PATH. */
   cli: string;
@@ -123,7 +140,7 @@ export interface AskSettings {
   writeBooks?: boolean;
 }
 
-export const ASK_DEFAULTS: AskSettings = { enabled: false, model: 'haiku', cli: '', screenshot: true, writeBooks: false };
+export const ASK_DEFAULTS: AskSettings = { enabled: false, model: 'opus', cli: '', screenshot: true, writeBooks: false };
 
 /**
  * Whether what they typed is an instruction to change the note rather than a question
@@ -156,8 +173,15 @@ export const SYSTEM = [
   'Twelve to eighteen words a bullet; cut every word that is not carrying a fact.',
   'No preamble, no heading, no closing line, no restating the question, no "this means".',
   'One fact per bullet, in plain words.',
+  'Set it so it can be read at a glance rather than deciphered: the word the bullet turns',
+  'on in **bold**, and every file, path, folder, symbol, flag, setting or exact value in',
+  '`backticks`. Two bolds in a bullet is one too many, and nothing is bolded in a bullet',
+  'that already carries code. Never bold a whole clause.',
   'Where code says it better than a sentence, put a short fenced snippet under the bullet',
   'it belongs to, in the language the note is about, and only the lines that matter.',
+  'A fence always names its language (swift, bash, yaml, json, kotlin, text), because that',
+  'is what colours it; a fence with no language is set as grey type and reads as nothing.',
+  'Keep a snippet under 80 characters a line: it is read in a panel, not in an editor.',
   'A number, a rule or a name is worth more than an adjective.',
   'Assume an intelligent reader who has not met this particular term.',
   'If the passage itself is wrong, say that first, in its own bullet.',
@@ -171,6 +195,9 @@ export const SYSTEM = [
   'can make the change as soon as they allow editing, name what you would change, and stop.',
   'You never change the note here, whatever was said earlier in the thread: never say that',
   'you removed, added, moved or changed anything in it.',
+  'Always answer in English, whatever language the question is in (it is often Hinglish).',
+  'Word each bullet the way it would be said out loud in an interview: short, plain and',
+  'sure of itself, the line a strong candidate would actually say.',
 ].join(' ');
 
 /** The gloss is the one answer that is not a list: it has to fit inside a bracket. */

@@ -15,9 +15,17 @@ waits, folded away, under **Archived** at the bottom, where right-click → *Una
 brings it back.
 
 **What it is all for.** The library is headed by the vault's name. Click the pencil beside
-it, or double-click the name itself, and write what the reading is for instead — *iOS
-Developer*, *Finals*, whatever it is. It is then headed **🎯 Goal** with that name,
-on every device. Right-click the name for *Clear the goal* to have the vault's name back.
+it, double-click the name, or press *Edit* by the jobs count, and the goal box opens. At its
+top, *Studying for*: **Knowledge** or **A job**. Knowledge asks what you are learning —
+*Computer science*, *Finals* — and which books it covers, and the library's percentage then
+counts those books alone. A job asks *which job*: search any job and pick it — iOS and ten
+other software jobs are hand-made, and every other occupation comes from ESCO, the EU's
+list, with its names and skills — then the level, the places, and how to search. *Normal*
+reads the job boards by itself. *AI* also lets the Claude CLI read real postings to learn a
+job that is on no hand-made list, search LinkedIn, Naukri and careers pages for openings,
+and find interview write-ups (it needs Ask turned on, and asks once that you agree to it
+using the Claude account signed in on your computer). Save, and the shelf is headed
+**🎯 Goal** with that name, on every device. Right-click the name for *Clear the goal* to have the vault's name back.
 
 **A new book.** The plus beside **Books** in the library. The first page asks which way:
 
@@ -210,6 +218,40 @@ folds it back into the toolbar with the thread kept; the cross puts it away. **E
 the field into a request to change the note: the answer comes back as the note would read,
 alongside what is there now, and is written only when you press the button that applies it.
 
+**Job.** The contents' third tab, after *Contents* and *Saved* (your bookmarks
+and every highlight and sticky note, in one list). Turn it on and StudyBook reads open
+jobs for the job in your goal from about 85 companies' job boards, Amazon's and Atlassian's
+careers sites, six remote job boards and Hacker News's "Who is hiring?", and interview
+write-ups from LeetCode, once a day while it is open. It starts on iOS Developer; *Change*
+opens the goal box, where any job can be picked, as can the library's *Edit*.
+The first search shows as it goes, the boards answering one by one. After that the tab is
+the jobs: the chips at the top narrow them, *Jobs for you* says how ready you are for each
+and what to study for it, *Asked in interviews* has the questions by round.
+*Sync with Todoist*, at the top of the tab, takes your Todoist API token and a project of
+yours; with its switch on, every job for you is a task there, its title linking to the
+posting, due in three days (one, for a posting three weeks old). Off, those tasks are
+closed and leave the list; on again, they come back. A task you complete yourself counts
+as applied and stays done. It syncs after every read of the market.
+What the market says about a topic is on the topic itself. In the contents a topic it wants
+carries a star, one to three by how much, and the share of matching jobs that ask for it;
+*Today* marks the five topics to read today. Click the star to open the lines from the
+jobs, the questions asked in interviews, and the other notes that teach it. The page
+carries the same stars in its margin, and a click there opens the topic in the contents.
+At the foot of the contents, *Not in this book* is what is wanted that no note of the book
+teaches, with where else in the vault it is taught; *Recommended*, the warm banner at the top
+of the library's Books, is what nothing teaches yet: click it and each is a book to write,
+most asked for first. Click one and it opens over the list: its cover, how many jobs ask
+for it, what it is about, what the jobs say and what interviews ask. *Add book* opens the
+new-book window on one page with everything already set from that — the name, what it
+covers, and what it is for, how big and how it reads, each with the reason it was chosen
+(asked in interviews: for an interview; a third of the jobs: the whole subject) — to
+review and create. *Not
+interested* puts one away (one a fifth of the jobs or more ask for warns first); put-away
+books wait at the foot of that window to be brought back, and once every one is put away
+the banner becomes a quiet *Recommended* line over Archived. Settings → *Job market* chooses the sources, adds a folder of
+your own interview notes, lets the Claude CLI search the web for interview experiences when
+Ask is on, and takes Adzuna or JSearch keys for Naukri, LinkedIn and Indeed listings.
+
 **Diagrams, images and maps.** Mermaid diagrams render as Obsidian draws them, fitted to
 the page. Click any diagram, image or chapter map to open it full screen. Drag to move,
 pinch or ⌘-scroll to zoom, double-click or *0* to fit, *+* and *−* to zoom, Esc to close; the
@@ -245,8 +287,48 @@ settings say. A new book is given its paper when it is made (*Notebook*, *Textbo
 drag them anywhere; Esc or a click elsewhere puts them down. Double-click a highlight for a
 handle at each end, and drag them to lay it over other words.
 
+**Snippets you write yourself.** Reading code teaches nothing; writing it does. So a code
+block that has a plan above it is drawn as one block with the code closed, and an eye in
+the top and bottom corners say *Show code*. You write the snippet from the plan, then press
+it (or tap the steps): the steps and the code open full screen side by side. Blur (B, hold
+Space to peek) and Copy sit in the code's bottom right corner; Esc or a click outside
+closes it. Select words in the steps and the book's own bar comes up: a colour highlights
+them on the page, Note writes a note on them there, Ask asks about just those words, coding
+questions only. Select lines of the code and the same bar offers Ask. The code never opens on the page itself. The plan is a `steps` callout directly above the fence:
+
+```
+> [!steps] Write it yourself
+> **Struct**
+> - A value type for one saved login, identified by its own id
+> - Holds only what a row shows
+>
+> **Body**
+> - A list over the items, one small view a row
+
+```swift
+…
+```
+```
+
+Nothing but blank lines may sit between the callout and the fence: that is what pairs the
+two. A bullet says **what** a part has to do, never how it is written — no names, no types,
+no syntax — or there is nothing left to work out. The code is closed again every time the
+book is opened, and nothing about that is remembered: a button that stopped asking would
+stop teaching.
+
+Only the languages somebody types out by hand are hidden this way (Swift, Kotlin, Java,
+TypeScript, Python and the rest), and only from four lines up. A shell line, a JSON payload,
+a Mermaid diagram and a fence inside a callout are left exactly as they were.
+
+**A snippet with no plan** shows that instead, with one button: *Generate instructions*.
+It asks Claude (Opus, through the CLI this machine is signed in to, the same one Ask uses)
+for the plan and writes it into the note above the fence, so it is asked once and read for
+ever after. The code itself is never touched. It needs Ask turned on in settings, because
+it spends the account the CLI is signed in to. A whole note at once is the job of
+`scripts/write-steps.mts`, which does the same thing in batches and commits after each one.
+
 **The knowledge base.** A topic that belongs to several books is written once, as a
-*record*, and every book reads it from there. A record is a note in `00. Knowledge/records/`
+*record*, and every book reads it from there. A record is a note in `Knowledge/records/`
 named after the topic (`swift.witness-table.md`), whose `##` headings are its fields:
 *Definition*, *When we use*, *Remember*, *How it works*, *Example*, *Diagram*,
 *Interview line*. A book
@@ -278,7 +360,7 @@ section that is partly shared (the record's words, then your own) is changed in 
 usual; the record's words go to Claude as the record's, to read and not to rewrite.
 
 The folder itself is never a book: it holds no cover, stands on no shelf, and is read only
-through the pages that lay it in. `00. Knowledge/Knowledge.base` is the table of every
+through the pages that lay it in. `Knowledge/Knowledge.base` is the table of every
 record, and `scripts/kb.py` is the tool — `kb find` before writing anything, `kb check`
 after. Settings has the folder's name, and emptying it turns records off altogether.
 

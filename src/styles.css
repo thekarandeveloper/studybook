@@ -36,7 +36,8 @@ button.sb-swatch,
 button.sb-viewer-segbtn,
 .sb-root .sb-flow .sb-anim-btn,
 .sb-root .sb-flow .sb-anim-dot,
-.sb-root .sb-ask-edit,
+.sb-root .sb-ask-pill,
+.sb-root .sb-hist-x, .sb-root .sb-hist-btn, .sb-root button.sb-hist-segbtn,
 .sb-root .sb-ask-back, .sb-root .sb-ask-x,
 .sb-root .sb-ask-act,
 .sb-root .sb-ask-chip-x,
@@ -61,7 +62,6 @@ button.sb-viewer-segbtn,
 .sb-root button.sb-new-btn,
 .sb-root button.sb-lib-new,
 .sb-root button.sb-lib-rename,
-.sb-root input.sb-lib-goal-in,
 .sb-root button.sb-nothing-btn,
 .sb-root input.sb-bar-goto,
 .sb-root button.sb-away-btn,
@@ -1131,7 +1131,61 @@ button.sb-viewer-segbtn,
 .modal.sb-viewer .modal-header,
 .modal.sb-viewer .modal-title { display: none; }
 .modal.sb-viewer .modal-content { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; margin: 0; padding: 0; }
-.sb-viewer-stage { position: relative; flex: 1; overflow: hidden; cursor: grab; touch-action: none; background: var(--background-secondary); }
+.sb-viewer-stage { position: relative; flex: 1; min-width: 0; overflow: hidden; cursor: grab; touch-action: none; background: var(--background-secondary); }
+/* What is written about the drawing, beside it. The picture is opened to be read closely,
+   and that is when the note about it is wanted: it stands in a column of its own on the
+   right, and the drawing is fitted to the room that is left. */
+.modal.sb-viewer .modal-content.has-notes { flex-direction: row; }
+.sb-viewer-notes {
+  display: none;
+  flex: 0 0 300px;
+  overflow-y: auto;
+  padding: 16px 14px 76px;
+  border-left: 1px solid color-mix(in srgb, var(--text-normal) 10%, transparent);
+  background: var(--background-primary);
+  scrollbar-width: thin;
+}
+.has-notes .sb-viewer-notes { display: block; }
+.sb-viewer-notes-head { margin-bottom: 10px; }
+.sb-viewer-notes-t {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+.sb-viewer-note {
+  margin-bottom: 10px;
+  padding: 12px 13px 9px;
+  border-radius: 11px;
+  background: var(--hl-card);
+  color: var(--sb-ink);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.05), 0 6px 14px rgba(0, 0, 0, 0.08);
+}
+.theme-dark .sb-viewer-note { box-shadow: 0 1px 1px rgba(0, 0, 0, 0.3), 0 6px 14px rgba(0, 0, 0, 0.3); }
+.sb-viewer-note-text {
+  font-family: var(--sb-face);
+  font-size: 14.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sb-viewer-note-foot {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 9px;
+  padding-top: 7px;
+  border-top: 1px dashed color-mix(in srgb, var(--sb-ink) 18%, transparent);
+  font-size: 10.5px;
+  color: color-mix(in srgb, var(--sb-ink) 50%, transparent);
+}
+.sb-viewer-note-said { display: inline-flex; align-items: center; gap: 4px; }
+.sb-viewer-note-said-i { display: grid; place-items: center; }
+.sb-viewer-note-said .svg-icon { width: 11px; height: 11px; }
+@media (max-width: 900px) {
+  .sb-viewer-notes { flex-basis: 220px; }
+}
 .sb-viewer-stage:active { cursor: grabbing; }
 .sb-viewer-inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .sb-viewer-diagram, .sb-viewer-img { background: var(--background-primary); border-radius: 8px; }
@@ -1706,7 +1760,10 @@ body.mod-macos .sb-grip { padding-left: 80px; }
 
 .sb-contents-tabs { display: flex; gap: 2px; margin: 8px 14px 4px; padding: 2px; border-radius: 8px; background: var(--background-modifier-hover); }
 .sb-root button.sb-contents-tab {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-align: center;
   padding: 5px 0;
   border-radius: 6px;
@@ -1889,6 +1946,7 @@ body.sb-fs .sb-contents :is(.sb-contents-meta, .sb-toc-num, .sb-toc-page, .sb-no
 body.sb-fs .sb-contents .sb-toc-row.is-heading { color: rgba(255, 255, 255, 0.72); }
 body.sb-fs .sb-contents :is(.sb-toc-row, .sb-place, .sb-mark-row):hover { background: rgba(255, 255, 255, 0.1); }
 body.sb-fs .sb-contents .sb-toc-row.is-current { background: rgba(255, 255, 255, 0.16); }
+body.sb-fs .sb-contents .sb-toc-row.is-here { background: rgba(255, 255, 255, 0.22); box-shadow: inset 3px 0 0 #fff; color: #fff; }
 body.sb-fs .sb-contents-tabs { background: rgba(255, 255, 255, 0.08); }
 body.sb-fs .sb-root button.sb-contents-tab, body.sb-fs button.sb-contents-tab { color: rgba(255, 255, 255, 0.55); }
 body.sb-fs .sb-root button.sb-contents-tab.is-active, body.sb-fs button.sb-contents-tab.is-active {
@@ -1963,21 +2021,6 @@ body.sb-fs .sb-contents .sb-contents-close { color: rgba(255, 255, 255, 0.6); }
 .sb-root button.sb-lib-rename:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
 .sb-lib-rename .svg-icon { width: 13px; height: 13px; }
 @media (hover: none) { .sb-root button.sb-lib-rename { opacity: 0.6; } }
-.sb-root input.sb-lib-goal-in {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 0;
-  border: 0 none;
-  border-bottom: 1.5px solid var(--interactive-accent);
-  border-radius: 0;
-  outline: none;
-  background: none;
-  box-shadow: none;
-  color: var(--text-normal);
-  font: inherit;
-  letter-spacing: inherit;
-}
-.sb-root input.sb-lib-goal-in::placeholder { color: var(--text-faint); }
 .sb-lib-sub { margin-top: 7px; font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .sb-lib-bar { height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--text-normal) 10%, transparent); overflow: hidden; }
 .sb-lib-fill { height: 100%; border-radius: 2px; background: var(--sb-accent, var(--interactive-accent)); transition: width 240ms ease; }
@@ -2536,8 +2579,35 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
 .sb-root .sb-ask button.sb-ask-clip:hover { color: #fff; background: rgba(255, 255, 255, 0.12); }
 .sb-root .sb-ask button.sb-ask-send { color: rgba(255, 255, 255, 0.5); background: rgba(255, 255, 255, 0.1); }
 .sb-root .sb-ask.is-ready button.sb-ask-send { color: #fff; background: var(--sb-accent); }
-.sb-root .sb-ask .sb-ask-edit { color: rgba(255, 255, 255, 0.72); border-color: rgba(255, 255, 255, 0.22); }
-.sb-root .sb-ask .sb-ask-edit:hover { color: #fff; border-color: rgba(255, 255, 255, 0.4); }
+.sb-root .sb-ask .sb-ask-pill { color: rgba(255, 255, 255, 0.72); border-color: rgba(255, 255, 255, 0.22); }
+.sb-root .sb-ask .sb-ask-pill:hover { color: #fff; border-color: rgba(255, 255, 255, 0.4); }
+/* The thread on dark glass. An accent tint of a tenth is nothing here, which is why a
+   question and the answer under it read as one grey paragraph: the bubble is lit from
+   white as well as from the accent, and the answer is signed and set in its own column. */
+.sb-root .sb-ask .sb-ask-q > span {
+  background: color-mix(in srgb, var(--sb-accent) 30%, rgba(255, 255, 255, 0.1));
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+.sb-root .sb-ask .sb-ask-mark {
+  color: color-mix(in srgb, var(--sb-accent) 40%, #fff);
+  background: rgba(255, 255, 255, 0.11);
+}
+.sb-root .sb-ask .sb-ask-think {
+  border-color: rgba(255, 255, 255, 0.1);
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--sb-accent) 22%, transparent), transparent 62%),
+    rgba(255, 255, 255, 0.05);
+}
+.sb-root .sb-ask .sb-ask-think::after {
+  background: linear-gradient(100deg, transparent 36%, rgba(255, 255, 255, 0.09) 50%, transparent 64%);
+  background-size: 260% 100%;
+}
+.sb-root .sb-ask .sb-ask-word {
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0.4) 30%, #fff 48%, rgba(255, 255, 255, 0.4) 66%);
+  background-size: 300% 100%;
+  background-clip: text;
+}
 
 /* Edit mode on dark glass. A printed diff's dark red and dark green vanish on it, so the
    change is shown in the lit pair of the same two colours, and the field it is typed in
@@ -2562,7 +2632,19 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
   border-color: color-mix(in srgb, var(--sb-accent) 55%, #fff);
   background: color-mix(in srgb, var(--sb-accent) 10%, rgba(255, 255, 255, 0.07));
 }
-.sb-root .sb-ask .sb-ask-a li::marker { color: color-mix(in srgb, var(--sb-accent) 45%, #fff); }
+.sb-root .sb-ask .sb-ask-a :is(ul, ol) > li::before { color: color-mix(in srgb, var(--sb-accent) 45%, #fff); background-color: color-mix(in srgb, var(--sb-accent) 45%, #fff); }
+.sb-root .sb-ask .sb-ask-a ol > li::before { background: none; }
+.sb-root .sb-ask .sb-ask-a :not(pre) > code {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffd9a8;
+}
+.sb-root .sb-ask .sb-ask-a pre {
+  background: rgba(0, 0, 0, 0.32);
+  border-color: rgba(255, 255, 255, 0.08);
+  color: var(--code-normal);
+}
+.sb-root .sb-ask .sb-ask-a pre code { color: var(--code-normal); }
+.sb-root .sb-ask .sb-ask-a strong { color: #fff; }
 
 /* Ask does not sit above the toolbar: for as long as it is open it IS the toolbar. The bar
  * folds away and the panel grows out of where it stood, and the chevron in its head folds
@@ -2600,6 +2682,21 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
   --background-modifier-hover: rgba(255, 255, 255, 0.1);
   --background-modifier-border: rgba(255, 255, 255, 0.16);
   --code-background: rgba(255, 255, 255, 0.07);
+  /* A snippet is set by Obsidian's own highlighter, in the theme's colours. On a light
+     theme those are navy and brown, which on this dark glass read as mud: the panel
+     lends the highlighter a dark set of its own, so a snippet is coloured wherever the
+     book is being read. */
+  --code-normal: rgba(255, 255, 255, 0.88);
+  --code-comment: rgba(255, 255, 255, 0.42);
+  --code-keyword: #ff9ec4;
+  --code-function: #8ecbff;
+  --code-string: #9fe6a0;
+  --code-value: #ffcb8a;
+  --code-property: #a8b9ff;
+  --code-operator: #ffb3a0;
+  --code-punctuation: rgba(255, 255, 255, 0.55);
+  --code-tag: #ff9ec4;
+  --code-important: #ffd479;
   --blockquote-border-color: rgba(255, 255, 255, 0.22);
   --hr-color: rgba(255, 255, 255, 0.16);
   background: rgba(44, 44, 46, 0.82);
@@ -2819,8 +2916,8 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
   z-index: 21;
   display: none;
   flex-direction: column;
-  gap: 8px;
-  padding: 16px 13px 8px;
+  gap: 6px;
+  padding: 15px 13px 8px;
   border-radius: 12px;
   corner-shape: round;
   background: linear-gradient(180deg, color-mix(in srgb, var(--hl-card) 55%, #fff) 0%, var(--hl-card) 46px);
@@ -2849,20 +2946,33 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
   pointer-events: none;
 }
 .theme-dark .sb-sticky-tape { background: rgba(255, 255, 255, 0.16); }
+/* The words the note is about are a reference, not the note: one faint line at the top,
+   cut off where it runs out of room, with the whole of it on hover. What was written is
+   what the eye should land on, so the quote is small, grey and unhighlighted. */
 .sb-sticky-quote {
-  font-size: 12.5px;
-  line-height: 1.55;
-  color: var(--sb-ink-1, var(--sb-ink));
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  font-size: 10.5px;
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+  color: color-mix(in srgb, var(--sb-ink) 42%, transparent);
+}
+/* A hairline quote mark, so a clipped line reads as a quotation and not as lost text. */
+.sb-sticky-quote::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 2px;
+  height: 10px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--sb-ink) 22%, transparent);
 }
 .sb-sticky-quote-text {
-  padding: 0 2px;
-  background: linear-gradient(transparent 56%, var(--hl) 56%, var(--hl) 94%, transparent 94%);
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .sb-root textarea.sb-sticky-text {
   box-sizing: border-box;
@@ -3087,6 +3197,13 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
 .sb-root button.sb-toc-check.is-partial::after { background: var(--sb-accent, var(--sb-tick)); }
 .sb-root button.sb-toc-check:hover { border-color: var(--sb-accent, var(--sb-tick)); }
 .sb-toc-row.is-current { background: color-mix(in srgb, var(--sb-accent, var(--interactive-accent)) 13%, transparent); }
+/* The heading the page is on: lit more than its note, with a bar of the book's colour. */
+.sb-toc-row.is-here {
+  background: color-mix(in srgb, var(--sb-accent, var(--interactive-accent)) 20%, transparent);
+  box-shadow: inset 3px 0 0 var(--sb-accent, var(--interactive-accent));
+  color: var(--text-normal);
+  font-weight: 600;
+}
 
 /* While a page turns over from the cover, the side it is turning onto is still bare desk. */
 .sb-turn-bare { position: absolute; background: var(--sb-desk); }
@@ -3622,8 +3739,682 @@ body.sb-fs:not(#sb-up) :is(.sb-fs-path, .workspace, .workspace-split, .workspace
   .sb-flow .sb-anim-say.is-in { animation: none; }
 }
 
-/* Edit: the switch that turns the bar from answering to rewriting. */
-.sb-root .sb-ask-edit {
+/* ── A snippet you write yourself ───────────────────────────────────────────────
+   A steps callout and the fence under it are drawn as one block: the plan on the page,
+   the code clipped to nothing behind the eye in the corner. The code is closed again
+   every time the book is opened, so the block always asks before it tells.
+
+   The eye stays in the flow, with `margin-left: auto`, rather than being pinned to the
+   corner: a block is laid out in CSS columns here, and an absolutely placed corner
+   belongs to the block's first fragment, so an opened listing that ran over the page
+   would leave its own button behind on the page before. */
+.sb-flow .sb-snip {
+  margin: 0.2em 0 1.1em 0.35em;
+  border: 1px solid var(--sb-rule);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--sb-accent) 3%, transparent);
+  break-inside: auto;
+}
+/* The block starts where the page before it stopped and runs on over the break. It used
+   to refuse to be cut, which pushed a long plan whole on to the next page and left the
+   page before it half empty. What is never cut is one part of the plan. */
+.sb-flow .sb-snip-plan {
+  padding: 0.55em 0.85em 0.05em;
+  break-inside: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+/* Every callout in the book is kept whole, and the steps are a callout: inside the block
+   that rule is lifted, or the whole plan still jumps to the next page. A part may run on
+   over a break too, so a tall part with a figure leaves no hole behind it. What stays
+   together is a part's name with its first line, and each single bullet. */
+.sb-flow .sb-snip .callout,
+.sb-flow .sb-snip .callout-content,
+:is(.sb-flow, .sb-snipview) .sb-snip-part { break-inside: auto; }
+.sb-flow .sb-snip .sb-snip-label { break-after: avoid; }
+.sb-flow .sb-snip .callout-content li { break-inside: avoid; }
+
+/* The bar across the top of the block: the file the code belongs in on the left, the eye
+   on the right, on a slightly darker ground. It is part of the box, not a label floating
+   over it, so the block reads as a file rather than as a loose quotation. */
+.sb-flow .sb-snip-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.3em 0.4em 0.3em 0.75em;
+  border-bottom: 1px solid var(--sb-rule);
+  border-radius: 9px 9px 0 0;
+  background: color-mix(in srgb, var(--sb-ink) 6%, transparent);
+  break-after: avoid;
+}
+.sb-flow .sb-snip-file {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--sb-mono);
+  font-size: 0.62em;
+  line-height: 1.5;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--sb-ink-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* No file named over it: the language stands in, so the bar is never an empty strip. */
+.sb-flow .sb-snip-file.is-lang { text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.55em; }
+/* Inside the block the callout keeps its words and its mark but loses its own box: the
+   block is the box, and two frames round one thing look like two things. */
+:is(.sb-flow .sb-snip, .sb-snipview) .callout {
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 0;
+}
+/* No heading: the block already says what it is, and a title over every snippet in a
+   chapter is the same words forty times. */
+:is(.sb-flow .sb-snip, .sb-snipview) .callout-title { display: none; }
+:is(.sb-flow .sb-snip, .sb-snipview) .callout-content > :first-child { margin-top: 0; }
+:is(.sb-flow .sb-snip, .sb-snipview) .callout-content > :last-child { margin-bottom: 0; }
+
+/* A part of the snippet: Struct, Body. Numbered in a small circle on the left, its bullets
+   beside it, and a light rule between one part and the next, so the plan reads as an
+   order of work rather than one long list. */
+:is(.sb-flow, .sb-snipview) .sb-snip-part {
+  display: grid;
+  grid-template-columns: 1.5em 1fr;
+  column-gap: 0.55em;
+  align-items: start;
+  padding: 0.5em 0;
+}
+:is(.sb-flow, .sb-snipview) .sb-snip-part:first-child { padding-top: 0.05em; }
+:is(.sb-flow, .sb-snipview) .sb-snip-part:last-child { padding-bottom: 0.1em; }
+/* A figure inside the steps: drawn on a clear ground, so it sits on the paper the way the
+   words do, centred under the part it belongs to, inside a light rounded line. On dark paper
+   it is turned over, keeping its hues, so dark ink does not vanish. */
+:is(.sb-flow .sb-snip, .sb-snipview) .callout-content img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0.7em auto 0.2em;
+  padding: 0.2em 0;
+  border: 1px solid var(--sb-rule);
+  border-radius: 10px;
+  box-shadow: none;
+  background: none;
+}
+.theme-dark :is(.sb-flow .sb-snip, .sb-snipview) .callout-content img[src*=".svg"] { filter: invert(0.9) hue-rotate(180deg); }
+:is(.sb-flow .sb-snip, .sb-snipview) .callout-content .internal-embed.image-embed { display: block; text-align: center; }
+/* A figure over the steps shows what is being built; the rule under it starts the work. */
+:is(.sb-flow .sb-snip, .sb-snipview) .callout-content > p + .sb-snip-part,
+:is(.sb-flow, .sb-snipview) .sb-snip-part + .sb-snip-part {
+  border-top: 1px solid color-mix(in srgb, var(--sb-rule) 65%, transparent);
+}
+:is(.sb-flow, .sb-snipview) .sb-snip-part > :not(.sb-snip-num) { grid-column: 2; margin: 0; }
+:is(.sb-flow, .sb-snipview) .sb-snip-part > .sb-snip-label { grid-row: 1; align-self: center; }
+/* The part's number, in a small circle level with its name. It is also the part's tick:
+   pressed, the number turns into a check and the part goes quiet. */
+.sb-root :is(.sb-flow, .sb-snipview) button.sb-snip-num,
+.sb-snipview button.sb-snip-num {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+  justify-self: center;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--sb-accent) 12%, transparent);
+  box-shadow: none;
+  color: color-mix(in srgb, var(--sb-accent) 80%, var(--sb-ink));
+  font-family: var(--sb-face);
+  font-size: 0.78em;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.sb-root :is(.sb-flow, .sb-snipview) button.sb-snip-num:hover,
+.sb-snipview button.sb-snip-num:hover { border-color: color-mix(in srgb, var(--sb-accent) 50%, transparent); }
+.sb-snip-num-i { display: none; place-items: center; }
+.sb-snip-num-i .svg-icon { width: 0.95em; height: 0.95em; stroke-width: 3; }
+:is(.sb-flow, .sb-snipview) .sb-snip-part.is-done .sb-snip-num-n { display: none; }
+:is(.sb-flow, .sb-snipview) .sb-snip-part.is-done .sb-snip-num-i { display: grid; }
+.sb-root :is(.sb-flow, .sb-snipview) .sb-snip-part.is-done button.sb-snip-num,
+.sb-snipview .sb-snip-part.is-done button.sb-snip-num { background: #2e9a5b; color: #fff; }
+:is(.sb-flow, .sb-snipview) .sb-snip-part.is-done > :not(.sb-snip-num) { opacity: 0.5; }
+:is(.sb-flow, .sb-snipview) .sb-snip-part.is-done .sb-snip-label > strong { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+/* The part's name, set as a label so the eye finds the part it is working on. */
+:is(.sb-flow, .sb-snipview) .sb-snip-label > strong {
+  display: inline-block;
+  font-weight: 650;
+  font-size: 0.82em;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--sb-accent) 60%, var(--sb-ink-2));
+}
+/* Each thing a part needs, behind a small arrow rather than a dot: one after the other. */
+:is(.sb-flow .sb-snip, .sb-snipview) .callout-content ul { margin: 0.15em 0 0; padding-left: 0; list-style: none; }
+:is(.sb-flow .sb-snip, .sb-snipview) .callout-content ul > li { position: relative; padding-left: 1.2em; }
+:is(.sb-flow .sb-snip, .sb-snipview) .callout-content ul > li + li { margin-top: 0.15em; }
+:is(.sb-flow .sb-snip, .sb-snipview) .callout-content ul > li::marker { content: none; }
+:is(.sb-flow .sb-snip, .sb-snipview) .callout-content ul > li > :is(.list-bullet, .list-collapse-indicator, .collapse-indicator) { display: none; }
+:is(.sb-flow .sb-snip, .sb-snipview) .callout-content ul > li::before {
+  content: '\2192';
+  position: absolute;
+  left: 0;
+  color: color-mix(in srgb, var(--sb-accent) 55%, var(--sb-ink-3));
+  font-weight: 600;
+}
+
+.sb-flow .sb-snip-code {
+  height: 0;
+  overflow: hidden;
+}
+.sb-flow .sb-snip-code > pre { margin: 0.55em 0 0; }
+
+/* The eye: quiet until it is wanted, and it says what it will do rather than only
+   showing an icon, because a hidden listing is not something to guess at. */
+.sb-root .sb-flow .sb-snip-eye {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  width: fit-content;
+  margin: 0.4em 0.85em 0.6em auto;
+  padding: 0.22em 0.55em;
+  break-before: avoid;
+  border: 1px solid var(--sb-rule);
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--sb-ink-3);
+  font-family: var(--sb-face);
+  font-size: 0.62em;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+.sb-root .sb-flow .sb-snip-eye:hover,
+.sb-root .sb-flow .sb-snip-eye:focus-visible {
+  color: var(--sb-accent);
+  border-color: color-mix(in srgb, var(--sb-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--sb-accent) 8%, transparent);
+}
+.sb-flow .sb-snip-eye-i { display: grid; place-items: center; }
+.sb-flow .sb-snip-eye .svg-icon { width: 1.15em; height: 1.15em; }
+
+/* The same eye again, in the bar at the top, where the eye lands first. It sits in the
+   bar's flow rather than being pinned to a corner: a pinned corner belongs to the block's
+   first fragment, and the block may now be cut across two pages. */
+.sb-root .sb-flow .sb-snip-eye.is-top { margin: 0; }
+/* The plan opens full screen on a tap, as a picture does. */
+.sb-flow .sb-snip.can-expand .sb-snip-plan { cursor: zoom-in; }
+.sb-flow .sb-snip.can-expand .sb-snip-plan :is(img, svg, .mermaid) { cursor: zoom-in; }
+
+/* ── A snippet full screen: steps left, code right ── */
+/* Nearly the whole window, as the picture viewer is: the book behind is a sliver, not a
+   second page competing with this one. */
+.modal.sb-viewer.sb-snipview { width: min(1440px, calc(100vw - 32px)); height: calc(100vh - 32px); }
+/* Obsidian's raised close cross sits in the container, and its own rule for it is
+   specific: this one is more so. */
+.modal-container.sb-snipview-shell > .modal-close-button.mod-raised.clickable-icon,
+.sb-snipview-shell .modal-close-button,
+.sb-snipview-shell .modal-close-x,
+.modal.sb-snipview .modal-close-button { display: none; }
+.sb-snipview .modal-content { background: var(--sb-paper); color: var(--sb-ink); }
+.sb-snipview-split {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+}
+.sb-snipview-pane { position: relative; min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 0 26px 64px; }
+.sb-snipview-steps, .sb-snipview-steps * { min-width: 0; max-width: 100%; }
+/* The steps are words to be read and copied: selectable, with a text cursor. */
+.sb-snipview-steps { cursor: text; overflow-wrap: anywhere; }
+/* Obsidian makes the whole app unselectable and gives back only what it names; the steps
+   are named here, every part of them, so no rule further in can take it back. */
+.sb-snipview-pane.is-steps,
+.sb-snipview-pane.is-steps :not(button, button *) { user-select: text; -webkit-user-select: text; }
+/* A thin scrollbar that shows only as a slim thumb, with no track. */
+.sb-snipview-pane { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--sb-ink) 22%, transparent) transparent; }
+.sb-snipview-pane::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
+.sb-snipview-pane::-webkit-scrollbar-track { background: transparent; }
+.sb-snipview-pane::-webkit-scrollbar-thumb {
+  border: none;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--sb-ink) 18%, transparent);
+}
+.sb-snipview-pane::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--sb-ink) 32%, transparent); }
+.sb-snipview-pane.is-code { border-left: 1px solid var(--sb-rule); }
+.sb-snipview-label {
+  margin-bottom: 14px;
+  font-family: var(--sb-face);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sb-ink-3);
+}
+/* The heading over the steps and the language over the code stay at the top of their
+   pane while it scrolls, so it is always plain what is being read. Each runs the pane's
+   full width on the pane's own colour, with a hairline under it. */
+.sb-snipview-pane > .sb-snipview-heading,
+.sb-snipview-pane > .sb-snipview-label {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  /* The same height on both sides, whatever each holds, so the two lines under them meet. */
+  height: 64px;
+  display: flex;
+  align-items: center;
+  margin: 0 -26px 16px;
+  padding: 0 26px;
+  border-bottom: 1px solid color-mix(in srgb, var(--sb-ink) 8%, transparent);
+}
+.sb-snipview-pane > .sb-snipview-heading {
+  display: block;
+  background: color-mix(in srgb, var(--sb-ink) 4%, var(--sb-paper));
+  line-height: 64px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sb-snipview-pane > .sb-snipview-label { background: color-mix(in srgb, var(--sb-ink) 4%, var(--sb-xc-bg)); }
+/* The heading the snippet sits under, at the top of the steps: what this is. */
+.sb-snipview-heading {
+  margin: 0 40px 18px 0;
+  font-family: var(--sb-face-display);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--sb-ink);
+}
+.sb-snipview-steps { font-family: var(--sb-face); font-size: 15px; line-height: 1.55; }
+/* The view's controls are the reader's, not the book's: they keep the system face
+   whatever typeface the book is set in. Only the steps are in the book's hand. */
+.sb-snipview :is(.sb-snipview-bar, .sb-snipview-tools, .sb-ask, .sb-snipview-hint, .sb-snipview-label, .sb-selbar) {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', Roboto, Arial, sans-serif;
+}
+/* Handwriting sets small for its size: it is given a size up, as the page does. */
+.sb-font-hand .sb-snipview-steps { font-size: 17.5px; line-height: 1.5; }
+.sb-snipview-steps .callout-content img { max-width: min(100%, 460px); }
+
+/* The listing as Xcode sets it: SF Mono at 13, numbered in a quiet grey, wrapped under
+   itself, and coloured with Xcode's own default theme, light and dark. */
+.sb-snipview-pane.is-code {
+  --sb-xc-bg: #ffffff;
+  --sb-xc-text: #000000;
+  --sb-xc-num: #a6a6a6;
+  --sb-xc-keyword: #9b2393;
+  --sb-xc-string: #c41a16;
+  --sb-xc-number: #1c00cf;
+  --sb-xc-comment: #5d6c79;
+  --sb-xc-type: #3900a0;
+  --sb-xc-decl: #0f68a0;
+  --sb-xc-func: #326d74;
+  --sb-xc-attr: #815f03;
+  background: var(--sb-xc-bg);
+}
+.theme-dark .sb-snipview-pane.is-code {
+  --sb-xc-bg: #1f1f24;
+  --sb-xc-text: #ffffffd9;
+  --sb-xc-num: #747478;
+  --sb-xc-keyword: #fc5fa3;
+  --sb-xc-string: #fc6a5d;
+  --sb-xc-number: #d0bf69;
+  --sb-xc-comment: #6c7986;
+  --sb-xc-type: #d0a8ff;
+  --sb-xc-decl: #41a1c0;
+  --sb-xc-func: #67b7a4;
+  --sb-xc-attr: #bf8555;
+}
+.sb-snipview-code {
+  font-family: 'SF Mono', SFMono-Regular, ui-monospace, Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--sb-xc-text);
+  user-select: text;
+  transition: filter 220ms ease, opacity 220ms ease;
+}
+.sb-snipview-row { display: flex; gap: 16px; }
+.sb-snipview-num {
+  flex: 0 0 2em;
+  text-align: right;
+  color: var(--sb-xc-num);
+  user-select: none;
+}
+.sb-snipview-line {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--sb-xc-text);
+}
+.sb-snipview-code .token { color: var(--sb-xc-text); background: none; font-style: normal; }
+.sb-snipview-code .token.keyword,
+.sb-snipview-code .token.boolean,
+.sb-snipview-code .token.nil,
+.sb-snipview-code .token.constant.nil { color: var(--sb-xc-keyword); font-weight: 600; }
+.sb-snipview-code .token.string,
+.sb-snipview-code .token.char,
+.sb-snipview-code .token.string-literal { color: var(--sb-xc-string); }
+.sb-snipview-code .token.number { color: var(--sb-xc-number); }
+.sb-snipview-code .token.comment,
+.sb-snipview-code .token.prolog,
+.sb-snipview-code .token.doc-comment { color: var(--sb-xc-comment); }
+.sb-snipview-code .token.class-name,
+.sb-snipview-code .token.builtin,
+.sb-snipview-code .token.type { color: var(--sb-xc-type); }
+.sb-snipview-code .token.function { color: var(--sb-xc-func); }
+.sb-snipview-code .token.attribute,
+.sb-snipview-code .token.atrule,
+.sb-snipview-code .token.directive { color: var(--sb-xc-attr); }
+.sb-snipview-code .token.operator,
+.sb-snipview-code .token.punctuation { color: var(--sb-xc-text); }
+
+/* Blurred, to practise again: the shape of the code shows, the words do not. */
+.is-blurred .sb-snipview-code { filter: blur(7px); opacity: 0.55; user-select: none; pointer-events: none; }
+.is-blurred.is-peeking .sb-snipview-code { filter: none; opacity: 1; transition-duration: 90ms; }
+/* The hint belongs to the code, so it sits in the middle of the code: not a line in the
+   header, and not a badge pinned under it. It is built in the split rather than in the
+   pane, because the pane is what scrolls — in the pane it would slide off the top with
+   the first turn of the wheel — and it is placed in the split's second column, which is
+   the code's own half, and centred there both ways.
+
+   No box round it. The listing behind it is blurred to nothing, so one quiet line over it
+   reads perfectly well, and a card would only be a second thing to look at. */
+.sb-snipview-hint {
+  position: absolute;
+  grid-column: 2;
+  grid-row: 1;
+  inset: 0;
+  z-index: 3;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: fit-content;
+  height: fit-content;
+  max-width: calc(100% - 52px);
+  margin: auto;
+  font-family: var(--sb-face);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--sb-ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* Stacked in a narrow window, the code is the second row rather than the second column. */
+@media (max-width: 760px) {
+  .sb-snipview-hint { grid-column: 1; grid-row: 2; }
+}
+.sb-snipview-hint-i { display: grid; place-items: center; color: var(--sb-accent); }
+.sb-snipview-hint-i .svg-icon { width: 14px; height: 14px; }
+.sb-snipview-hint-t { overflow: hidden; text-overflow: ellipsis; }
+.is-blurred .sb-snipview-hint { display: flex; }
+/* While peeking the line goes altogether: it sits over the code being looked at. */
+.sb-snipview-hint-t.is-peek,
+.is-blurred.is-peeking .sb-snipview-hint { display: none; }
+
+/* The toolbar: the book's own floating bar in its dark glass, in every theme, like the Ask
+   card it opens. Ask, then the close cross at its end, as the picture viewer has it. */
+.sb-snipview-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 6px;
+  border-radius: 16px;
+  background: rgba(44, 44, 46, 0.82);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  border: 0.5px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.06), 0 12px 36px rgba(0, 0, 0, 0.45);
+  transform: translateX(-50%);
+  font-family: var(--sb-face);
+  color: #fff;
+  user-select: none;
+  transition: opacity 140ms ease, transform 200ms ease;
+}
+.sb-snipview .modal-content.is-asking .sb-snipview-bar { opacity: 0; transform: translateX(-50%) scale(0.96); pointer-events: none; }
+button.sb-snipview-barbtn,
+button.sb-snipview-askbtn {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: none;
+  color: rgba(255, 255, 255, 0.72);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+button.sb-snipview-barbtn { width: 34px; }
+button.sb-snipview-askbtn { gap: 7px; padding: 0 13px 0 11px; font-size: 13.5px; font-weight: 600; color: #fff; }
+button.sb-snipview-barbtn:hover,
+button.sb-snipview-askbtn:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+.sb-snipview-barbtn svg { width: 18px; height: 18px; }
+.sb-snipview-askbtn-i { display: grid; place-items: center; color: color-mix(in srgb, var(--sb-accent) 45%, #fff); }
+.sb-snipview-askbtn-i .svg-icon { width: 15px; height: 15px; }
+.sb-snipview-barsep { width: 1px; height: 20px; margin: 0 4px; background: rgba(255, 255, 255, 0.14); }
+
+/* Blur and Copy belong to the code, so they sit in its bottom right corner, made of the
+   same stuff as the view: its paper, a hairline, the ink's own greys. */
+.sb-snipview-tools {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 3;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--sb-paper);
+  border: 1px solid color-mix(in srgb, var(--sb-ink) 11%, transparent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 6px 18px rgba(0, 0, 0, 0.08);
+}
+.sb-snipview-tools button.sb-snipview-barbtn {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  color: var(--sb-ink-2);
+}
+.sb-snipview-tools button.sb-snipview-barbtn:hover { background: color-mix(in srgb, var(--sb-ink) 7%, transparent); color: var(--sb-ink); }
+.sb-snipview-tools button.sb-snipview-barbtn.is-on { background: color-mix(in srgb, var(--sb-accent) 13%, transparent); color: var(--sb-accent); }
+.sb-snipview-tools .sb-snipview-barbtn svg { width: 16px; height: 16px; }
+
+/* Ask: the book's own card, set over this view. The book's rules for it are written under
+   its root, which this view's content also is; only where it differs is said here. */
+.sb-snipview .sb-ask .sb-ask-head { padding-left: 13px; }
+.sb-snipview .sb-ask { bottom: 18px; transform-origin: 50% 100%; }
+/* It grows up out of the toolbar it takes the place of, and what is in it comes up just
+   after, as the book's own card does; closing is the same walk backwards. */
+.sb-snipview .sb-ask.is-shown { animation: sb-snipview-ask-in 380ms cubic-bezier(0.18, 0.88, 0.22, 1) both; }
+.sb-snipview .sb-ask.is-shown > * { animation: sb-snipview-ask-fill 200ms ease 110ms both; }
+.sb-snipview .sb-ask.is-leaving { animation: sb-snipview-ask-out 200ms cubic-bezier(0.4, 0, 0.7, 0.3) both; }
+.sb-snipview .sb-ask.is-leaving > * { animation: sb-snipview-ask-fill 110ms ease reverse both; }
+@keyframes sb-snipview-ask-in {
+  from { opacity: 0; transform: translate(-50%, 22px) scale(0.9); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+@keyframes sb-snipview-ask-out {
+  from { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  to { opacity: 0; transform: translate(-50%, 16px) scale(0.94); }
+}
+@keyframes sb-snipview-ask-fill {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sb-snipview .sb-ask.is-shown, .sb-snipview .sb-ask.is-shown > *, .sb-snipview .sb-ask.is-leaving, .sb-snipview .sb-ask.is-leaving > * { animation-duration: 1ms; }
+}
+.sb-snipview-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 9px; }
+.sb-ask.has-thread .sb-snipview-chips { display: none; }
+.sb-root button.sb-snipview-chip {
+  height: auto;
+  padding: 5px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: none;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.82);
+  cursor: pointer;
+}
+.sb-root button.sb-snipview-chip:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.sb-snipview .sb-ask-a.is-bad { color: #ff9b92; }
+
+/* Words selected in the steps get the book's own bar; a highlight shows here as on the page. */
+.sb-snipview .sb-selbar { z-index: 30; }
+.sb-snipview .sb-selbar.is-code :is(.sb-selbar-color, .sb-selbar-sep, .sb-selbar-note:not(.sb-selbar-ask)) { display: none; }
+.sb-snipview-steps mark.sb-hl {
+  color: inherit;
+  background-color: transparent;
+  background-image: linear-gradient(var(--hl), var(--hl));
+  padding: 0.06em 0.03em;
+  margin: 0 -0.03em;
+  border-radius: 0.3em 0.15em 0.35em 0.2em / 0.25em 0.4em 0.2em 0.35em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.theme-light .sb-snipview-steps mark.sb-hl { mix-blend-mode: multiply; }
+.sb-snipview-steps :is(.sb-snip-bad, .sb-snip-wait, caption.sb-blk-cap) { display: none; }
+
+/* While a snippet is open full screen, the book's own floating bar is put away. */
+body.sb-snipview-open .sb-bar { opacity: 0; pointer-events: none; }
+
+@media (max-width: 760px) {
+  .sb-snipview-split { grid-template-columns: minmax(0, 1fr); overflow: auto; }
+  .sb-snipview-pane { overflow: visible; }
+  .sb-snipview-pane.is-code { border-left: none; border-top: 1px solid var(--sb-rule); }
+}
+
+/* A snippet that has no plan yet: what is missing, and the one button that fills it. */
+/* No plan yet: the same block, saying what is missing. No box of its own, because it is
+   this snippet's own top half and not a notice about it. */
+.sb-flow .sb-snip-empty { break-inside: avoid; }
+.sb-flow .sb-snip-empty-t {
+  font-family: var(--sb-face);
+  font-size: 0.72em;
+  font-weight: 650;
+  color: var(--sb-ink-2);
+}
+.sb-flow .sb-snip-empty-h {
+  margin-top: 0.2em;
+  font-family: var(--sb-face);
+  font-size: 0.66em;
+  line-height: 1.45;
+  color: var(--sb-ink-3);
+}
+.sb-root .sb-flow .sb-snip-gen {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  width: fit-content;
+  margin-top: 0.6em;
+  padding: 0.3em 0.7em;
+  border: 1px solid color-mix(in srgb, var(--sb-accent) 35%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--sb-accent) 10%, transparent);
+  box-shadow: none;
+  color: var(--sb-accent);
+  font-family: var(--sb-face);
+  font-size: 0.66em;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+.sb-root .sb-flow .sb-snip-gen:hover { background: color-mix(in srgb, var(--sb-accent) 18%, transparent); }
+.sb-flow .sb-snip-gen .svg-icon { width: 1.1em; height: 1.1em; }
+
+/* Waiting for the plan, in the place the plan will be. */
+.sb-flow .sb-snip-wait { break-inside: avoid; }
+.sb-flow .sb-snip-wait-t {
+  font-family: var(--sb-face);
+  font-size: 0.68em;
+  font-weight: 650;
+  color: color-mix(in srgb, var(--sb-accent) 65%, var(--sb-ink-2));
+}
+.sb-flow .sb-snip-wait-t::after {
+  content: '\2026';
+  animation: sb-snip-dots 1.4s steps(4, end) infinite;
+}
+.sb-flow .sb-snip-skel {
+  width: var(--sb-snip-w, 80%);
+  height: 0.5em;
+  margin-top: 0.45em;
+  border-radius: 3px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--sb-accent) 10%, transparent) 0%,
+    color-mix(in srgb, var(--sb-accent) 24%, transparent) 50%,
+    color-mix(in srgb, var(--sb-accent) 10%, transparent) 100%
+  );
+  background-size: 220% 100%;
+  animation: sb-snip-sheen 1.5s ease-in-out infinite;
+}
+.sb-flow .sb-snip-wait.is-done {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  font-family: var(--sb-face);
+  font-size: 0.68em;
+  color: color-mix(in srgb, var(--sb-accent) 70%, var(--sb-ink-2));
+}
+.sb-flow .sb-snip-wait-i { display: grid; place-items: center; }
+.sb-flow .sb-snip-wait .svg-icon { width: 1.1em; height: 1.1em; }
+@keyframes sb-snip-sheen {
+  from { background-position: 120% 0; }
+  to { background-position: -120% 0; }
+}
+@keyframes sb-snip-dots {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+
+/* What went wrong, under the button that tried: the code itself is never touched. */
+.sb-flow .sb-snip-bad {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4em;
+  margin-top: 0.5em;
+  font-family: var(--sb-face);
+  font-size: 0.64em;
+  line-height: 1.4;
+  color: #8c1d18;
+}
+.theme-dark .sb-flow .sb-snip-bad { color: #ff8a80; }
+.sb-flow .sb-snip-bad-i { display: grid; place-items: center; flex: 0 0 auto; }
+.sb-flow .sb-snip-bad .svg-icon { width: 1.1em; height: 1.1em; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sb-flow .sb-snip-skel,
+  .sb-flow .sb-snip-wait-t::after { animation: none; }
+}
+
+/* The pill: one shape for the two controls that say how the bar will answer. Edit, in the
+   head, turns it from answering to rewriting; the model, by the field, says who answers.
+   They are the same kind of thing, so they are drawn the same. */
+.sb-root .sb-ask-pill {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -3638,14 +4429,262 @@ body.sb-fs:not(#sb-up) :is(.sb-fs-path, .workspace, .workspace-split, .workspace
   cursor: pointer;
   transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
 }
-.sb-root .sb-ask-edit:hover { color: var(--text-normal); border-color: color-mix(in srgb, var(--sb-accent) 45%, transparent); }
-.sb-ask-edit-i { display: grid; place-items: center; }
-.sb-ask-edit .svg-icon { width: 13px; height: 13px; }
-.sb-root .sb-ask.is-editing .sb-ask-edit { background: var(--sb-accent); border-color: var(--sb-accent); color: #fff; }
+.sb-root .sb-ask-pill:hover { color: var(--text-normal); border-color: color-mix(in srgb, var(--sb-accent) 45%, transparent); }
+.sb-ask-pill-i, .sb-ask-model-i { display: grid; place-items: center; }
+.sb-ask-pill .svg-icon { width: 13px; height: 13px; }
+/* The model's pill carries a chevron as well, so it reads as something that opens. */
+.sb-root .sb-ask-model { padding-right: 7px; }
+.sb-ask-model .sb-ask-model-i .svg-icon { width: 12px; height: 12px; opacity: 0.55; }
+/* Editing on is a state the whole panel is in, so the pill is filled and the head says
+   it: a switch that only looks slightly different is a switch nobody believes. */
+.sb-root .sb-ask.is-editing .sb-ask-edit {
+  background: var(--sb-accent);
+  border-color: var(--sb-accent);
+  color: #fff;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sb-accent) 28%, transparent);
+}
+.sb-root .sb-ask.is-editing .sb-ask-edit .sb-ask-pill-t::after { content: 'ing'; }
 .sb-ask.is-editing .sb-ask-box,
 .sb-ask.is-editing .sb-ask-box:focus-within {
   border-color: var(--sb-accent);
   background: color-mix(in srgb, var(--sb-accent) 5%, var(--background-primary));
+}
+
+/* ── history ──────────────────────────────────────────────────────────────── */
+/* Every version of the note, and the way back to one. It opens over the desk like the ask
+   bar: the versions down the left, newest first, and what changed in the one you are on
+   down the right, in the two colours the edit card uses. Wider than the ask bar, because
+   a change is read across a line and a list is read down one. */
+.sb-hist {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) scale(0.985);
+  width: min(880px, calc(100% - 48px));
+  height: min(72%, 620px);
+  display: none;
+  flex-direction: column;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(44, 44, 46, 0.86);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3), 0 26px 70px rgba(0, 0, 0, 0.6);
+  color: #fff;
+  z-index: 41;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 140ms ease, transform 220ms cubic-bezier(0.2, 0.9, 0.24, 1);
+}
+.sb-hist.is-shown { display: flex; opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.sb-hist:focus-visible { outline: none; }
+.sb-hist-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 13px 13px 13px 15px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.sb-hist-mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.11);
+  color: color-mix(in srgb, var(--sb-accent) 45%, #fff);
+}
+.sb-hist-mark .svg-icon { width: 15px; height: 15px; }
+.sb-hist-names { flex: 1; min-width: 0; }
+.sb-hist-title { font-size: 13.5px; font-weight: 650; letter-spacing: -0.005em; }
+.sb-hist-where {
+  margin-top: 1px;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.45);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sb-hist-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); }
+.sb-root button.sb-hist-segbtn {
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+  transition: background-color 130ms ease, color 130ms ease;
+}
+.sb-root button.sb-hist-segbtn.is-on { color: #fff; background: rgba(255, 255, 255, 0.18); }
+.sb-root .sb-hist-x {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  border-radius: 9px;
+  color: rgba(255, 255, 255, 0.45);
+  cursor: pointer;
+}
+.sb-root .sb-hist-x:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
+.sb-hist-x .svg-icon { width: 17px; height: 17px; }
+
+.sb-hist-body { flex: 1; display: flex; min-height: 0; }
+/* The list: one row a version, the newest at the top, the time first because that is what
+   a reader is looking for. */
+.sb-hist-list {
+  flex: 0 0 268px;
+  overflow-y: auto;
+  padding: 8px;
+  border-right: 1px solid rgba(255, 255, 255, 0.09);
+  scrollbar-width: thin;
+}
+.sb-hist-row {
+  position: relative;
+  padding: 9px 11px;
+  border-radius: 11px;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.sb-hist-row:hover { background: rgba(255, 255, 255, 0.06); }
+.sb-hist-row.is-on { background: color-mix(in srgb, var(--sb-accent) 26%, rgba(255, 255, 255, 0.08)); }
+.sb-hist-when { font-size: 12px; font-weight: 650; color: #fff; }
+.sb-hist-what {
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.52);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.sb-hist-counts { display: flex; gap: 6px; margin-top: 5px; }
+.sb-hist-n {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.sb-hist-n.is-in { color: #79e0a4; background: rgba(121, 224, 164, 0.14); }
+.sb-hist-n.is-out { color: #ff9b92; background: rgba(255, 155, 146, 0.14); }
+.sb-hist-first {
+  margin-top: 6px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.3);
+}
+
+/* The change itself. */
+.sb-hist-right { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sb-hist-change { flex: 1; overflow: auto; padding: 14px 16px; scrollbar-width: thin; }
+.sb-hist-change-head { display: flex; align-items: baseline; gap: 9px; margin-bottom: 11px; }
+.sb-hist-change-when { font-size: 12.5px; font-weight: 650; }
+.sb-hist-change-id {
+  font-family: var(--font-monospace, monospace);
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  color: rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.08);
+}
+.sb-hist-diff { border-radius: 11px; overflow: hidden; background: rgba(0, 0, 0, 0.22); }
+.sb-hist-line {
+  display: flex;
+  gap: 8px;
+  padding: 2px 10px;
+  font-family: var(--font-monospace, monospace);
+  font-size: 11.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sb-hist-sign { flex: 0 0 9px; opacity: 0.7; font-weight: 700; }
+.sb-hist-text { flex: 1; min-width: 0; }
+.sb-hist-line.is-same { color: rgba(255, 255, 255, 0.42); }
+.sb-hist-line.is-in { color: #a7f0c4; background: rgba(121, 224, 164, 0.12); }
+.sb-hist-line.is-out { color: #ffc2bc; background: rgba(255, 155, 146, 0.12); }
+.sb-hist-gap { height: 1px; margin: 5px 0; background: rgba(255, 255, 255, 0.1); }
+/* The change as the note reads: a page of the note, with the words that went struck
+   through in red and the words that came marked in green. */
+.sb-hist-change-head .sb-hist-look { margin-left: auto; }
+.sb-hist-page {
+  padding: 4px 18px;
+  border-radius: 11px;
+  background: var(--sb-paper);
+  color: var(--sb-ink);
+  font-family: var(--sb-face);
+  font-size: 14.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.sb-hist-page img { max-width: min(100%, 360px); }
+.sb-hist-page pre { white-space: pre-wrap; }
+.sb-hist-page del {
+  color: #b3261e;
+  background: rgba(255, 90, 80, 0.12);
+  text-decoration: line-through;
+  text-decoration-color: #d0473b;
+  text-decoration-thickness: 1.5px;
+  border-radius: 3px;
+}
+.sb-hist-page ins {
+  color: #1b7f4b;
+  background: rgba(46, 154, 91, 0.16);
+  text-decoration: none;
+  border-radius: 3px;
+}
+.theme-dark .sb-hist-page del { color: #ff9b92; background: rgba(255, 155, 146, 0.14); text-decoration-color: #ff9b92; }
+.theme-dark .sb-hist-page ins { color: #79e0a4; background: rgba(121, 224, 164, 0.14); }
+.sb-hist-flat, .sb-hist-wait { font-size: 12.5px; color: rgba(255, 255, 255, 0.45); padding: 6px 2px; }
+
+/* Nothing to show: why, and the one thing that can be done about it. */
+.sb-hist-none { display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 34px 18px; text-align: center; }
+.sb-hist-none-i { display: grid; place-items: center; color: rgba(255, 255, 255, 0.3); }
+.sb-hist-none-i .svg-icon { width: 22px; height: 22px; }
+.sb-hist-none-t { font-size: 12px; line-height: 1.45; color: rgba(255, 255, 255, 0.5); }
+
+/* The foot: how much is kept, and what can be done with the version in hand. */
+.sb-hist-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+}
+.sb-hist-count { flex: 1; min-width: 0; font-size: 11.5px; color: rgba(255, 255, 255, 0.42); }
+.sb-hist-acts { display: flex; gap: 7px; }
+.sb-root .sb-hist-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.78);
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+.sb-root .sb-hist-btn:hover { color: #fff; border-color: rgba(255, 255, 255, 0.4); background: rgba(255, 255, 255, 0.08); }
+.sb-root .sb-hist-btn.is-primary { border-color: transparent; background: var(--sb-accent); color: #fff; }
+.sb-root .sb-hist-btn.is-primary:hover { filter: brightness(1.08); }
+.sb-hist-btn-i { display: grid; place-items: center; }
+.sb-hist-btn .svg-icon { width: 13px; height: 13px; }
+.sb-hist-said { font-size: 11.5px; color: #79e0a4; }
+
+/* Narrow: the list goes above the change rather than beside it. */
+@media (max-width: 720px) {
+  .sb-hist { width: calc(100% - 24px); height: calc(100% - 96px); }
+  .sb-hist-body { flex-direction: column; }
+  .sb-hist-list { flex: 0 0 38%; border-right: 0; border-bottom: 1px solid rgba(255, 255, 255, 0.09); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sb-hist { transition: none; }
 }
 
 /* The headings offered when a question starts to name one with #. */
@@ -3774,52 +4813,213 @@ body.sb-fs:not(#sb-up) :is(.sb-fs-path, .workspace, .workspace-split, .workspace
 .sb-ask-thread {
   flex: 1;
   overflow-y: auto;
-  padding: 14px 16px 6px;
+  padding: 14px 14px 6px;
   font-size: 13.5px;
   line-height: 1.52;
   scrollbar-width: thin;
 }
 .sb-ask-thread:empty { display: none; }
+/* Two sides, and they must not look alike: the question is a bubble pushed to the right,
+   the answer runs the whole width under its star. An answer indented into a column loses
+   a sixth of the line and leaves the right-hand side looking empty, which is the one
+   thing a panel this size cannot afford. */
+.sb-ask-thread { --sb-ask-gutter: 0px; }
 .sb-ask-q {
   display: flex;
   justify-content: flex-end;
-  margin: 14px 0 9px;
+  margin: 20px 0 14px;
 }
 .sb-ask-thread > .sb-ask-q:first-child { margin-top: 0; }
 .sb-ask-q > span {
-  max-width: 85%;
-  padding: 6px 11px;
-  border-radius: 13px 13px 3px 13px;
-  background: color-mix(in srgb, var(--sb-accent) 10%, transparent);
+  max-width: 88%;
+  padding: 7px 12px;
+  border-radius: 14px 14px 4px 14px;
+  border: 1px solid color-mix(in srgb, var(--sb-accent) 22%, transparent);
+  background: color-mix(in srgb, var(--sb-accent) 12%, transparent);
   color: var(--text-normal);
   font-size: 13px;
+  text-align: left;
 }
-.sb-ask-a { color: var(--text-normal); }
-/* The answer as it is set: bullets tight, one snippet allowed to be code and no more. */
+/* The mark an answer begins with: the star alone, on the line above it. Nothing is
+   written beside it; which model answered is on the pill by the field. */
+.sb-ask-from {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  margin: 0 0 7px;
+}
+.sb-ask-mark {
+  position: relative;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: var(--sb-accent);
+  background: color-mix(in srgb, var(--sb-accent) 13%, transparent);
+}
+.sb-ask-mark svg { width: 12px; height: 12px; }
+/* The answer and everything that belongs to it line up under the name. Each block that
+   writes a margin of its own says the gutter there too, because a shorthand later in this
+   file would otherwise put it back to nothing. */
+.sb-ask-a { margin-left: var(--sb-ask-gutter); }
+/* The answer as it is set. It is read standing at the page, so it is set like a note and
+   not like a chat log: a dot of its own for each bullet, the words that are code in code,
+   and the one word a bullet turns on carrying weight. */
+.sb-ask-a { color: var(--text-normal); font-size: 13.5px; line-height: 1.55; }
 .sb-ask-a > :first-child { margin-top: 0; }
 .sb-ask-a > :last-child { margin-bottom: 0; }
-.sb-ask-a ul, .sb-ask-a ol { margin: 0; padding-left: 1.15em; }
-.sb-ask-a li { margin: 0 0 5px; }
-.sb-ask-a li::marker { color: var(--sb-accent); }
-.sb-ask-a p { margin: 0 0 7px; }
-.sb-ask-a pre {
+.sb-ask-a ul, .sb-ask-a ol { margin: 0; padding-left: 0; list-style: none; }
+.sb-ask-a ol { counter-reset: sb-ask-n; }
+.sb-ask-a li { position: relative; margin: 0 0 9px; padding-left: 14px; }
+.sb-ask-a li:last-child { margin-bottom: 0; }
+.sb-ask-a li > ul, .sb-ask-a li > ol { margin: 6px 0 0; }
+/* The dot is drawn rather than left to the theme: a marker set in the text's own colour
+   and size pulls the eye to the bullet instead of to what it says. */
+.sb-ask-a ul > li::before {
+  content: '';
+  position: absolute;
+  left: 1px;
+  top: 0.62em;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--sb-accent) 60%, var(--text-faint));
+}
+.sb-ask-a ol > li::before {
+  counter-increment: sb-ask-n;
+  content: counter(sb-ask-n);
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.72;
+  color: color-mix(in srgb, var(--sb-accent) 60%, var(--text-faint));
+  font-variant-numeric: tabular-nums;
+}
+.sb-ask-a p { margin: 0 0 8px; }
+.sb-ask-a strong { font-weight: 680; color: var(--text-normal); }
+.sb-ask-a em { font-style: italic; color: var(--text-muted); }
+/* A heading inside an answer is a label, not a title. */
+.sb-ask-a :is(h1, h2, h3, h4, h5, h6) {
+  margin: 12px 0 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+.sb-ask-a blockquote {
   margin: 8px 0;
+  padding: 2px 0 2px 11px;
+  border-left: 2px solid color-mix(in srgb, var(--sb-accent) 35%, transparent);
+  color: var(--text-muted);
+}
+.sb-ask-a hr { margin: 11px 0; border: 0; border-top: 1px solid color-mix(in srgb, var(--text-normal) 10%, transparent); }
+.sb-ask-a table { width: 100%; margin: 9px 0; border-collapse: collapse; font-size: 12.5px; }
+.sb-ask-a :is(th, td) {
+  padding: 5px 8px;
+  text-align: left;
+  border-bottom: 1px solid color-mix(in srgb, var(--text-normal) 9%, transparent);
+}
+.sb-ask-a th { font-weight: 650; color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+.sb-ask-a pre {
+  margin: 9px 0;
   padding: 9px 11px;
   border-radius: 10px;
-  background: var(--background-secondary);
-  border: 1px solid color-mix(in srgb, var(--text-normal) 6%, transparent);
-  font-size: 12px;
-  line-height: 1.5;
-  white-space: pre-wrap;
+  background: color-mix(in srgb, var(--text-normal) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text-normal) 8%, transparent);
+  font-size: 11.5px;
+  line-height: 1.55;
+  max-height: 280px;
+  overflow: auto;
+  white-space: pre;
+  scrollbar-width: thin;
+}
+.sb-ask-a pre code { font-size: inherit; white-space: pre; }
+/* A path or a symbol in a line: marked, not boxed. A grey slab the height of the line
+   breaks the sentence it is in. */
+.sb-ask-a :not(pre) > code {
+  padding: 0.5px 4px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  background: color-mix(in srgb, var(--sb-accent) 13%, transparent);
+  color: color-mix(in srgb, var(--sb-accent) 32%, var(--text-normal));
   overflow-wrap: anywhere;
 }
-.sb-ask-a pre code { font-size: inherit; }
-.sb-ask-a :not(pre) > code { font-size: 0.9em; padding: 1px 5px; border-radius: 5px; background: var(--background-secondary); }
 
-/* Waiting: three lines of paper filling in, and a word for what is being done. */
-.sb-ask-think { padding: 2px 0 10px; }
-.sb-ask-mood { display: flex; align-items: center; gap: 7px; margin-bottom: 10px; }
-.sb-ask-word { font-size: 12.5px; color: var(--text-muted); }
+/* Waiting stands exactly where the answer will stand, signed the same way, so nothing
+   moves when the answer arrives. A card with a word for what is being done and three lines
+   of paper filling in: lit rather than drawn, which is what reads on glass. */
+.sb-ask-think {
+  position: relative;
+  margin: 0 0 8px var(--sb-ask-gutter);
+  padding: 11px 13px 13px;
+  border-radius: 13px;
+  border: 1px solid color-mix(in srgb, var(--sb-accent) 16%, transparent);
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--sb-accent) 9%, transparent), transparent 62%),
+    color-mix(in srgb, var(--text-normal) 3%, transparent);
+  overflow: hidden;
+}
+/* A sheen crossing the card: the one thing that says it is still going while the words
+   have not changed. */
+.sb-ask-think::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 36%,
+    color-mix(in srgb, var(--sb-accent) 13%, transparent) 50%,
+    transparent 64%);
+  background-size: 260% 100%;
+  animation: sb-ask-sheen 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+/* The star over it breathes while it goes, and settles when the answer lands. */
+.sb-ask-mark.is-live { animation: sb-ask-breathe 2.4s ease-in-out infinite; }
+.sb-ask-mark.is-live::before {
+  content: '';
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--sb-accent) 32%, transparent);
+  animation: sb-ask-ring 2.4s ease-out infinite;
+}
+.sb-ask-mood { display: flex; align-items: center; gap: 7px; margin-bottom: 11px; }
+/* The word is lit by a light that keeps moving along it. */
+.sb-ask-word {
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--text-muted);
+  background: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--text-normal) 42%, transparent) 30%,
+    var(--text-normal) 48%,
+    color-mix(in srgb, var(--text-normal) 42%, transparent) 66%);
+  background-size: 300% 100%;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: sb-ask-sweep 2.4s linear infinite;
+}
+.sb-ask-word.is-swap { animation: sb-ask-sweep 2.4s linear infinite, sb-ask-saysomething 420ms ease-out; }
+@keyframes sb-ask-saysomething {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sb-ask-breathe {
+  0%, 100% { transform: scale(1); background-color: color-mix(in srgb, var(--sb-accent) 13%, transparent); }
+  50% { transform: scale(1.09); background-color: color-mix(in srgb, var(--sb-accent) 26%, transparent); }
+}
+@keyframes sb-ask-ring {
+  0% { opacity: 0.5; transform: scale(0.9); }
+  70%, 100% { opacity: 0; transform: scale(1.5); }
+}
+@keyframes sb-ask-sheen { from { background-position: 150% 0; } to { background-position: -50% 0; } }
 .sb-ask-dots { display: inline-flex; gap: 3px; }
 .sb-ask-dots span {
   width: 5px;
@@ -3850,11 +5050,12 @@ body.sb-fs:not(#sb-up) :is(.sb-fs-path, .workspace, .workspace-split, .workspace
 .sb-ask-skel span:nth-child(3) { animation-delay: 0.2s; }
 @keyframes sb-ask-sweep { from { background-position: 180% 0; } to { background-position: -60% 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .sb-ask-dots span, .sb-ask-skel span { animation: none; }
+  .sb-ask-dots span, .sb-ask-skel span, .sb-ask-mark.is-live, .sb-ask-mark.is-live::before, .sb-ask-think::after { animation: none; }
+  .sb-ask-word, .sb-ask-word.is-swap { animation: none; background: none; -webkit-text-fill-color: currentcolor; }
 }
 
 /* What to do with an answer, once there is one. */
-.sb-ask-acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 2px; }
+.sb-ask-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 13px 0 2px var(--sb-ask-gutter); }
 .sb-ask-acts.is-busy { opacity: 0.45; pointer-events: none; }
 .sb-root .sb-ask-act {
   display: inline-flex;
@@ -3875,6 +5076,12 @@ body.sb-fs:not(#sb-up) :is(.sb-fs-path, .workspace, .workspace-split, .workspace
 }
 .sb-ask-act-i { display: grid; place-items: center; }
 .sb-ask-act .svg-icon { width: 13px; height: 13px; }
+/* A chip that asks again wears the accent lightly, so the three ways of saying it again
+   read as one group and the two that only keep the answer stay out of the way. */
+.sb-root .sb-ask-act.is-again { border-color: color-mix(in srgb, var(--sb-accent) 30%, transparent); }
+.sb-root .sb-ask-act.is-again .sb-ask-act-i { color: var(--sb-accent); }
+.sb-root .sb-ask-act.is-mark { padding: 5px; color: var(--text-faint); }
+.sb-root .sb-ask-act.is-mark:hover { color: var(--text-normal); }
 
 /* The foot: what is attached, then the field. */
 .sb-ask-foot { padding: 10px 13px 13px; }
@@ -4146,7 +5353,7 @@ body.sb-fs:not(#sb-up) :is(.sb-fs-path, .workspace, .workspace-split, .workspace
 
 /* What a change would do to the chapter, before it is made. */
 .sb-edit {
-  margin: 12px 0 4px;
+  margin: 12px 0 4px var(--sb-ask-gutter, 0);
   border: 1px solid color-mix(in srgb, var(--text-normal) 10%, transparent);
   border-radius: 12px;
   overflow: hidden;
@@ -4618,7 +5825,7 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
   flex-direction: column;
   gap: 9px;
   align-items: flex-start;
-  margin: 4px 0 2px;
+  margin: 4px 0 2px var(--sb-ask-gutter);
   padding: 11px 13px;
   border-radius: 13px;
   border: 1px solid color-mix(in srgb, var(--sb-accent) 40%, transparent);
@@ -4722,6 +5929,20 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 .sb-new-page.is-in { opacity: 1; transform: none; }
 .sb-new-q { font-size: 20px; font-weight: 680; letter-spacing: -0.02em; line-height: 1.25; }
 .sb-new-hint { margin-top: -8px; font-size: 12.5px; line-height: 1.5; color: var(--text-muted); }
+/* A recommended book, reviewed on one page: where it came from, then each answer with why. */
+.sb-new-seed { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--interactive-accent) 12%, transparent); color: var(--text-accent); font-size: 11.5px; font-weight: 600; }
+.sb-new-seed-i { display: flex; }
+.sb-new-seed-i .svg-icon { width: 13px; height: 13px; }
+.sb-new-rv { display: flex; flex-direction: column; gap: 6px; }
+.sb-new-rv-h { display: flex; align-items: baseline; gap: 10px; }
+.sb-new-rv-l { color: var(--text-muted); font-size: 11.5px; font-weight: 600; }
+.sb-new-rv-d { min-width: 0; overflow: hidden; color: var(--text-faint); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.sb-new-rv-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.sb-root button.sb-new-rv-opt { height: auto; padding: 5px 11px; border: 1px solid var(--background-modifier-border); border-radius: 999px; background: transparent; box-shadow: none; color: var(--text-muted); font-size: 12.5px; cursor: pointer; }
+.sb-root button.sb-new-rv-opt:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.sb-root button.sb-new-rv-opt.is-on { border-color: var(--interactive-accent); background: color-mix(in srgb, var(--interactive-accent) 12%, transparent); color: var(--text-normal); }
+.sb-new-rv-why { display: flex; align-items: center; gap: 5px; color: var(--text-accent); font-size: 11.5px; }
+.sb-new-rv-why::before { content: '✦'; font-size: 9px; }
 /* The two ways to make a book from nothing, side by side. */
 .sb-new-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .sb-root button.sb-new-way {
@@ -5197,3 +6418,764 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
   opacity: 0.85;
 }
 .sb-ask-shared:empty { display: none; }
+
+/* ── the contents' second tab: bookmarks over highlights ─────────────────── */
+.sb-saved-head {
+  margin: 12px 8px 2px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  color: var(--text-normal);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* ── stars: a topic the job market wants ─────────────────────────────────── */
+/* In the contents, one star before the page number, deeper the more it is wanted. */
+.sb-toc-star.is-t1 .sb-toc-star-i { color: color-mix(in srgb, #e8a33d 45%, transparent); }
+.sb-toc-star.is-t2 .sb-toc-star-i { color: color-mix(in srgb, #e8a33d 75%, transparent); }
+.sb-toc-star.is-t3 .sb-toc-star-i { color: #e8a33d; }
+
+/* The market on a topic's row: "Today", then the star with the share of jobs; the star
+   opens what the market says under the row. */
+.sb-toc-today {
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--radius-s);
+  background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+  color: var(--interactive-accent);
+  font-size: 10.5px;
+  font-weight: var(--font-semibold);
+  line-height: 1.6;
+}
+.sb-root button.sb-toc-star {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  height: auto;
+  padding: 1px 5px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  box-shadow: none;
+  font-size: 11px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.sb-root button.sb-toc-star:hover, .sb-root button.sb-toc-star.is-open { background: var(--background-modifier-hover); }
+.sb-toc-star-n { color: var(--text-faint); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.sb-toc-skill { display: flex; flex-direction: column; gap: 6px; padding: 2px 8px 8px calc(26px + var(--depth) * 16px); }
+
+/* What the market says about one skill. */
+.sb-skill-card { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-left: 2px solid color-mix(in srgb, #e8a33d 60%, transparent); border-radius: 0 6px 6px 0; background: var(--background-secondary); font-size: var(--font-ui-small); cursor: default; }
+.sb-skill-card-top { display: flex; align-items: baseline; gap: 6px; }
+.sb-skill-card-stars { color: #e8a33d; font-size: 10px; }
+.sb-skill-card-t { flex: 1; color: var(--text-normal); font-weight: var(--font-semibold); }
+.sb-skill-card-trend { font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.sb-skill-card-trend.is-up { color: var(--color-green); }
+.sb-skill-card-trend.is-down { color: var(--color-red); }
+.sb-skill-card-why { color: var(--text-muted); line-height: 1.45; }
+.sb-skill-card-h { margin-top: 6px; color: var(--text-faint); font-size: var(--font-ui-smaller); font-weight: var(--font-medium); }
+.sb-skill-card-line { color: var(--text-normal); line-height: 1.45; }
+.sb-skill-card-line.is-link { cursor: pointer; }
+.sb-skill-card-line.is-link:hover { color: var(--text-accent); }
+.sb-skill-card-from { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.sb-skill-card-topic { display: flex; gap: 6px; color: var(--text-muted); line-height: 1.45; cursor: pointer; }
+.sb-skill-card-topic:hover { color: var(--text-accent); }
+.sb-skill-card-topic.is-done { color: var(--text-faint); }
+.sb-skill-card-tick { flex: none; width: 12px; color: var(--interactive-accent); }
+.sb-skill-card-topic-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* At the foot of the contents: what the book leaves out. */
+.sb-toc-gaps { margin: 22px 8px 4px; padding-top: 14px; border-top: 1px solid var(--background-modifier-border); }
+.sb-toc-gaps-h { display: flex; align-items: baseline; gap: 6px; color: var(--text-normal); font-size: var(--font-ui-small); font-weight: var(--font-semibold); }
+.sb-toc-gaps-n { color: var(--text-faint); font-weight: var(--font-normal); }
+.sb-toc-gaps-d { margin-top: 2px; color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.sb-toc-gap { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.sb-toc-gap:hover, .sb-toc-gap.is-open { background: var(--background-modifier-hover); }
+.sb-toc-gap-stars { flex: none; width: 26px; color: #e8a33d; font-size: 10px; }
+.sb-toc-gap-t { flex: 1; min-width: 0; }
+.sb-toc-gap-name { color: var(--text-normal); font-size: 13px; }
+.sb-toc-gap-in { overflow: hidden; color: var(--text-faint); font-size: var(--font-ui-smaller); text-overflow: ellipsis; white-space: nowrap; }
+.sb-toc-gap-n { flex: none; color: var(--text-muted); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }
+.sb-toc-gap + .sb-toc-skill { padding-left: 42px; }
+.sb-root button.sb-toc-gaps-more {
+  height: auto;
+  margin: 4px 8px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-accent);
+  font-size: var(--font-ui-smaller);
+  cursor: pointer;
+}
+
+/* The library's heading: the jobs open in the world, Edit, and a refresh. */
+.sb-lib-jobs { display: flex; align-items: center; gap: 6px; margin-top: 10px; color: var(--text-muted); font-size: 12px; }
+.sb-lib-jobs-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-lib-jobs-n { color: var(--text-normal); font-weight: var(--font-semibold); font-variant-numeric: tabular-nums; }
+.sb-root button.sb-lib-jobs-btn { flex: none; width: 22px; height: 22px; padding: 0; cursor: pointer; }
+.sb-root button.sb-lib-jobs-btn .svg-icon { width: 13px; height: 13px; }
+.sb-lib-jobs-btn.is-running .svg-icon { animation: sb-job-spin 1s linear infinite; }
+.sb-root button.sb-lib-jobs-edit {
+  flex: none;
+  height: auto;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+.sb-root button.sb-lib-jobs-edit:hover { background: var(--background-modifier-hover); }
+/* The goal modal: the shelf's name and the job, set in one place. */
+.sb-goal-modal { width: min(440px, calc(100vw - 32px)); padding: 24px 24px 20px; border-radius: 16px; }
+.sb-goal-modal .modal-content { display: flex; flex-direction: column; gap: 20px; }
+.sb-goal-head { display: flex; align-items: flex-start; gap: 12px; padding-right: 22px; }
+.sb-goal-badge {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+  color: var(--interactive-accent);
+}
+.sb-goal-badge .svg-icon { width: 18px; height: 18px; }
+.sb-goal-title { color: var(--text-normal); font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+.sb-goal-lead { margin-top: 2px; color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.45; }
+.sb-goal-field { display: flex; flex-direction: column; gap: 8px; }
+.sb-goal-modal input.sb-goal-name { width: 100%; font-size: var(--font-ui-medium); }
+.sb-goal-asks { display: flex; flex-direction: column; gap: 18px; }
+.sb-goal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.sb-goal-foot button { cursor: pointer; }
+.sb-goal-body { display: flex; flex-direction: column; gap: 18px; }
+.sb-goal-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sb-goal-hint { color: var(--text-faint); font-size: var(--font-ui-smaller); line-height: 1.45; }
+.sb-goal-note { padding-top: 12px; border-top: 1px solid var(--background-modifier-border); color: var(--text-muted); font-size: var(--font-ui-smaller); line-height: 1.45; }
+/* Studying for, and Search: a segmented control, one choice lit. */
+.sb-goal-seg { display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-m); background: var(--background-modifier-hover); }
+.sb-goal-modal button.sb-goal-seg-b {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: calc(var(--radius-m) - 2px);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  cursor: pointer;
+}
+.sb-goal-modal button.sb-goal-seg-b:hover:not([disabled]) { color: var(--text-normal); }
+.sb-goal-modal button.sb-goal-seg-b.is-on { background: var(--background-primary); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); color: var(--text-normal); font-weight: var(--font-semibold); }
+.sb-goal-modal button.sb-goal-seg-b[disabled] { opacity: 0.45; cursor: not-allowed; }
+.sb-goal-seg-i { display: flex; }
+.sb-goal-modal select.sb-goal-select { width: 100%; cursor: pointer; }
+/* AI search's terms: what using the reader's own Claude account means, then a tick to agree. */
+.sb-terms { display: flex; flex-direction: column; gap: 12px; }
+.sb-terms-row { display: flex; align-items: flex-start; gap: 10px; }
+.sb-terms-i { flex: none; display: flex; margin-top: 1px; color: var(--interactive-accent); }
+.sb-terms-i .svg-icon { width: 16px; height: 16px; }
+.sb-terms-t { color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.5; }
+.sb-terms-agree {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius-m);
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  line-height: 1.45;
+  cursor: pointer;
+}
+.sb-terms-agree input { flex: none; margin-top: 2px; cursor: pointer; }
+.sb-goal-seg-i .svg-icon { width: 14px; height: 14px; }
+/* Which job: a search field with its list under it. */
+.sb-goal-combo { position: relative; }
+.sb-goal-combo-i { position: absolute; top: 50%; left: 10px; display: flex; color: var(--text-faint); transform: translateY(-50%); pointer-events: none; }
+.sb-goal-combo-i .svg-icon { width: 14px; height: 14px; }
+.sb-goal-modal .sb-goal-combo input.sb-goal-name { padding-left: 30px; }
+.sb-goal-list {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-primary);
+  box-shadow: var(--shadow-s);
+}
+.sb-goal-opt { padding: 6px 8px; border-radius: var(--radius-s); cursor: pointer; }
+.sb-goal-opt:hover, .sb-goal-opt.is-at { background: var(--background-modifier-hover); }
+.sb-goal-opt-t { color: var(--text-normal); font-size: var(--font-ui-small); }
+.sb-goal-opt-s { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+/* The Job tab's intro: the job it will look for, and Change. */
+.sb-job-pick { display: flex; align-items: center; gap: 10px; }
+.sb-job-pick-w { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sb-job-pick-t { color: var(--text-normal); font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
+.sb-job-pick-s { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.sb-root button.sb-job-pick-b { height: auto; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--text-accent); font-size: var(--font-ui-small); cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .sb-lib-jobs-btn.is-running .svg-icon { animation: none; } }
+
+/* Recommended books. In the library, a banner at the top of Books in the accent's purple,
+   three covers fanned; once all are put away, a quiet line over Archived. A click on
+   either opens the window. */
+.sb-lib-rec {
+  --sb-warm: var(--interactive-accent);
+  --sb-warm-2: var(--interactive-accent);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 8px;
+  padding: 12px 14px 12px 12px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--sb-warm) 22%, transparent);
+  border-radius: 14px;
+  background:
+    radial-gradient(120% 160% at 0% 0%, color-mix(in srgb, var(--sb-warm) 18%, transparent) 0%, transparent 60%),
+    linear-gradient(135deg, color-mix(in srgb, var(--sb-warm) 9%, var(--background-primary)), var(--background-primary));
+  cursor: pointer;
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+.sb-lib-rec:hover { border-color: color-mix(in srgb, var(--sb-warm-2) 55%, transparent); box-shadow: 0 8px 20px -12px color-mix(in srgb, var(--sb-warm-2) 80%, transparent); transform: translateY(-1px); }
+.sb-lib-rec:focus-visible { outline: 2px solid var(--sb-warm-2); outline-offset: 2px; }
+.sb-lib-rec-fan { position: relative; flex: none; width: 46px; height: 44px; }
+.sb-lib-rec-book {
+  position: absolute;
+  bottom: 0;
+  left: calc(var(--i) * 9px);
+  width: 24px;
+  height: 34px;
+  border-radius: 3px 6px 6px 3px;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.16) 0, rgba(255, 255, 255, 0.2) 3px, rgba(255, 255, 255, 0) 5px),
+    linear-gradient(180deg, var(--sb-a-light), color-mix(in srgb, var(--sb-a-light) 70%, #000));
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 4px 10px -4px rgba(0, 0, 0, 0.35);
+  transform: rotate(calc(-8deg + var(--i) * 8deg));
+  transform-origin: bottom center;
+  transition: transform 200ms ease;
+}
+.sb-lib-rec:hover .sb-lib-rec-book { transform: rotate(calc(-14deg + var(--i) * 14deg)) translateY(-2px); }
+.sb-lib-rec-w { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sb-lib-rec-t { display: flex; align-items: center; gap: 6px; color: var(--text-normal); font-size: 13.5px; font-weight: 650; letter-spacing: -0.01em; }
+.sb-lib-rec-spark { display: flex; color: var(--sb-warm-2); }
+.sb-lib-rec-spark .svg-icon { width: 14px; height: 14px; }
+.sb-lib-rec-s { color: var(--text-muted); font-size: 11.5px; }
+.sb-lib-rec-chev { flex: none; display: flex; color: color-mix(in srgb, var(--sb-warm-2) 70%, var(--text-faint)); transition: transform 160ms ease; }
+.sb-lib-rec-chev .svg-icon { width: 16px; height: 16px; }
+.sb-lib-rec:hover .sb-lib-rec-chev { transform: translateX(2px); }
+.sb-lib-rec-foot .sb-lib-twist { color: var(--interactive-accent); }
+
+/* A recommended book's cover: the shelf's own, with a shine sweeping across now and then. */
+.sb-rec-cover { overflow: hidden; }
+.sb-rec-cover::after {
+  content: '';
+  position: absolute;
+  inset: -20% -60%;
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.55) 50%, transparent 62%);
+  transform: translateX(-70%);
+  animation: sb-shine 3.2s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * 0.35s);
+  pointer-events: none;
+}
+.sb-rec-cover.is-small { width: 18px; height: 25px; padding: 0 0 3px 5px; }
+.sb-rec-cover.is-small .sb-lib-cover-num { font-size: 9px; }
+.sb-rec-cover.is-small::after { animation: none; }
+@keyframes sb-shine {
+  0% { transform: translateX(-70%); }
+  45%, 100% { transform: translateX(70%); }
+}
+@media (prefers-reduced-motion: reduce) { .sb-rec-cover::after { animation: none; opacity: 0; } }
+
+/* The window of recommended books: a plain head, then one tidy list. */
+.sb-rec-modal { display: flex; flex-direction: column; width: min(480px, calc(100vw - 32px)); max-height: min(680px, calc(100vh - 64px)); padding: 0; overflow: hidden; border-radius: 16px; }
+.sb-rec-modal:focus { outline: none; }
+/* Obsidian keeps an empty title bar over a modal's content: gone, so the head's colour
+   meets the window's top edge. */
+.sb-rec-modal .modal-header, .sb-rec-modal .modal-title { display: none; }
+.sb-rec-modal .modal-content { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; margin: 0; padding: 0; overflow: hidden; }
+/* Head and foot stay; only the middle scrolls, with a thin scrollbar that keeps off the edges. */
+.sb-rec-page { flex: 1 1 auto; min-height: 0; }
+.sb-rec-head, .sb-rec-top, .sb-rec-foot { flex: none; }
+.sb-rec-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-normal) 16%, transparent) transparent;
+}
+.sb-rec-body::-webkit-scrollbar { width: 10px; }
+.sb-rec-body::-webkit-scrollbar-track { margin: 6px 0; background: transparent; }
+.sb-rec-body::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-normal) 14%, transparent) padding-box;
+}
+.sb-rec-body:hover::-webkit-scrollbar-thumb { background-color: color-mix(in srgb, var(--text-normal) 24%, transparent); }
+.sb-rec-body::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--interactive-accent) 60%, transparent); }
+.sb-rec-top { border-bottom: 1px solid var(--background-modifier-border); }
+.sb-rec-head { border-bottom: 1px solid var(--background-modifier-border); }
+.sb-rec-detail .sb-rec-stats { margin-top: 18px; }
+.sb-rec-detail .sb-rec-body { padding-bottom: 22px; }
+.sb-rec-modal .modal-close-button { z-index: 2; }
+.sb-rec-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 26px 24px 18px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--interactive-accent) 8%, var(--background-primary)), var(--background-primary));
+}
+.sb-rec-fan { position: relative; flex: none; width: 48px; height: 44px; }
+.sb-rec-head-w { flex: 1; min-width: 0; padding-right: 20px; }
+.sb-rec-kicker { color: var(--text-accent); font-size: 10.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+.sb-rec-title { margin-top: 1px; color: var(--text-normal); font-size: 18px; font-weight: 700; letter-spacing: -0.015em; }
+.sb-rec-lead { margin-top: 2px; color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.45; }
+.sb-rec-list { display: flex; flex-direction: column; padding: 4px 12px 12px; }
+.sb-rec-item { border-radius: 10px; transition: background-color 120ms ease; }
+.sb-rec-item + .sb-rec-item { box-shadow: 0 -1px 0 var(--background-modifier-border); }
+.sb-rec-item:hover, .sb-rec-item.is-open { background: var(--background-modifier-hover); box-shadow: none; }
+.sb-rec-item:hover + .sb-rec-item, .sb-rec-item.is-open + .sb-rec-item { box-shadow: none; }
+.sb-rec-row { display: flex; align-items: center; gap: 12px; padding: 9px 10px; cursor: pointer; }
+.sb-rec-row:focus { outline: none; }
+.sb-rec-row:focus-visible { border-radius: 10px; background: var(--background-modifier-hover); }
+.sb-rec-cover.is-mini { width: 26px; height: 36px; padding: 0 0 5px 6px; }
+.sb-rec-cover.is-mini .sb-lib-cover-num { font-size: 11px; }
+.sb-rec-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.sb-rec-t { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--text-normal); font-size: 13.5px; font-weight: 600; }
+.sb-rec-t > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-rec-tag { flex: none; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--interactive-accent) 14%, transparent); color: var(--text-accent); font-size: 10px; font-weight: 600; }
+.sb-rec-meta { color: var(--text-faint); font-size: 11.5px; }
+.sb-rec-pct { flex: none; display: flex; flex-direction: column; align-items: flex-end; min-width: 44px; }
+.sb-rec-pct-n { color: var(--text-normal); font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.sb-rec-pct-l { color: var(--text-faint); font-size: 10.5px; }
+.sb-rec-modal button.sb-rec-no {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-right: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+.sb-rec-modal button.sb-rec-no .svg-icon { width: 15px; height: 15px; cursor: pointer; }
+.sb-rec-item:hover button.sb-rec-no, .sb-rec-modal button.sb-rec-no:focus-visible { opacity: 1; }
+.sb-rec-modal button.sb-rec-no:hover { background: color-mix(in srgb, var(--text-error) 12%, transparent); color: var(--text-error); }
+.sb-rec-modal button.sb-rec-no:active { transform: scale(0.92); }
+@media (hover: none) { .sb-rec-modal button.sb-rec-no { opacity: 0.7; } }
+.sb-rec-modal .modal-close-button, .sb-rec-modal .modal-close-button * { cursor: pointer; }
+.sb-rec-card { padding: 0 10px 10px 48px; }
+.sb-rec-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 12px; color: var(--text-muted); font-size: var(--font-ui-small); text-align: center; }
+.sb-rec-empty-i { display: flex; color: var(--color-green); }
+.sb-rec-empty-i .svg-icon { width: 26px; height: 26px; }
+.sb-rec-away { display: flex; flex-direction: column; margin: 0 12px 14px; padding: 12px 10px 2px; border-top: 1px solid var(--background-modifier-border); }
+.sb-rec-away-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; color: var(--text-muted); font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.sb-rec-away-row { display: flex; align-items: center; gap: 10px; padding: 5px 0; opacity: 0.7; }
+.sb-rec-away-row:hover { opacity: 1; }
+.sb-rec-away-t { flex: 1; min-width: 0; overflow: hidden; color: var(--text-normal); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.sb-rec-away-n { color: var(--text-faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+.sb-rec-modal button.sb-rec-link { height: auto; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--text-accent); font-size: var(--font-ui-smaller); font-weight: 600; letter-spacing: 0; text-transform: none; cursor: pointer; }
+/* A book pushed over the list, and the list coming back: the page slides in from its side. */
+.sb-rec-page { display: flex; flex-direction: column; }
+.sb-rec-page.is-pushed { animation: sb-rec-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.sb-rec-page.is-back { animation: sb-rec-back 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes sb-rec-in { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes sb-rec-back { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .sb-rec-page.is-pushed, .sb-rec-page.is-back { animation: none; } }
+.sb-rec-chev { flex: none; display: flex; margin-left: -4px; color: var(--text-faint); }
+.sb-rec-chev .svg-icon { width: 15px; height: 15px; }
+.sb-rec-nav { display: flex; align-items: center; padding: 14px 16px 0; }
+.sb-rec-modal button.sb-rec-back { display: flex; align-items: center; gap: 2px; height: auto; padding: 4px 8px 4px 2px; border: 0; border-radius: 8px; background: transparent; box-shadow: none; color: var(--text-accent); font-size: var(--font-ui-small); font-weight: 600; cursor: pointer; }
+.sb-rec-modal button.sb-rec-back:hover { background: var(--background-modifier-hover); }
+.sb-rec-back-i { display: flex; }
+.sb-rec-back-i .svg-icon { width: 16px; height: 16px; }
+.sb-rec-hero { display: flex; align-items: center; gap: 18px; padding: 10px 24px 16px; }
+.sb-rec-cover.is-big { width: 66px; height: 90px; padding: 0 0 10px 12px; border-radius: 5px 10px 10px 5px; }
+.sb-rec-cover.is-big .sb-lib-cover-num { font-size: 24px; }
+.sb-rec-hero-w { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.sb-rec-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.sb-rec-tag.is-plain { background: var(--background-modifier-hover); color: var(--text-muted); }
+.sb-rec-hero-t { color: var(--text-normal); font-size: 22px; font-weight: 720; letter-spacing: -0.02em; line-height: 1.2; }
+.sb-rec-hero-s { color: var(--text-muted); font-size: var(--font-ui-small); }
+.sb-rec-stats { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 24px; border: 1px solid var(--background-modifier-border); border-radius: 12px; }
+.sb-rec-stat { padding: 10px 12px; text-align: center; }
+.sb-rec-stat + .sb-rec-stat { border-left: 1px solid var(--background-modifier-border); }
+.sb-rec-stat-n { color: var(--text-normal); font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sb-rec-stat-l { color: var(--text-faint); font-size: 11px; }
+.sb-rec-sec { display: flex; flex-direction: column; gap: 8px; padding: 20px 24px 0; }
+.sb-rec-sec-h { color: var(--text-muted); font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.sb-rec-p { color: var(--text-normal); font-size: 13.5px; line-height: 1.6; }
+.sb-rec-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sb-rec-chip { padding: 2px 9px; border-radius: 999px; background: var(--background-modifier-hover); color: var(--text-muted); font-size: 11.5px; }
+.sb-rec-says { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--background-modifier-border); border-radius: 12px; }
+.sb-rec-say { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; cursor: pointer; transition: background-color 120ms ease; }
+.sb-rec-say + .sb-rec-say { border-top: 1px solid var(--background-modifier-border); }
+.sb-rec-say:hover, .sb-rec-say:focus-visible { outline: none; background: var(--background-modifier-hover); }
+.sb-rec-say-who { display: flex; align-items: center; gap: 10px; }
+.sb-rec-say-av {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: linear-gradient(160deg, var(--sb-a-light), color-mix(in srgb, var(--sb-a-light) 70%, #000));
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.sb-rec-say-names { flex: 1; min-width: 0; }
+.sb-rec-say-co { overflow: hidden; color: var(--text-normal); font-size: 12.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.sb-rec-say-job { overflow: hidden; color: var(--text-faint); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.sb-rec-say-go { flex: none; display: flex; color: var(--text-faint); opacity: 0; transition: opacity 120ms ease, transform 120ms ease; }
+.sb-rec-say-go .svg-icon { width: 14px; height: 14px; }
+.sb-rec-say:hover .sb-rec-say-go { opacity: 1; transform: translate(1px, -1px); color: var(--text-accent); }
+.sb-rec-say-t { color: var(--text-muted); font-size: 13px; line-height: 1.55; }
+.sb-rec-say-t mark { padding: 0 3px; border-radius: 4px; background: color-mix(in srgb, var(--interactive-accent) 16%, transparent); color: var(--text-normal); font-weight: 600; }
+.sb-rec-q { padding: 8px 0; }
+.sb-rec-q + .sb-rec-q { border-top: 1px solid var(--background-modifier-border); }
+.sb-rec-q-t { color: var(--text-normal); font-size: 13px; line-height: 1.5; }
+.sb-rec-q-f { margin-top: 2px; color: var(--text-faint); font-size: 11.5px; }
+.sb-rec-foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 24px;
+  border-top: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+}
+.sb-rec-modal button.sb-rec-btn { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.sb-rec-add-i { display: flex; }
+.sb-rec-add-i .svg-icon { width: 15px; height: 15px; }
+span.sb-job-chip { padding: 2px 8px; border: 1px solid var(--background-modifier-border); border-radius: 999px; color: var(--text-muted); font-size: 11.5px; }
+
+
+.sb-toc-star:hover { transform: scale(1.25); }
+
+/* On the page, in the margin after the heading, out of the flow of its text: drawn by CSS
+   on an empty element, so the heading's words and every offset into them are untouched. */
+.sb-flow .sb-heading.sb-starred { position: relative; }
+.sb-flow .sb-heading > .sb-star {
+  position: absolute;
+  top: 0.18em;
+  right: -1.15em;
+  width: 0.9em;
+  height: 0.9em;
+  cursor: pointer;
+  font-size: 0.62em;
+  line-height: 0.9em;
+  text-align: center;
+}
+.sb-flow .sb-heading > .sb-star::before { content: '★'; }
+.sb-flow .sb-heading > .sb-star.is-t1 { color: color-mix(in srgb, #e8a33d 45%, transparent); }
+.sb-flow .sb-heading > .sb-star.is-t2 { color: color-mix(in srgb, #e8a33d 75%, transparent); }
+.sb-flow .sb-heading > .sb-star.is-t3 { color: #e8a33d; }
+.sb-flow .sb-heading > .sb-star.is-t3::before { content: '★★'; letter-spacing: -0.12em; }
+.sb-flow .sb-heading > .sb-star.is-t3 { right: -1.7em; width: 1.5em; }
+@media print { .sb-flow .sb-heading > .sb-star { display: none; } }
+
+/* ── the Job tab ─────────────────────────────────────────────────────────── */
+/* As tall as the sidebar, so Start sits at its bottom. */
+.sb-job-intro { display: flex; flex-direction: column; gap: 18px; box-sizing: border-box; min-height: 100%; padding: 20px 14px 0; }
+.sb-job-intro-top { display: flex; flex-direction: column; gap: 4px; }
+.sb-job-intro-i { margin-bottom: 6px; color: var(--text-muted); }
+.sb-job-intro-i .svg-icon { width: 20px; height: 20px; }
+.sb-job-intro-t { color: var(--text-normal); font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
+.sb-job-intro-d { color: var(--text-muted); font-size: var(--font-ui-small); }
+.sb-job-ask { display: flex; flex-direction: column; gap: 8px; }
+.sb-job-ask-t { color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: var(--font-medium); }
+.sb-job-ask-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.sb-root button.sb-job-opt {
+  height: auto;
+  padding: 4px 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  cursor: pointer;
+}
+.sb-root button.sb-job-opt:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.sb-root button.sb-job-opt.is-on {
+  border-color: var(--interactive-accent);
+  background: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
+  color: var(--text-normal);
+}
+.sb-root button.sb-job-go { width: 100%; margin-top: auto; cursor: pointer; }
+
+/* The first search, as it goes: a radar over the world, counts, steps, the boards answering. */
+.sb-job-search { display: flex; flex-direction: column; align-items: center; padding: 22px 14px 16px; text-align: center; }
+.sb-job-radar {
+  position: relative;
+  width: 168px;
+  height: 168px;
+  margin-bottom: 18px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--interactive-accent) 10%, transparent) 0%, transparent 70%);
+  overflow: hidden;
+}
+.sb-job-radar-ring { position: absolute; inset: 0; margin: auto; border: 1px solid color-mix(in srgb, var(--interactive-accent) 22%, transparent); border-radius: 50%; }
+.sb-job-radar-ring.is-r1 { width: 34%; height: 34%; }
+.sb-job-radar-ring.is-r2 { width: 67%; height: 67%; }
+.sb-job-radar-ring.is-r3 { width: 99%; height: 99%; }
+.sb-job-radar-sweep {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0deg, transparent 290deg, color-mix(in srgb, var(--interactive-accent) 38%, transparent) 360deg);
+  animation: sb-job-sweep 2.6s linear infinite;
+}
+@keyframes sb-job-sweep { to { transform: rotate(360deg); } }
+.sb-job-radar-core {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--background-primary);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--interactive-accent) 30%, transparent);
+  color: var(--interactive-accent);
+  transform: translate(-50%, -50%);
+}
+.sb-job-radar-core .svg-icon { width: 20px; height: 20px; }
+.sb-job-radar-blips { position: absolute; inset: 0; }
+.sb-job-blip {
+  position: absolute;
+  top: var(--y);
+  left: var(--x);
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border-radius: 50%;
+  background: var(--interactive-accent);
+  color: var(--interactive-accent);
+  animation: sb-job-blip 600ms ease-out both;
+}
+.sb-job-blip.is-india { background: var(--color-orange); color: var(--color-orange); }
+.sb-job-blip::after {
+  position: absolute;
+  inset: -5px;
+  border: 1.5px solid currentcolor;
+  border-radius: 50%;
+  content: '';
+  opacity: 0;
+  animation: sb-job-ping 1.4s ease-out 1;
+}
+@keyframes sb-job-blip { from { opacity: 0; transform: scale(0.2); } to { opacity: 1; transform: scale(1); } }
+@keyframes sb-job-ping { from { opacity: 0.8; transform: scale(0.4); } to { opacity: 0; transform: scale(1.6); } }
+.sb-job-search-t { color: var(--text-normal); font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
+.sb-job-search-d { max-width: 100%; min-height: 1.4em; margin-top: 4px; overflow: hidden; color: var(--text-muted); font-size: var(--font-ui-small); text-overflow: ellipsis; white-space: nowrap; }
+.sb-job-stats { display: flex; justify-content: center; gap: 22px; margin-top: 20px; }
+.sb-job-stat-n { color: var(--text-normal); font-size: 20px; font-weight: var(--font-semibold); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.sb-job-stat-l { margin-top: 2px; color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.sb-job-progress { width: 100%; height: 4px; margin-top: 20px; border-radius: 2px; background: var(--background-modifier-border); overflow: hidden; }
+.sb-job-progress-fill { width: var(--p, 0%); height: 100%; border-radius: 2px; background: var(--interactive-accent); transition: width 300ms ease; }
+.sb-job-steps { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 18px; text-align: left; }
+.sb-job-step { display: flex; align-items: center; gap: 10px; color: var(--text-faint); font-size: var(--font-ui-small); }
+.sb-job-step-dot { flex: none; width: 8px; height: 8px; border: 1.5px solid currentcolor; border-radius: 50%; }
+.sb-job-step-t { flex: 1; }
+.sb-job-step-n { color: var(--text-faint); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }
+.sb-job-step.is-now { color: var(--text-normal); }
+.sb-job-step.is-now .sb-job-step-dot { border-color: var(--interactive-accent); animation: sb-job-breathe 1.2s ease-in-out infinite; }
+.sb-job-step.is-done { color: var(--text-muted); }
+.sb-job-step.is-done .sb-job-step-dot { border-color: var(--interactive-accent); background: var(--interactive-accent); }
+@keyframes sb-job-breathe { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--interactive-accent) 20%, transparent); } }
+.sb-job-feed-h { align-self: flex-start; margin-top: 22px; color: var(--text-faint); font-size: var(--font-ui-smaller); font-weight: var(--font-medium); }
+.sb-job-feed { display: flex; flex-direction: column; width: 100%; margin-top: 6px; text-align: left; }
+.sb-job-hit { display: flex; align-items: center; gap: 8px; padding: 5px 0; color: var(--text-muted); font-size: var(--font-ui-small); }
+.sb-job-hit:first-child { color: var(--text-normal); animation: sb-job-in 240ms ease-out; }
+.sb-job-hit-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--background-modifier-border); }
+.sb-job-hit.has-jobs .sb-job-hit-dot { background: var(--interactive-accent); }
+.sb-job-hit.is-failed .sb-job-hit-dot { background: var(--text-error); }
+.sb-job-hit-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-job-hit-tag { padding: 0 5px; border-radius: var(--radius-s); background: color-mix(in srgb, var(--color-orange) 14%, transparent); color: var(--color-orange); font-size: 10.5px; }
+.sb-job-hit-n { color: var(--text-faint); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }
+.sb-job-hit.has-jobs .sb-job-hit-n { color: var(--interactive-accent); }
+@keyframes sb-job-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .sb-job-radar-sweep, .sb-job-blip, .sb-job-blip::after, .sb-job-step.is-now .sb-job-step-dot, .sb-job-hit:first-child { animation: none; }
+  .sb-job-progress-fill { transition: none; }
+}
+
+/* Todoist: a token, then a project and a switch. */
+.sb-todo { margin: 4px 4px 10px; padding: 12px; border: 1px solid var(--background-modifier-border); border-radius: 10px; }
+.sb-todo-top { display: flex; align-items: center; gap: 10px; }
+.sb-todo-words { flex: 1; min-width: 0; }
+.sb-todo-t { color: var(--text-normal); font-size: var(--font-ui-small); font-weight: var(--font-semibold); }
+.sb-todo-d { margin-top: 2px; color: var(--text-muted); font-size: var(--font-ui-smaller); line-height: 1.4; }
+.sb-todo-form { display: flex; gap: 6px; margin-top: 10px; }
+.sb-todo-form .sb-todo-token { flex: 1; min-width: 0; }
+.sb-todo-help { margin-top: 6px; color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.sb-todo-error, .sb-todo-status.is-error { color: var(--text-error); }
+.sb-todo-error { margin-top: 6px; font-size: var(--font-ui-smaller); }
+.sb-todo-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.sb-todo-label { flex: none; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.sb-todo-row .sb-todo-project { flex: 1; min-width: 0; }
+.sb-todo-foot { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.sb-todo-status { flex: 1; min-width: 0; color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.sb-root button.sb-todo-sync { flex: none; width: 22px; height: 22px; padding: 0; cursor: pointer; }
+.sb-root button.sb-todo-sync .svg-icon { width: 13px; height: 13px; }
+.sb-todo-sync.is-running .svg-icon { animation: sb-job-spin 1s linear infinite; }
+.sb-root button.sb-todo-out {
+  flex: none;
+  height: auto;
+  padding: 1px 4px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  cursor: pointer;
+}
+.sb-root button.sb-todo-out:hover { color: var(--text-error); }
+@media (prefers-reduced-motion: reduce) { .sb-todo-sync.is-running .svg-icon { animation: none; } }
+
+.sb-job-head { margin: 4px 4px 8px; padding: 8px; border-radius: 10px; background: var(--background-modifier-hover); }
+.sb-job-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.sb-root button.sb-job-chip {
+  height: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.sb-root button.sb-job-chip.is-on {
+  border-color: color-mix(in srgb, var(--sb-accent, var(--interactive-accent)) 60%, transparent);
+  background: color-mix(in srgb, var(--sb-accent, var(--interactive-accent)) 16%, transparent);
+  color: var(--text-normal);
+}
+.sb-job-meta { display: flex; align-items: center; gap: 6px; }
+.sb-job-meta-t { flex: 1; color: var(--text-muted); font-size: 11.5px; line-height: 1.4; }
+.sb-job-refresh.is-running .svg-icon { animation: sb-job-spin 1s linear infinite; }
+@keyframes sb-job-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .sb-job-refresh.is-running .svg-icon { animation: none; } }
+
+.sb-job-sec {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 10px 4px 2px;
+  padding: 3px 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+}
+.sb-job-sec:hover { background: var(--background-modifier-hover); }
+.sb-job-sec-t { flex: 1; }
+.sb-job-sec-n { color: var(--text-faint); font-weight: 500; font-variant-numeric: tabular-nums; }
+.sb-job-body { margin: 0 2px; }
+.sb-job-empty, .sb-job-note { padding: 4px 8px; color: var(--text-muted); font-size: 12px; line-height: 1.45; }
+.sb-root button.sb-job-more {
+  height: auto;
+  margin: 2px 6px 6px;
+  padding: 2px 6px;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: var(--text-accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.sb-job-stars { flex: none; min-width: 2.6em; color: #e8a33d; font-size: 10.5px; letter-spacing: -0.05em; }
+.sb-job-stars.is-t1 { color: color-mix(in srgb, #e8a33d 55%, transparent); }
+.sb-job-stars.is-t0 { color: var(--text-faint); }
+
+.sb-job-plan { display: flex; align-items: flex-start; gap: 6px; padding: 6px 6px; border-radius: 8px; cursor: pointer; }
+.sb-job-plan:hover { background: var(--background-modifier-hover); }
+.sb-job-plan .sb-job-stars { padding-top: 2px; }
+.sb-job-plan-text { flex: 1; min-width: 0; }
+.sb-job-plan-topic { font-size: 13px; font-weight: 600; line-height: 1.3; }
+.sb-job-plan-why { margin-top: 2px; color: var(--text-muted); font-size: 11.5px; line-height: 1.35; }
+
+.sb-job-skill { display: flex; align-items: center; gap: 6px; padding: 5px 6px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+.sb-job-skill:hover, .sb-job-skill.is-open { background: var(--background-modifier-hover); }
+.sb-job-skill-l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-job-bar { position: relative; flex: none; width: 48px; height: 5px; overflow: hidden; border-radius: 3px; background: var(--background-modifier-border); }
+.sb-job-bar-fill, .sb-job-bar-done { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 3px; }
+.sb-job-bar-fill { background: color-mix(in srgb, var(--sb-accent, var(--interactive-accent)) 40%, transparent); }
+.sb-job-bar-done { background: var(--sb-accent, var(--interactive-accent)); }
+.sb-job-pct { flex: none; width: 2.6em; color: var(--text-muted); font-size: 11.5px; font-variant-numeric: tabular-nums; text-align: right; }
+.sb-job-trend { flex: none; font-size: 9px; }
+.sb-job-trend.is-up { color: var(--color-green); }
+.sb-job-trend.is-down { color: var(--color-red); }
+.sb-job-also { padding: 6px 8px 2px; color: var(--text-muted); font-size: 11.5px; line-height: 1.45; }
+.sb-job-also-h { font-weight: 600; }
+
+.sb-job-detail { margin: 2px 4px 8px 10px; padding: 6px 0 4px 10px; border-left: 2px solid color-mix(in srgb, var(--sb-accent, var(--interactive-accent)) 40%, transparent); font-size: 12.5px; }
+.sb-job-detail-why { color: var(--text-muted); font-size: 12px; line-height: 1.45; }
+.sb-job-detail-h { margin: 10px 0 3px; color: var(--text-faint); font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.sb-job-quote, .sb-job-q { margin: 3px 0; padding: 5px 7px; border-radius: 6px; background: var(--background-modifier-hover); line-height: 1.4; }
+.sb-job-quote { cursor: pointer; font-style: italic; }
+.sb-job-quote-from { margin-top: 2px; color: var(--text-faint); font-size: 11px; font-style: normal; }
+.sb-job-topic { display: flex; gap: 6px; padding: 3px 4px; border-radius: 5px; cursor: pointer; line-height: 1.35; }
+.sb-job-topic:hover { background: var(--background-modifier-hover); }
+.sb-job-topic-tick { flex: none; width: 1em; color: var(--text-faint); }
+.sb-job-topic.is-done .sb-job-topic-tick { color: var(--sb-accent, var(--interactive-accent)); }
+.sb-job-topic.is-done .sb-job-topic-t { color: var(--text-muted); }
+.sb-job-topic-t { flex: 1; min-width: 0; }
+.sb-job-topic-in { color: var(--text-faint); font-size: 11px; }
+
+.sb-job-job, .sb-job-exp { margin: 2px 0; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
+.sb-job-job:hover, .sb-job-exp:hover, .sb-job-job.is-open, .sb-job-exp.is-open { background: var(--background-modifier-hover); }
+.sb-job-job-top { display: flex; align-items: center; gap: 6px; }
+.sb-job-job-co { flex: 1; min-width: 0; overflow: hidden; color: var(--text-muted); font-size: 11.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.sb-job-ready { flex: none; padding: 0 6px; border-radius: 999px; background: var(--background-modifier-border); color: var(--text-muted); font-size: 10.5px; }
+.sb-job-ready.is-good { background: color-mix(in srgb, var(--color-green) 22%, transparent); color: var(--text-normal); }
+.sb-job-job-title { font-size: 13px; font-weight: 600; line-height: 1.3; }
+.sb-job-job-meta { margin-top: 1px; color: var(--text-faint); font-size: 11px; line-height: 1.35; }
+.sb-job-job .sb-job-detail, .sb-job-exp .sb-job-detail { margin-left: 0; cursor: default; }
+.sb-root button.sb-job-apply { margin-top: 8px; }
+.sb-job-src { padding: 3px 8px; color: var(--text-muted); font-size: 11px; line-height: 1.45; }
+.sb-job-src.is-bad { color: var(--color-red); }
+body.sb-fs .sb-contents .sb-job-head { background: rgba(255, 255, 255, 0.08); }
+
+/* The library's card for the job: what to read today. */
+
+/* Every cross that closes something of the reader's shows the hand, not Obsidian's arrow:
+   its own modals, the history panel, the Ask card. */
+.sb-snipview-shell .modal-close-button, .sb-snipview-shell .modal-close-button *,
+.sb-viewer-shell .modal-close-button, .sb-viewer-shell .modal-close-button *,
+.sb-new-modal .modal-close-button, .sb-new-modal .modal-close-button *,
+.sb-root .sb-hist-x, .sb-root .sb-hist-x *,
+.sb-root .sb-ask-x, .sb-root .sb-ask-x *,
+.sb-snipview button, .sb-snipview button * { cursor: pointer; }

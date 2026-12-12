@@ -50,8 +50,14 @@ Needs Obsidian 1.8.7 or later. It works on desktop and on iPhone and iPad.
   and bookmarks you can read without leaving the page you are on.
 - **Ask the Claude on your own machine.** About the chapter or a passage you point at, and
   a whole new book planned chapter by chapter for you to agree with before a file is made.
+- **Study for the job you want.** The contents' Job tab reads open iOS jobs from about 85
+  companies' job boards (Swiggy, Paytm, CRED, Amazon, Atlassian, Airbnb…), remote job boards
+  and Hacker News, and interview write-ups from LeetCode, once a day. It stars the topics
+  they ask for in the contents and on the page, with the share of jobs beside each, marks
+  today's reads, and lists at the foot of a book, and in the library, what is wanted that
+  your notes do not teach yet. Off until you turn it on.
 - **One topic, written once.** A topic several books need is kept as a record in
-  `00. Knowledge/`, and a book reads it with `![[swift.witness-table#Definition]]`. The
+  `Knowledge/`, and a book reads it with `![[swift.witness-table#Definition]]`. The
   words arrive as part of the note — a tick of their own, counted in the page count, found
   by search — and a change asked for there is written into the record, so every book that
   reads it changes with it.
@@ -60,11 +66,31 @@ The whole of it, feature by feature, is in [the guide](docs/GUIDE.md).
 
 ## Network use
 
-StudyBook reads and keeps everything on your own device. It uses the network for one
-thing only: when you press **Send** in *Feedback*, the words in that box, the reply email
-if you typed one, and the StudyBook and Obsidian versions are sent to the developer by
-email through [Formspree](https://formspree.io). Nothing from your vault is sent, and
-nothing is sent unless you press Send.
+StudyBook reads and keeps everything on your own device. It uses the network for two
+things only:
+
+- When you press **Send** in *Feedback*, the words in that box, the reply email if you
+  typed one, and the StudyBook and Obsidian versions are sent to the developer by email
+  through [Formspree](https://formspree.io). Nothing is sent unless you press Send.
+- When you turn on the **job market** (off by default), StudyBook reads public job
+  listings once a day: the job board APIs of Greenhouse, Lever, Ashby, SmartRecruiters,
+  Workday and Recruitee for the companies listed in `src/core/market/sources.ts`, the
+  careers sites of Amazon and Atlassian, Himalayas, Remotive, RemoteOK, Jobicy, We Work
+  Remotely, Arbeitnow, Hacker News (through Algolia) and LeetCode Discuss; and Adzuna or
+  JSearch only if you give them a key of your own. These are requests for listings: they
+  carry the job you study for as a search word, nothing about you and nothing from your
+  vault. What comes back is kept in `.studybook/market/` in the vault. Choosing a job in
+  the goal box searches [ESCO](https://esco.ec.europa.eu), the EU's open list of
+  occupations, with the words you type. With **AI search** on, the Claude command-line tool
+  on your machine is also asked, once a day, to describe the job from real postings, look
+  for openings and find interview write-ups; it is told the job, the levels and the places,
+  and nothing from your vault.
+- When you connect **Todoist** in the Job tab and turn its sync on, StudyBook uses your
+  token to list your projects and to add, close and reopen tasks in the one you pick: one
+  per job for you, with the job's title, company, place and link. It touches only the
+  tasks it made and never deletes one. The token is kept in the plugin's `data.json`.
+
+Nothing from your vault is ever sent.
 
 *Ask* runs the Claude command-line tool installed on your own machine; what it sends is
 between you and that tool.

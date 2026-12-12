@@ -7,8 +7,11 @@ docs/DESIGN.md says why.
 - `src/core/` is pure TypeScript with no `obsidian` import, tested by `npm test`
   (Node's own runner). Keep decisions there; keep imports there with `.ts` extensions
   and type-only imports as `import type`, because Node runs these files directly.
-- The plugin never writes to a note. Everything it keeps is in the plugin's `data.json`;
-  page counts are a device-local cache.
+- What the plugin keeps is in its own `data.json`, never in a note: ticks, highlights,
+  sticky notes, positions, threads. Page counts are a device-local cache. It writes to a
+  note only where the reader asked for words to go into it, and each of those places says
+  so: a gloss in brackets, an edit Ask was told to make, and the steps above a snippet
+  (`writeSteps`). Nothing else may start writing to notes.
 - `npm run check` before calling anything done. `npm run install-vault` installs into
   the Study vault in iCloud (copied, not linked: iCloud does not sync symlinks).
 - Do not relaunch or drive the user's Obsidian; ask them to reload it.

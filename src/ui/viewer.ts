@@ -8,6 +8,14 @@ import { sparkIcon } from './ask.ts';
 import { fitPicture } from '../core/fit.ts';
 import { stillness } from './win.ts';
 
+/** A sticky note pinned to the drawing, shown beside it while it is open. */
+export interface ViewerNote {
+  color: string;
+  text: string;
+  voices: number;
+  when: number;
+}
+
 export interface ViewerOptions {
   /** Where the picture sits on the page, so it grows out of there. */
   from?: DOMRect | null;
@@ -20,6 +28,8 @@ export interface ViewerOptions {
   maxFit?: number;
   /** Asking about one part of the drawing: given what that part says. */
   onAsk?: (text: string) => void;
+  /** What is written about this drawing, newest last, to stand beside it. */
+  notes?: ViewerNote[];
 }
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -49,6 +59,7 @@ export class Viewer extends Modal {
   private leaving = false;
   private picked: SVGGElement | null = null;
   private askBtn: HTMLElement | null = null;
+  private notesBtn: HTMLElement | null = null;
 
   constructor(app: App, private content: HTMLElement, private natural: { w: number; h: number }, private title: string,
     private opts: ViewerOptions = {}) {
@@ -64,6 +75,7 @@ export class Viewer extends Modal {
     this.inner.style.width = `${this.natural.w}px`;
     this.inner.style.height = `${this.natural.h}px`;
     this.inner.appendChild(this.content);
+    this.drawNotes();
 
     // One floating bar, like the book's own: what this is, the zoom, fit, close.
     const bar = this.contentEl.createDiv({ cls: 'sb-viewer-bar' });
@@ -102,6 +114,12 @@ export class Viewer extends Modal {
         return b;
       });
       buttons[0].addClass('is-on');
+    }
+    if (this.opts.notes?.length) {
+      bar.createDiv({ cls: 'sb-viewer-sep' });
+      const n = this.opts.notes.length;
+      this.notesBtn = tool('sticky-note', `${n === 1 ? 'The note' : `The ${n} notes`} on this drawing`, () => this.showNotes(!this.contentEl.hasClass('has-notes')));
+      this.notesBtn.addClass('is-on');
     }
     if (this.opts.onAsk) {
       bar.createDiv({ cls: 'sb-viewer-sep sb-viewer-asksep' });
@@ -196,6 +214,36 @@ export class Viewer extends Modal {
       this.containerEl.addClass('is-open');
       window.requestAnimationFrame(() => this.fit());
     }
+  }
+
+  /** What is written about this drawing, beside it rather than under it: the drawing is
+   *  open to be read closely, and that is exactly when the note about it is wanted. It is
+   *  read here, not written: the card on the page is where it is edited. */
+  private drawNotes() {
+    const notes = this.opts.notes || [];
+    if (!notes.length) return;
+    const side = this.contentEl.createDiv({ cls: 'sb-viewer-notes' });
+    const head = side.createDiv({ cls: 'sb-viewer-notes-head' });
+    head.createSpan({ cls: 'sb-viewer-notes-t', text: notes.length === 1 ? 'Note' : `Notes · ${notes.length}` });
+    for (const n of notes) {
+      const card = side.createDiv({ cls: `sb-viewer-note sb-c-${n.color}` });
+      if (n.text) card.createDiv({ cls: 'sb-viewer-note-text', text: n.text });
+      const foot = card.createDiv({ cls: 'sb-viewer-note-foot' });
+      foot.createSpan({ text: new Date(n.when).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) });
+      if (n.voices) {
+        const said = foot.createSpan({ cls: 'sb-viewer-note-said' });
+        setIcon(said.createSpan({ cls: 'sb-viewer-note-said-i' }), 'mic');
+        said.createSpan({ text: `${n.voices} recorded · on the page` });
+      }
+    }
+    this.contentEl.addClass('has-notes');
+  }
+
+  /** The panel in or out. The picture is fitted again, because the room it has changed. */
+  private showNotes(on: boolean) {
+    this.contentEl.toggleClass('has-notes', on);
+    this.notesBtn?.toggleClass('is-on', on);
+    window.requestAnimationFrame(() => this.fit(true));
   }
 
   /** One box of the drawing, ringed, and the bar offering to ask about it. */

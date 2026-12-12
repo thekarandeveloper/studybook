@@ -4,6 +4,7 @@ import { PluginSettingTab, Setting, requireApiVersion, type App, type SettingDef
 import type StudyBookPlugin from '../main.ts';
 import { AskBar } from './ask.ts';
 import { KB_FOLDER } from '../core/knowledge.ts';
+import { MODELS } from '../core/ask.ts';
 
 /** One row of settings: what it is called, what it says, and the control it carries. */
 interface Row {
@@ -37,6 +38,8 @@ export class StudyBookSettingTab extends PluginSettingTab {
     const reload = () => { p.save(); p.views().forEach(v => v.structureChanged()); };
     const a = s.ask;
     const asking = () => a.enabled;
+    const mk = s.market;
+    const marketOn = () => mk.enabled;
 
     const books: Row[] = Object.entries(p.data.books).map(([root, b]) => ({
       name: `Left out of “${root || `${this.app.vault.getName()} (whole vault)`}”`,
@@ -48,6 +51,15 @@ export class StudyBookSettingTab extends PluginSettingTab {
         })
         .addExtraButton(btn => btn.setIcon('arrow-down-a-z').setTooltip('Forget the custom order').onClick(() => { b.order = []; reload(); })),
     }));
+
+    // Where the versions are and whether they are being kept, said in one line rather
+    // than left for the reader to guess from a toggle.
+    const keeping = () => {
+      const st = p.vcs?.status;
+      if (!st) return 'History is kept on the desktop only.';
+      if (st.ready) return `Kept in ${p.vcs.where || 'this vault'}, as ordinary git commits. Open it with git, or in any git client, whenever you like.`;
+      return `Not being kept: ${st.why}.`;
+    };
 
     const threads = () => Object.values(p.data.asks).reduce((n, l) => n + l.length, 0);
     const marked = Object.values(p.data.progress).reduce((n, f) => n + Object.keys(f).length, 0);
@@ -130,11 +142,46 @@ export class StudyBookSettingTab extends PluginSettingTab {
                 .onChange(v => {
                   s.knowledge = v.trim();
                   this.plugin.knowledge.moveTo(s.knowledge);
+                  this.plugin.hideRecords();
                   reload();
                 });
             }),
           },
+          {
+            name: 'Hide it in the file explorer',
+            desc: 'The records folder is a database every book reads, not a book anybody opens, so Obsidian\u2019s file list leaves it out. Nothing is moved and nothing is lost: every record a note or a book embeds is laid out exactly as before, and turning this off brings the folder back at once.',
+            shown: () => !!(s.knowledge ?? KB_FOLDER),
+            control: set => set.addToggle(t => t.setValue(s.hideRecords !== false).onChange(v => {
+              s.hideRecords = v;
+              p.save();
+              p.hideRecords();
+            })),
+          },
           ...books,
+        ],
+      },
+      {
+        heading: 'Version history',
+        shown: () => !!p.vcs,
+        rows: [
+          {
+            name: 'Keep every change',
+            desc: 'The vault is a git repository and StudyBook commits each note a moment after it is written to, so a single word changed is a version you can go back to. Nothing is ever pushed anywhere, and nothing is deleted. Open it from the book\u2019s \u22ef menu.',
+            control: set => set.addToggle(t => t.setValue(p.data.settings.history?.enabled !== false).onChange(v => {
+              p.data.settings.history = { enabled: v };
+              p.save();
+              if (v) void p.vcs.setup(true).then(() => this.redraw());
+              else this.redraw();
+            })),
+          },
+          {
+            name: 'Where it is kept',
+            desc: keeping(),
+            shown: () => p.data.settings.history?.enabled !== false,
+            control: set => set.addButton(b => b.setButtonText(p.vcs.ready ? 'Check again' : 'Set it up now').onClick(() => {
+              void p.vcs.setup(true).then(() => this.redraw());
+            })),
+          },
         ],
       },
       {
@@ -148,10 +195,10 @@ export class StudyBookSettingTab extends PluginSettingTab {
           },
           {
             name: 'Model',
-            desc: 'Haiku answers a word in a couple of seconds for about half a rupee. Opus is for the ones worth paying for.',
+            desc: 'Opus answers as well as it can be answered, and StudyBook starts on it every time. Sonnet is quicker for most questions, Haiku answers a word in a couple of seconds. The ask bar has the same chooser beside the question, and a change in either lasts until Obsidian is started again.',
             shown: asking,
             control: set => set.addDropdown(d => d
-              .addOptions({ haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus' })
+              .addOptions(Object.fromEntries(MODELS.map(m => [m.id, m.name])))
               .setValue(a.model)
               .onChange(v => { a.model = v as typeof a.model; p.save(); })),
           },
@@ -178,6 +225,92 @@ export class StudyBookSettingTab extends PluginSettingTab {
             desc: `${threads()} passage${threads() === 1 ? '' : 's'} asked about. Each one carries on where it left off.`,
             shown: () => asking() && threads() > 0,
             control: set => set.addButton(b => b.setButtonText('Forget them all').setClass('mod-warning').onClick(() => { p.data.asks = {}; p.save(); this.redraw(); })),
+          },
+        ],
+      },
+      {
+        heading: 'Job market',
+        rows: [
+          {
+            name: 'Study for the job you want',
+            desc: 'Reads open jobs for the job you study for (set it with the pencil over the library) from company job boards, remote job boards and Hacker News, and interview write-ups from LeetCode, then stars the topics they ask for and plans what to read each day. It is the one part of StudyBook that reads the web by itself; nothing from your vault is sent. See the Job tab in the contents.',
+            control: set => set.addToggle(t => t.setValue(mk.enabled).onChange(v => { mk.enabled = v; p.save(); p.market.ticksChanged(); this.redraw(); if (v) void p.market.refresh(true); })),
+          },
+          {
+            name: 'Read it again every day',
+            desc: 'Once a day while StudyBook is open, a little after it starts.',
+            shown: marketOn,
+            control: set => set.addToggle(t => t.setValue(mk.daily).onChange(v => { mk.daily = v; p.save(); })),
+          },
+          {
+            name: 'Roles',
+            desc: 'iOS roles only, or mobile roles that do not name a platform too.',
+            shown: () => marketOn() && mk.job.how === 'ios',
+            control: set => set.addDropdown(d => d.addOptions({ both: 'iOS and mobile', ios: 'iOS only' })
+              .setValue(mk.target.roles.includes('mobile') ? 'both' : 'ios')
+              .onChange(v => { mk.target.roles = v === 'ios' ? ['ios'] : ['ios', 'mobile']; p.save(); p.market.ticksChanged(); })),
+          },
+          {
+            name: 'Company job boards',
+            desc: 'Greenhouse, Lever, Ashby, SmartRecruiters, Workday and Recruitee boards of about 85 companies: Swiggy, Paytm, Meesho, CRED, Groww, Freshworks, PayPal, Adobe, Airbnb, Spotify and more.',
+            shown: marketOn,
+            control: set => set.addToggle(t => t.setValue(mk.sources.boards).onChange(v => { mk.sources.boards = v; p.save(); })),
+          },
+          {
+            name: 'Amazon and Atlassian',
+            desc: 'Their own careers sites, searched for the job in India.',
+            shown: marketOn,
+            control: set => set.addToggle(t => t.setValue(mk.sources.employers).onChange(v => { mk.sources.employers = v; p.save(); })),
+          },
+          {
+            name: 'Remote job boards',
+            desc: 'Himalayas, Remotive, RemoteOK, Jobicy, We Work Remotely and Arbeitnow.',
+            shown: marketOn,
+            control: set => set.addToggle(t => t.setValue(mk.sources.remote).onChange(v => { mk.sources.remote = v; p.save(); })),
+          },
+          {
+            name: 'Hacker News',
+            desc: 'The month’s “Who is hiring?” thread.',
+            shown: marketOn,
+            control: set => set.addToggle(t => t.setValue(mk.sources.hn).onChange(v => { mk.sources.hn = v; p.save(); })),
+          },
+          {
+            name: 'Interview write-ups from LeetCode',
+            desc: 'The newest iOS interview experiences on LeetCode Discuss, read for the questions asked.',
+            shown: marketOn,
+            control: set => set.addToggle(t => t.setValue(mk.sources.leetcode).onChange(v => { mk.sources.leetcode = v; p.save(); })),
+          },
+          {
+            name: 'Search the web for interview experiences',
+            desc: 'Every few days the Claude CLI searches GeeksforGeeks, Glassdoor, Blind, Reddit and blogs for interviews at the companies hiring for you. Uses Ask, and spends that account, a few rupees a search.',
+            shown: () => marketOn() && AskBar.possible(),
+            control: set => set.addToggle(t => t.setValue(mk.research).setDisabled(!asking()).onChange(v => { mk.research = v; p.save(); })),
+          },
+          {
+            name: 'Your own interview notes',
+            desc: 'A folder of notes about interviews you sat. Their questions count beside everyone else’s.',
+            shown: marketOn,
+            control: set => set.addText(t => t.setPlaceholder('Interviews').setValue(mk.notesFolder).onChange(v => { mk.notesFolder = v.trim(); p.save(); })),
+          },
+          {
+            name: 'Adzuna (India)',
+            desc: 'An app id and key from developer.adzuna.com, free: reaches the Indian listings Naukri and Indeed carry. Kept in this plugin’s data.json.',
+            shown: marketOn,
+            control: set => set
+              .addText(t => t.setPlaceholder('App id').setValue(mk.keys.adzunaId || '').onChange(v => { mk.keys.adzunaId = v.trim() || undefined; p.save(); }))
+              .addText(t => { t.setPlaceholder('App key').setValue(mk.keys.adzunaKey || '').onChange(v => { mk.keys.adzunaKey = v.trim() || undefined; p.save(); }); t.inputEl.type = 'password'; }),
+          },
+          {
+            name: 'JSearch',
+            desc: 'A RapidAPI key for JSearch, which reads Google for Jobs: LinkedIn, Naukri, Indeed and the rest. Kept in this plugin’s data.json.',
+            shown: marketOn,
+            control: set => set.addText(t => { t.setPlaceholder('RapidAPI key').setValue(mk.keys.jsearch || '').onChange(v => { mk.keys.jsearch = v.trim() || undefined; p.save(); }); t.inputEl.type = 'password'; }),
+          },
+          {
+            name: 'Read it now',
+            desc: p.market.last ? `Last read ${new Date(p.market.last).toLocaleString()}.` : 'Not read yet.',
+            shown: marketOn,
+            control: set => set.addButton(b => b.setButtonText('Read the market').onClick(() => void p.market.refresh(true))),
           },
         ],
       },

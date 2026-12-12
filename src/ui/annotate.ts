@@ -51,7 +51,8 @@ function blockAt(body: HTMLElement, offset: number): Element | null {
   return null;
 }
 
-function rangeOffsets(body: HTMLElement, range: Range): { start: number; end: number } | null {
+/** Where a range falls in this text, counted the way highlights count it. */
+export function rangeOffsets(body: HTMLElement, range: Range): { start: number; end: number } | null {
   let pos = 0, start = -1, end = -1;
   for (const n of textNodes(body)) {
     if (range.intersectsNode(n)) {
@@ -214,7 +215,10 @@ export class Annotator {
   // ── the highlighter ─────────────────────────────────────────────────────
 
   // The highlighter always comes up yellow; another colour is a click away in its menu.
+  // Pressed over words that are already selected, it marks those words instead: the key
+  // and the button on the bar do the same thing, as they should.
   toggleMode() {
+    if (this.highlightNow(this.mode ?? this.view.plugin.data.settings.highlighter ?? 'yellow')) return;
     this.setMode(this.mode ? null : 'yellow');
   }
 
@@ -469,6 +473,13 @@ export class Annotator {
     this.create(this.view.plugin.data.settings.highlighter || 'yellow', true);
   }
 
+  /** Words highlighted in a colour, from somewhere other than the bar: the full-screen view
+   *  of a snippet, which has a bar of its own over a copy of these words. */
+  highlightAt(where: { path: string; start: number; end: number; body: HTMLElement }, color: Color) {
+    this.pending = where;
+    this.create(color, false);
+  }
+
   /** A sticky on a whole block: the paragraph, the list, the table under the pointer. */
   noteOnBlock(path: string, block: HTMLElement) {
     const body = block.closest<HTMLElement>('.sb-flow .sb-body');
@@ -549,6 +560,19 @@ export class Annotator {
     this.onDia = null;
     this.hovered = null;
     this.view.win.clearTimeout(this.hoverTimer);
+  }
+
+  /**
+   * Words are selected and the highlighter on the toolbar was pressed: those words are
+   * marked there and then, in the colour in hand. Reaching for the highlighter with words
+   * already chosen means those words, not the next ones.
+   */
+  highlightNow(color: Color): boolean {
+    const where = this.pending ?? this.selected();
+    if (!where) return false;
+    this.pending = where;
+    this.create(color, false);
+    return true;
   }
 
   private create(color: Color, withNote: boolean) {

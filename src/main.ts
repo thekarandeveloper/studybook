@@ -12,7 +12,7 @@ import { locate, newId, renameAnnotations, type Annotation, type Annotations, ty
 import { ReaderView, VIEW_TYPE, type Anchor } from './ui/reader.ts';
 import { corner, FLOAT_SIZE } from './ui/float.ts';
 import { AskBar } from './ui/ask.ts';
-import { NewBookModal } from './ui/newbook.ts';
+import { NewBookModal, type BookSeed } from './ui/newbook.ts';
 import { StudyBookSettingTab } from './ui/settings.ts';
 import { LIBRARY_TYPE, LibraryView } from './ui/library.ts';
 import { buildNotePrompt, buildOutlinePrompt, KIND_LOOK, NOTE_SYSTEM, OUTLINE_SYSTEM, parseOutline, planFiles, safeName, bookFolder, nextNumber, type BookKind, type BookPlan, type BookWish, type Telling } from './core/newbook.ts';
@@ -30,8 +30,15 @@ import { spokenPath, voicesOf } from './core/audio.ts';
 import { readText, type Scan } from './core/disk.ts';
 import { arrange, importFiles, type ImportPlan } from './core/import.ts';
 import { dropBookmark, renameBookmarks, toggleBookmark, type Bookmark } from './core/bookmarks.ts';
-import { applyEdits, buildEditPrompt, chapterOf, CHAPTER_SYSTEM, EDIT_SYSTEM, noteForPrompt, outline, parseEdits, type Edit, type EditPlan } from './core/edit.ts';
-import { KB_FOLDER } from './core/knowledge.ts';
+import { applyEdits, buildEditPrompt, chapterOf, CHAPTER_SYSTEM, EDIT_SYSTEM, noteForPrompt, onlyOnce, outline, parseEdits, slicesOfNote, wholeNote, type Edit, type EditPlan } from './core/edit.ts';
+import { KB_FOLDER, hideRules, knowledgeFolder } from './core/knowledge.ts';
+import { aboutFence, askLine, CODE_ASK_SYSTEM, codeAskPrompt, hasSteps, insertSteps, readSteps, snippetsOf, STEPS_SYSTEM, stepsPrompt, type CodeQuestion, type Fence } from './core/snippets.ts';
+import { parseName } from './core/names.ts';
+import type { GenerateRequest } from './ui/snippets.ts';
+import { marketSettings, MARKET_DEFAULTS, type MarketSettings } from './core/market/settings.ts';
+import { VersionStore } from './ui/vcs.ts';
+import { MarketService } from './ui/market.ts';
+import { TodoistSync } from './ui/todoist.ts';
 import { Knowledge } from './ui/kb.ts';
 
 
@@ -55,24 +62,40 @@ export interface Settings {
   inkColor?: InkColor;
   /** false once the contents sidebar has been put away in a wide pane. */
   contentsPinned?: boolean;
+  /** Version history: the vault as a git repository, a commit for every change. */
+  history?: { enabled: boolean };
   layout: 'auto' | 'single' | 'double';
   justify: boolean;
   /** File names left out of every book. */
   alwaysSkip: string[];
   /** The folder the knowledge base keeps its records in. '' turns records off. */
   knowledge?: string;
+  /** Whether the records folder is hidden in Obsidian's file explorer. On by default: it is
+   *  a database every book reads, not a book anybody opens. The records themselves go on
+   *  showing wherever a note or a book embeds them. */
+  hideRecords?: boolean;
   /** Asking Claude about a passage, through the CLI this machine is signed in to. */
   ask: AskSettings;
+  /** The job market: what is wanted, read against the vault. */
+  market: MarketSettings;
   /** On a phone: the same book as on the desktop (the default), or a page of its own. */
   phone?: 'book' | 'reflow';
   /** What all this reading is for, in the reader's own words: shown over the library in
    *  place of the vault's name. Unset, the library is headed by the vault itself. */
   goal?: string;
+  /** What the goal is: knowledge for its own sake, or a job, which the job market reads for. */
+  goalKind?: 'knowledge' | 'job';
+  /** For a knowledge goal, the books it covers; none means the whole shelf. */
+  goalBooks?: string[];
   /** The book read in a window of its own, beside whatever else is being worked on. */
   float?: FloatSettings;
 }
 
 export interface FloatSettings {
+  /** Whether Obsidian keeps its Dock icon while the book floats (Mac). Off, it leaves the Dock
+   *  and the menu bar until the book goes back: the way every Mac keeps a window over another
+   *  application's full screen, for a Mac that does not keep it there the other way. */
+  keepDock?: boolean;
   /** Whether it is kept over other applications. On by default: that is what it is for. */
   pinned?: boolean;
 }
@@ -134,9 +157,17 @@ export interface Data {
   lastBook?: string;
 }
 
+/** A note shorter than this goes to the CLI whole when the change is to the whole note:
+ *  one run, and the model sees every chapter at once. */
+const WHOLE_AT_ONCE = 120_000;
+/** Past that it is gone through a piece at a time, this big, at most this many pieces:
+ *  a bound on what one request can spend. */
+const WHOLE_SLICE = 45_000;
+const WHOLE_PASSES = 8;
+
 const DEFAULTS: Data = {
   version: 1,
-  settings: { fontSize: 18, font: 'default', binding: 'spiral', layout: 'auto', justify: false, alwaysSkip: ['CLAUDE.md', 'AGENTS.md'], knowledge: KB_FOLDER, ask: { ...ASK_DEFAULTS } },
+  settings: { fontSize: 18, font: 'default', binding: 'spiral', layout: 'auto', justify: false, history: { enabled: true }, alwaysSkip: ['CLAUDE.md', 'AGENTS.md'], knowledge: KB_FOLDER, hideRecords: true, ask: { ...ASK_DEFAULTS }, market: { ...MARKET_DEFAULTS } },
   books: {},
   progress: {},
   annotations: {},
@@ -202,16 +233,89 @@ export default class StudyBookPlugin extends Plugin {
    * `app.plugins.plugins.studybook.api`, and documented in docs/API.md.
    */
   api!: StudyBookApi;
+  market!: MarketService;
+  /** The vault's versions: a commit for every change, and the way back to one. */
+  vcs!: VersionStore;
+  todoist!: TodoistSync;
   private statusTimer: number | null = null;
   private saveTimer: number | null = null;
+
+
+  /** The one stylesheet StudyBook writes itself: it names the records folder, which can be
+   *  renamed, so the rule cannot be a line in styles.css. Adopted by each window rather
+   *  than attached as an element, so a popout book hides the folder too. */
+  private recordsSheet: CSSStyleSheet | null = null;
+  private recordsIn = new Set<Document>();
+
+  /**
+   * Keep the records folder out of Obsidian's own file explorer, or put it back.
+   *
+   * Nothing is read, written or moved here: one rule hides one row. Every record stays
+   * where it is and every embed of it is laid into its note and its book exactly as
+   * before, which is the whole point of hiding the folder rather than moving it.
+   */
+  hideRecords() {
+    const folder = this.data.settings.hideRecords === false ? '' : this.knowledge.where();
+    if (!this.recordsSheet) {
+      if (typeof CSSStyleSheet === 'undefined') return;
+      this.recordsSheet = new CSSStyleSheet();
+      this.adoptRecords(this.app.workspace.containerEl.ownerDocument);
+      this.registerEvent(this.app.workspace.on('window-open', win => this.adoptRecords(win.doc)));
+      this.register(() => {
+        const sheet = this.recordsSheet;
+        if (sheet) for (const doc of this.recordsIn) doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter(s => s !== sheet);
+        this.recordsIn.clear();
+        this.recordsSheet = null;
+      });
+    }
+    this.recordsSheet.replaceSync(hideRules(folder));
+  }
+
+  /** One window takes the rule. A popout opened later takes it on the way up. */
+  private adoptRecords(doc: Document) {
+    const sheet = this.recordsSheet;
+    if (!sheet || doc.adoptedStyleSheets.includes(sheet)) return;
+    doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
+    this.recordsIn.add(doc);
+  }
+
+  /** The records folder, with the answer written back so the question is asked once. */
+  private resolveKnowledge(): string {
+    const folder = knowledgeFolder(
+      this.data.settings.knowledge,
+      path => !!this.app.vault.getAbstractFileByPath(path)
+    );
+    if (this.data.settings.knowledge !== folder) {
+      this.data.settings.knowledge = folder;
+      this.save();
+    }
+    return folder;
+  }
 
   async onload() {
     this.knowledge = new Knowledge(this.app, KB_FOLDER);
     this.index = new HeadingIndex(this.knowledge);
     this.api = new StudyBookApi(this.app, this);
+    this.market = new MarketService(this);
+    // What the market says shows in every reader's contents and on its pages, and on the shelf.
+    this.market.onChange(() => {
+      this.views().forEach(v => v.marketChanged());
+      this.libraries().forEach(l => l.refreshSoon());
+    });
+    this.vcs = new VersionStore(this);
+    this.todoist = new TodoistSync(this);
+    this.todoist.onChange(() => this.views().forEach(v => v.marketChanged()));
     this.registerObsidianProtocolHandler('studybook', params => handleUri(this, params));
     await this.load_();
-    this.knowledge.moveTo(this.data.settings.knowledge ?? KB_FOLDER);
+    this.knowledge.moveTo(this.resolveKnowledge());
+    this.hideRecords();
+    // The records folder was opened as a book once, before it was left out of the shelf.
+    // It is no book, so it is not what Continue reading comes back to; its reading position
+    // is left in place, in case it is ever pointed at a folder that is a book after all.
+    if (this.data.lastBook && this.knowledge.holdsFolder(this.data.lastBook)) {
+      this.data.lastBook = undefined;
+      this.save();
+    }
     this.recordPhoneErrors();
     // The copy in the vault is made at once, not only at the next change.
     void this.writeBackup();
@@ -273,6 +377,8 @@ export default class StudyBookPlugin extends Plugin {
     this.addCommand({ id: 'highlighter', name: 'Highlighter on or off', checkCallback: inReader(v => v.annotator.toggleMode()) });
     this.addCommand({ id: 'full-screen', name: 'Read full screen', checkCallback: inReader(v => v.toggleFullscreen()) });
     this.addCommand({ id: 'revise-mode', name: 'Revise mode: hide the answers', checkCallback: inReader(v => v.toggleRevise()) });
+    this.addCommand({ id: 'job-market', name: 'Show what the job market wants', callback: () => void this.showJob() });
+    this.addCommand({ id: 'job-market-refresh', name: 'Read the job market again now', callback: () => void this.market.refresh(true) });
     this.addCommand({ id: 'mark-spread-done', name: 'Mark the topics on these pages done', checkCallback: inReader(v => v.markSpread(true)) });
 
     this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => {
@@ -299,18 +405,30 @@ export default class StudyBookPlugin extends Plugin {
       this.registerEvent(this.app.workspace.on('layout-change', () => void this.ensureLibrary()));
       this.rehomeMoved();
       void this.writeStatus();
-      this.registerEvent(this.app.vault.on('create', f => { if (this.recordChanged(f.path)) return; this.vaultChanged(f); }));
+      // The job market, once a day while StudyBook is open: a little after it starts, so
+      // the book comes up first, and checked again every hour for a vault left open for days.
+      void this.market.load().then(() => this.views().forEach(v => v.marketChanged()));
+      window.setTimeout(() => void this.market.maybeRefresh(), 20_000);
+      this.registerInterval(window.setInterval(() => void this.market.maybeRefresh(), 3_600_000));
+      // The history of the vault, set up the first time and then kept up quietly. It
+      // waits for the book to be up: `git init` on a large vault takes a moment, and
+      // nothing about it is worth a slower start.
+      window.setTimeout(() => void this.vcs.setup(), 4_000);
+      this.registerEvent(this.app.vault.on('create', f => { this.market.notesChanged(); this.vcs.noteChanged(f.path); if (this.recordChanged(f.path)) return; this.vaultChanged(f); }));
       this.registerEvent(this.app.vault.on('delete', f => {
         this.index.forget(f.path);
+        this.market.notesChanged();
+        // A note deleted is a version too: it is the one change somebody most wants back.
+        this.vcs.noteChanged(f.path);
         if (this.recordChanged(f.path)) return;
         this.vaultChanged(f);
         this.views().forEach(v => v.deleted(f.path));
       }));
-      this.registerEvent(this.app.vault.on('rename', (f, old) => { this.recordChanged(old); this.renamed(f, old); }));
+      this.registerEvent(this.app.vault.on('rename', (f, old) => { this.market.notesChanged(); this.vcs.noteRenamed(old, f.path); this.recordChanged(old); this.renamed(f, old); }));
       this.registerEvent(this.app.vault.on('modify', f => {
         if (!(f instanceof TFile)) return;
         if (this.recordChanged(f.path)) return;
-        if (f.extension === 'md') this.views().forEach(v => v.fileModified(f));
+        if (f.extension === 'md') { this.market.notesChanged(); this.vcs.noteChanged(f.path); this.views().forEach(v => v.fileModified(f)); }
         else if (f.extension === 'canvas') this.views().forEach(v => v.structureChanged());
       }));
     });
@@ -318,6 +436,7 @@ export default class StudyBookPlugin extends Plugin {
 
   onunload() {
     this.unloading = true;
+    void this.vcs?.flush();
     if (this.statusTimer !== null) window.clearTimeout(this.statusTimer);
     if (this.saveTimer !== null) { window.clearTimeout(this.saveTimer); void this.saveData(this.data); void this.writeBackup(); }
   }
@@ -494,6 +613,13 @@ export default class StudyBookPlugin extends Plugin {
     };
     // A book opened before there was anything to ask has no settings for it.
     data.settings.ask = { ...ASK_DEFAULTS, ...(raw?.settings?.ask || {}) };
+    // Opus is the default, every time: whatever a session was switched to, StudyBook comes
+    // back on the best model rather than on whatever the last question happened to use.
+    // Haiku was the default until now, so a data file kept from then says haiku and would
+    // otherwise go on saying it for ever.
+    data.settings.ask.model = ASK_DEFAULTS.model;
+    data.settings.market = marketSettings(raw?.settings?.market);
+    data.settings.history = { enabled: raw?.settings?.history?.enabled !== false };
     // What an earlier version kept here for reading the job market.
     const old = data as unknown as Record<string, unknown>;
     delete old.market; delete old.keys; delete old.libraryName;
@@ -601,6 +727,7 @@ export default class StudyBookPlugin extends Plugin {
   progressChanged() {
     this.statusSoon();
     this.save();
+    this.market.ticksChanged();
     this.views().forEach(v => v.progressChanged());
     this.libraries().forEach(l => l.refreshSoon());
   }
@@ -636,8 +763,8 @@ export default class StudyBookPlugin extends Plugin {
   }
 
   /** A new book: a folder of notes, planned first and written only when it is agreed. */
-  newBook(parent = '') {
-    new NewBookModal(this.app, this, parent).open();
+  newBook(parent = '', seed?: BookSeed) {
+    new NewBookModal(this.app, this, parent, seed).open();
   }
 
   /** Whether asking is possible at all here: the CLI's own check, and the setting. */
@@ -1009,7 +1136,11 @@ export default class StudyBookPlugin extends Plugin {
     // A long note goes a part at a time: the sections the request names, else the one in
     // front. The list of every heading always goes, so a section that was not sent can
     // still be named back instead of being declared missing.
-    const sent = noteForPrompt(text, heading, 40_000, request);
+    // "Rename it in every chapter" cannot be answered out of the one chapter in front of
+    // them: a long note is gone through from end to end instead, a piece at a time.
+    const wide = edit && wholeNote(request) && text.length > WHOLE_AT_ONCE;
+    if (wide) return this.runWholeNote(path, text, ask, request, outline(text).map(h => `${'#'.repeat(h.level)} ${h.text}`), stop);
+    const sent = noteForPrompt(text, heading, wholeNote(request) ? WHOLE_AT_ONCE : 40_000, request);
     const shared = await this.knowledge.shared(path, sent.text);
     const shown = sent.whole ? heading : `${sent.named.join(', ') || heading} (only ${sent.named.length > 1 ? 'these sections are' : 'this section is'} shown below)`;
     const headings = outline(text).map(h => `${'#'.repeat(h.level)} ${h.text}`);
@@ -1036,6 +1167,51 @@ export default class StudyBookPlugin extends Plugin {
     }, stop);
     ask.seen = print;
     return { text: answer, plan: parseEdits(answer) };
+  }
+
+  /**
+   * A change asked for across the whole of a long note. The note is cut into pieces at its
+   * headings and each piece is gone through on its own, in a session of its own, and the
+   * edits are put together into one plan the reader sees and approves as usual. Nothing is
+   * written here: this is still only the plan.
+   *
+   * It costs one run a piece, so it happens only when the request says the whole note and
+   * the note is too long to send in one.
+   */
+  private async runWholeNote(path: string, text: string, ask: Ask, request: string, headings: string[], stop?: AbortSignal): Promise<{ text: string; plan: EditPlan | null }> {
+    const s = this.data.settings.ask;
+    const cwd = this.vaultPath() || '.';
+    const all = slicesOfNote(text, WHOLE_SLICE);
+    const parts = all.slice(0, WHOLE_PASSES);
+    const edits: Edit[] = [];
+    const seen = new Set<string>();
+    for (const [i, part] of parts.entries()) {
+      const prompt = [
+        buildEditPrompt(path, `part ${i + 1} of ${parts.length} of the note`, part, request, i === 0 ? headings : []),
+        `This is part ${i + 1} of ${parts.length}. They asked for this change across the WHOLE note, so make it`,
+        'everywhere it applies in THIS part, and nowhere else. If it applies nowhere here, return no edits',
+        'and say so in one line. Never say the words are missing from the note: the rest of it is being',
+        'gone through separately.',
+      ].join('\n\n');
+      const out = await runClaude(cliPath(s.cli), cliArgs({
+        prompt, model: s.model, session: uuid(), resume: false, withImage: false, system: EDIT_SYSTEM,
+      }), cwd, stop);
+      const got = parseEdits(readResult(out).text, 12);
+      for (const e of got?.edits || []) {
+        // The same line offered twice by two passes is one change, and an edit whose words
+        // are not in the note exactly once would be refused when it is applied.
+        if (seen.has(e.find) || !onlyOnce(text, e.find)) continue;
+        seen.add(e.find);
+        edits.push(e);
+      }
+    }
+    // The thread was not used for these runs, so what it was last sent is no longer true.
+    ask.seen = undefined;
+    const left = all.length - parts.length;
+    const why = edits.length
+      ? `${edits.length} change${edits.length === 1 ? '' : 's'} across the whole note, in ${parts.length} pass${parts.length === 1 ? '' : 'es'}.${left > 0 ? ` The last ${left} part${left === 1 ? '' : 's'} of it ${left === 1 ? 'was' : 'were'} not reached: ask again when these are done.` : ''}`
+      : 'Nothing in the note needed that change.';
+    return { text: why, plan: edits.length ? { why, edits } : null };
   }
 
   // ── a new book ──────────────────────────────────────────────────────────
@@ -1195,6 +1371,66 @@ export default class StudyBookPlugin extends Plugin {
     return result;
   }
 
+  /**
+   * The steps for one snippet, asked of Claude and written into the note above its fence.
+   *
+   * The code is never touched: the only change is a callout put in front of the fence, so
+   * what the reader is about to type out is still exactly what the note says it is. It is
+   * asked for once, because after this the note has them.
+   *
+   * The fence is found again by its own code rather than by any offset, and the search is
+   * made twice: once to be sure it is in the note before spending a run on it, and again
+   * inside the write, because the note may have been edited while Claude was answering.
+   * Where it cannot be found, nothing is written and the reason is given back to the page.
+   */
+  async writeSteps(path: string, req: GenerateRequest): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile)) throw new Error('that note is not in the vault any more');
+    const s = this.data.settings.ask;
+    if (!s.enabled) throw new Error('Ask is off, so nothing was sent');
+
+    const first = await this.app.vault.read(file);
+    const found = findFence(first, req.code);
+    if (!found) {
+      const here = snippetsOf(first).some(f => f.body.trim() === req.code.trim());
+      throw new Error(here
+        ? 'this snippet has its steps already'
+        : 'this snippet is not in the note itself, so there is nowhere to write the steps (a record embedded from the knowledge base is edited where it lives)');
+    }
+
+    // Opus writes these: the plan is read many times and asked for once, and a plan that
+    // gives the code away is worse than none.
+    const out = await runClaude(cliPath(s.cli), cliArgs({
+      prompt: stepsPrompt({ lang: req.lang, code: req.code, note: parseName(file.name).title, ...aboutFence(first, found.from) }),
+      model: 'opus', session: uuid(), resume: false, withImage: false, system: STEPS_SYSTEM,
+    }), this.vaultPath() || '.');
+    const sections = readSteps(readResult(out).text);
+    if (!sections.length) throw new Error('the answer had no steps in it, so nothing was written');
+
+    let written = false;
+    await this.app.vault.process(file, text => {
+      const at = findFence(text, req.code);
+      if (!at) return text;
+      written = true;
+      return insertSteps(text, at.from, sections, at.indent);
+    });
+    if (!written) throw new Error('the note changed while that was being written, so nothing was put in');
+  }
+
+  /**
+   * A question about one snippet, from its full-screen view. Coding only, and carried on
+   * in the same session, so a follow-up knows what was asked before.
+   */
+  async askCode(q: CodeQuestion, session: string, resume: boolean): Promise<string> {
+    const s = this.data.settings.ask;
+    if (!s.enabled) throw new Error('Ask is off in StudyBook\u2019s settings, so nothing was sent');
+    const out = await runClaude(cliPath(s.cli), cliArgs({
+      prompt: resume ? `${q.practising ? '(Still practising: hint, do not show the code.)\n\n' : ''}${askLine(q)}` : codeAskPrompt(q),
+      model: s.model, session, resume, withImage: false, system: CODE_ASK_SYSTEM,
+    }), this.vaultPath() || '.');
+    return readResult(out).text;
+  }
+
   /** The dozen words that would go into the note, asked of the thread that answered. */
   async glossFor(ask: Ask): Promise<string> {
     const s = this.data.settings.ask;
@@ -1329,6 +1565,21 @@ export default class StudyBookPlugin extends Plugin {
   }
 
   // ── opening ─────────────────────────────────────────────────────────────
+
+  /** The Job tab of the contents, in the reader open now or else the last book. */
+  async showJob() {
+    (await this.someReader())?.contents.showJob();
+  }
+
+  private async someReader() {
+    let v = this.activeReader() ?? this.views()[0] ?? null;
+    if (!v) {
+      const last = this.data.lastBook;
+      await this.openBook(last !== undefined && (last === '' || this.app.vault.getFolderByPath(last)) ? last : '');
+      v = this.activeReader() ?? this.views()[0] ?? null;
+    }
+    return v;
+  }
 
   continueReading() {
     const last = this.data.lastBook;
@@ -1578,3 +1829,14 @@ class BookPicker extends FuzzySuggestModal<TFolder> {
   }
 }
 
+
+/**
+ * The fence a snippet's code belongs to: the first one in the note whose code is exactly
+ * this and which has no steps yet. Matching on the code itself means a note that has been
+ * edited since the page was drawn is still written to in the right place, and a snippet
+ * that appears twice in a note gets its steps one at a time rather than both at once.
+ */
+function findFence(text: string, code: string): Fence | null {
+  const want = code.trim();
+  return snippetsOf(text).find(f => f.body.trim() === want && !hasSteps(text, f.from)) ?? null;
+}

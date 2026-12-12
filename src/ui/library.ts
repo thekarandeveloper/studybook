@@ -17,6 +17,8 @@ import { ColorModal } from './colors.ts';
 import type StudyBookPlugin from '../main.ts';
 import { buildBook, filesUnder, type BookNode } from '../core/book.ts';
 import { addStats, fileStats, type Stats } from '../core/progress.ts';
+import { RecommendModal, recommendations, toneOf } from './recommend.ts';
+import { GoalModal } from './goal.ts';
 
 export const LIBRARY_TYPE = 'studybook-library';
 
@@ -59,8 +61,8 @@ export class LibraryView extends ItemView {
   }
 
   // What the shelf is headed by: the vault's own name, or, once the reader has said what
-  // all this reading is for, that goal under a target. Either one can be written over:
-  // the heading is the field, so there is nothing to find before renaming it.
+  // all this reading is for, that goal under a target. The pencil, a double-click and the
+  // jobs line's Edit all open the one goal modal, where the name and the job are set.
   private heading(head: HTMLElement, vault: string) {
     const goal = (this.plugin.data.settings.goal || '').trim();
     const kicker = head.createDiv({ cls: 'sb-lib-kicker' });
@@ -71,44 +73,19 @@ export class LibraryView extends ItemView {
     line.createSpan({ cls: 'sb-lib-name', text: goal || vault });
     const pen = line.createEl('button', {
       cls: 'sb-lib-rename',
-      attr: { type: 'button', 'aria-label': goal ? 'Rename your goal' : 'Set a goal' },
+      attr: { type: 'button', 'aria-label': 'Edit your goal' },
     });
     setIcon(pen, 'pencil');
-    const edit = () => this.nameGoal(line, goal, vault);
+    const edit = () => new GoalModal(this.plugin, vault, true).open();
     pen.onclick = e => { e.stopPropagation(); edit(); };
     line.ondblclick = e => { e.preventDefault(); edit(); };
     line.oncontextmenu = e => {
       e.preventDefault();
       const menu = new Menu();
-      menu.addItem(i => i.setTitle(goal ? 'Rename goal' : 'Set a goal').setIcon('pencil').onClick(edit));
+      menu.addItem(i => i.setTitle('Edit goal').setIcon('pencil').onClick(edit));
       if (goal) menu.addItem(i => i.setTitle('Clear the goal').setIcon('x').onClick(() => this.setGoal('')));
       menu.showAtMouseEvent(e);
     };
-  }
-
-  // Writing the goal happens in the heading's own place: Enter or clicking away keeps it,
-  // Escape leaves it as it was, and an empty field gives the vault its name back.
-  private nameGoal(line: HTMLElement, goal: string, vault: string) {
-    line.empty();
-    line.ondblclick = null;
-    const input = line.createEl('input', {
-      cls: 'sb-lib-goal-in',
-      attr: { type: 'text', spellcheck: 'false', maxlength: '60', placeholder: vault },
-    });
-    input.value = goal;
-    let done = false;
-    const finish = (keep: boolean) => {
-      if (done) return;
-      done = true;
-      if (keep) this.setGoal(input.value); else this.render();
-    };
-    input.addEventListener('keydown', e => {
-      e.stopPropagation();
-      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
-      if (e.key === 'Escape') { e.preventDefault(); finish(false); }
-    });
-    input.addEventListener('blur', () => finish(true));
-    window.setTimeout(() => { input.focus(); input.select(); }, 0);
   }
 
   private setGoal(text: string) {
@@ -167,9 +144,14 @@ export class LibraryView extends ItemView {
 
     const head = el.createDiv({ cls: 'sb-lib-head' });
     this.heading(head, shelf.title);
-    const total = this.stats({ kind: 'folder', path: '', name: '', num: '', title: '', depth: 0, children: books, chapter: -1 });
+    // A knowledge goal that names its books is measured over those alone.
+    const st = this.plugin.data.settings;
+    const covered = st.goalKind === 'knowledge' && st.goalBooks?.length ? books.filter(b => st.goalBooks!.includes(b.path)) : [];
+    const counted = covered.length ? covered : books;
+    const total = this.stats({ kind: 'folder', path: '', name: '', num: '', title: '', depth: 0, children: counted, chapter: -1 });
     this.bar(head, total, 'sb-lib-total');
-    head.createDiv({ cls: 'sb-lib-sub', text: `${this.pct(total)}% studied · ${books.length} books` });
+    head.createDiv({ cls: 'sb-lib-sub', text: covered.length ? `${this.pct(total)}% studied · ${covered.length} of ${books.length} books` : `${this.pct(total)}% studied · ${books.length} books` });
+    this.jobsLine(head, shelf.title);
 
     // Making a book belongs here, where the books are: a plus on the shelf's own heading,
     // which is where somebody looking at their books would reach for it.
@@ -182,6 +164,7 @@ export class LibraryView extends ItemView {
     setIcon(make, 'plus');
     make.onclick = () => this.plugin.newBook();
     const list = el.createDiv({ cls: 'sb-lib-list' });
+    this.recommended(list, 'top');
     books.forEach(n => this.book(list, n, 0, books));
 
     const whole = list.createDiv({ cls: 'sb-lib-book sb-a-none is-whole' });
@@ -201,6 +184,7 @@ export class LibraryView extends ItemView {
       menu.showAtMouseEvent(e);
     };
 
+    this.recommended(el, 'foot');
     if (archived.length) {
       const fold = el.createDiv({ cls: 'sb-lib-archived-head' });
       const twist = fold.createSpan({ cls: 'sb-lib-twist' + (this.showArchived ? ' is-open' : '') });
@@ -213,6 +197,65 @@ export class LibraryView extends ItemView {
         archived.forEach(n => this.book(box, n, 0, archived, true));
       }
     }
+  }
+
+  /**
+   * Under the shelf's heading, one line on the jobs: how many are open for the job one is
+   * studying for, with a refresh, and Edit, which opens the goal modal.
+   */
+  private jobsLine(head: HTMLElement, vault: string) {
+    const m = this.plugin.market;
+    if (this.plugin.data.settings.goalKind === 'knowledge') return;
+    const line = head.createDiv({ cls: 'sb-lib-jobs' });
+    const text = line.createSpan({ cls: 'sb-lib-jobs-t' });
+    if (!m.on) text.setText('Set the job you are studying for');
+    else if (m.running && !m.last) text.setText('Looking for jobs…');
+    else if (m.last) {
+      const n = m.read().market.jobs.length;
+      text.createSpan({ cls: 'sb-lib-jobs-n', text: n.toLocaleString() });
+      text.appendText(n === 1 ? ' job available' : ' jobs available');
+    }
+    if (m.on) {
+      const again = line.createEl('button', { cls: `clickable-icon sb-lib-jobs-btn${m.running ? ' is-running' : ''}`, attr: { type: 'button', 'aria-label': 'Look for jobs again' } });
+      setIcon(again, 'refresh-cw');
+      again.onclick = () => void m.refresh(true);
+    }
+    const edit = line.createEl('button', { cls: 'sb-lib-jobs-edit', attr: { type: 'button' } });
+    edit.setText(m.on ? 'Edit' : 'Set');
+    edit.onclick = () => new GoalModal(this.plugin, vault, false, 'job').open();
+  }
+
+  /**
+   * The books recommended for the goal. While any are left, a banner at the top of Books:
+   * three covers fanned, how many, and a click opens them in their own window. Once every
+   * one is put away, the same door folds down to a line at the foot of the shelf, over
+   * Archived, quiet like it.
+   */
+  private recommended(el: HTMLElement, where: 'top' | 'foot') {
+    const { shown, away } = recommendations(this.plugin);
+    const open = () => new RecommendModal(this.plugin).open();
+    if (where === 'top') {
+      if (!shown.length) return;
+      const ban = el.createDiv({ cls: 'sb-lib-rec', attr: { role: 'button', tabindex: '0', 'aria-label': 'Open recommended books' } });
+      const fan = ban.createDiv({ cls: 'sb-lib-rec-fan' });
+      shown.slice(0, 3).forEach((k, i) => fan.createDiv({ cls: `sb-lib-rec-book ${toneOf(k.id)}` }).style.setProperty('--i', String(i)));
+      const words = ban.createDiv({ cls: 'sb-lib-rec-w' });
+      const top = words.createDiv({ cls: 'sb-lib-rec-t' });
+      setIcon(top.createSpan({ cls: 'sb-lib-rec-spark' }), 'sparkles');
+      top.createSpan({ text: 'Recommended for you' });
+      words.createDiv({ cls: 'sb-lib-rec-s', text: `${shown.length} ${shown.length === 1 ? 'book' : 'books'} your goal needs` });
+      setIcon(ban.createSpan({ cls: 'sb-lib-rec-chev' }), 'chevron-right');
+      ban.onclick = open;
+      ban.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
+      return;
+    }
+    if (shown.length || !away.length) return;
+    const fold = el.createDiv({ cls: 'sb-lib-archived-head sb-lib-rec-foot', attr: { role: 'button', tabindex: '0' } });
+    setIcon(fold.createSpan({ cls: 'sb-lib-twist' }), 'sparkles');
+    fold.createSpan({ text: 'Recommended' });
+    fold.createSpan({ cls: 'sb-lib-archived-count', text: String(away.length) });
+    fold.onclick = open;
+    fold.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
   }
 
   private archive(path: string, on: boolean) {

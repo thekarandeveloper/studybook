@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { naturalCompare, parseName } from '../src/core/names.ts';
-import { parseHeadings, keyHeadings, baseKey, descendants, titleEcho } from '../src/core/headings.ts';
+import { parseHeadings, keyHeadings, baseKey, ancestors, descendants, headingState, titleEcho } from '../src/core/headings.ts';
 import { buildBook, readingOrder, isExcluded, moveInOrder, resetOrder, type BookConfig } from '../src/core/book.ts';
 import { setHeading, setFile, fileStats, renamePath, reconcileHeadings, reconcileOrphans, renameInList, type Progress } from '../src/core/progress.ts';
 import { PageMap, estimatePages } from '../src/core/pages.ts';
@@ -75,6 +75,24 @@ test('the headings under a heading are its descendants', () => {
   assert.deepEqual(descendants(hs, 1), [2]);
   assert.deepEqual(descendants(hs, 4), [5]);
   assert.deepEqual(descendants(hs, 5), []);
+});
+
+test('the headings over a heading are its ancestors, nearest first', () => {
+  const hs = keyed('# A\n## A1\n### A1a\n## A2\n#### A2deep\n# B');
+  assert.deepEqual(ancestors(hs, 2), [1, 0]);
+  assert.deepEqual(ancestors(hs, 4), [3, 0]);
+  assert.deepEqual(ancestors(hs, 0), []);
+  assert.deepEqual(ancestors(hs, 5), []);
+});
+
+test('a heading with some of the headings under it ticked is half done', () => {
+  const hs = keyed('# A\n## A1\n### A1a\n## A2\n# B');
+  const ticked = (...on: number[]) => (i: number) => on.includes(i);
+  assert.equal(headingState(hs, 0, ticked(2)), 'partial');
+  assert.equal(headingState(hs, 1, ticked(2)), 'partial');
+  assert.equal(headingState(hs, 0, ticked(0)), 'done');
+  assert.equal(headingState(hs, 0, ticked(4)), 'none');
+  assert.equal(headingState(hs, 3, ticked(2)), 'none');
 });
 
 // ── discovery and order ────────────────────────────────────────────────────

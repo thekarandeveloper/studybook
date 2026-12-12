@@ -5,7 +5,55 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [1.4.0]
+
+### Added
+
+- **Snippets you write yourself.** A `steps` callout above a code fence pairs with it: the
+  page shows the plan, the code is clipped to nothing, and an eye in the corner opens it
+  (250ms, and nothing moves at all if the system asks for less movement). It is closed
+  again every time the book is opened, by design. A snippet with no plan yet shows one
+  button instead, which asks Opus for the steps through the Claude CLI and writes them
+  into the note above the fence, leaving the code untouched. Only languages people type
+  out by hand, and only from four lines up: shell lines, JSON, diagrams and fences inside
+  callouts are left as they were. `scripts/write-steps.mts` does a whole note in batches.
+- **The records folder is hidden in Obsidian's file explorer.** It is a database every
+  book reads, not a book anybody opens. Records still show wherever a note or a book
+  embeds them, and the toggle is in settings.
+
+- **Version history, kept in git.** The vault becomes a git repository the first time
+  StudyBook loads on a desktop, and every note is committed on its own a couple of seconds
+  after it is written to: one word changed is a version you can go back to. The message
+  says what happened in words rather than in lines ("Proton Clone: 3 words in, 1 out").
+  The panel is in the book's ⋯ menu: the versions down the left, what changed down the
+  right, and one button to put a version back, which keeps what it replaced as a version
+  of its own. Nothing is ever pushed, pulled, reset or checked out, and a vault that is
+  already a repository keeps its own .gitignore, branch and remotes.
+- **The highlighter marks what is already selected.** Pressing the highlighter on the bar,
+  or H, over words that are selected highlights those words, instead of arming the pen for
+  words to be chosen next.
+- **Which model answers, beside the question.** Ask starts on Opus every time and the pill
+  by the field changes it to Sonnet or Haiku without leaving what is being typed.
+- **Chips that reshape an answer.** In one line, for an interview, give an example: each
+  asks again in the same thread, so nothing is explained twice.
+- **A drawing's notes, beside the drawing.** Opening a diagram full size shows the sticky
+  notes written about it in a column of its own.
+
+### Changed
+
+- **The knowledge base folder is called `Knowledge`.** It was `00. Knowledge`, and the
+  number was only ever there to sort it to the top of a list it is not part of. A vault
+  that still holds the old folder goes on reading it, and the answer is written into the
+  setting the first time, so nothing has to be moved and nothing is lost. The setting in
+  Appearance still points it anywhere, and an empty one still turns records off.
+
 ### Fixed
+
+- **A change asked for across the whole note.** A long note was sent a chapter at a time,
+  so "rename it in every chapter" was answered out of the one chapter in front of you and
+  came back saying the words were not in the note. A request about the whole note now
+  takes the whole note, a piece at a time when it is too long to send at once, and the
+  edits arrive as one plan.
 
 - **The floating book over a full-screen app.** It stayed behind on its own desktop when
   another app went full screen, because the one step macOS asks for was being skipped: the
@@ -310,7 +358,8 @@ First public release.
 - Progress, highlights, drawings and bookmarks live in the plugin's own data, with a
   rolling backup and a restore picker.
 
-[Unreleased]: https://github.com/thekarandeveloper/studybook/compare/1.3.2...HEAD
+[Unreleased]: https://github.com/thekarandeveloper/studybook/compare/1.4.0...HEAD
+[1.4.0]: https://github.com/thekarandeveloper/studybook/releases/tag/1.4.0
 [1.3.2]: https://github.com/thekarandeveloper/studybook/releases/tag/1.3.2
 [1.3.1]: https://github.com/thekarandeveloper/studybook/releases/tag/1.3.1
 [1.3.0]: https://github.com/thekarandeveloper/studybook/releases/tag/1.3.0

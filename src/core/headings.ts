@@ -139,3 +139,22 @@ export function descendants(headings: Heading[], index: number): number[] {
   for (let i = index + 1; i < headings.length && headings[i].level > level; i++) out.push(i);
   return out;
 }
+
+// The headings a heading sits under, nearest first: each earlier one that is shallower
+// than every heading between.
+export function ancestors(headings: Heading[], index: number): number[] {
+  const out: number[] = [];
+  let level = headings[index]?.level;
+  if (level === undefined) return out;
+  for (let i = index - 1; i >= 0 && level > 1; i--) {
+    if (headings[i].level < level) { out.push(i); level = headings[i].level; }
+  }
+  return out;
+}
+
+/** How a heading's tick is drawn: ticked itself, or not but with some of the headings
+ *  under it ticked, which the contents show as a half-filled circle. */
+export function headingState(headings: Heading[], index: number, done: (i: number) => boolean): 'done' | 'partial' | 'none' {
+  if (done(index)) return 'done';
+  return descendants(headings, index).some(done) ? 'partial' : 'none';
+}

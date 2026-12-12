@@ -5,7 +5,9 @@
 // headings when that note is, so a vault of hundreds of notes is a dozen rows until you
 // ask for more.
 //
-// Its second tab is every highlight and sticky note in the book, in reading order.
+// Its second tab is everything kept on the book: the bookmarks, then every highlight and
+// sticky note, in reading order. Its third is the job market, read against the book.
+// A topic the market wants carries a star in the list, the more stars the more wanted.
 //
 // In a wide pane it is docked: a fixed sidebar beside the book, always there, and the book
 // moves over for it. In full screen or a narrow pane it slides over the book instead and
@@ -13,12 +15,15 @@
 
 import { Menu, setIcon } from 'obsidian';
 import { moveInOrder, resetOrder, type BookNode } from '../core/book.ts';
-import { titleEcho } from '../core/headings.ts';
+import { ancestors, headingState, titleEcho, type KeyedHeading } from '../core/headings.ts';
 import { isDone } from '../core/progress.ts';
 import { sortBookmarks } from '../core/bookmarks.ts';
 import type { ReaderView } from './reader.ts';
+import { JobPanel } from './jobpanel.ts';
+import { gapsIn, topicKey, whyOf, type SkillStat } from '../core/market/insight.ts';
+import { drawSkillCard } from './skillcard.ts';
 
-type Tab = 'contents' | 'notes' | 'marks';
+type Tab = 'contents' | 'notes' | 'job';
 
 /** Below this width the contents slide over the book rather than sitting beside it. */
 const DOCK_FROM = 980;
@@ -42,6 +47,13 @@ export class Contents {
   private timer = 0;
   /** Which text search is the current one. */
   private finding = 0;
+  /** The note the reader was on when the list last marked it. */
+  private lastId: string | undefined;
+  private job: JobPanel;
+  /** The topic whose star is opened out into what the market says, by its key, or a
+   *  skill missing from the book, as `gap:<skill>`. */
+  private openStar: string | null = null;
+  private allGaps = false;
 
   constructor(private view: ReaderView, host: HTMLElement) {
     const backdrop = host.createDiv({ cls: 'sb-contents-backdrop' });
@@ -53,8 +65,10 @@ export class Contents {
     setIcon(close, 'x');
     close.onclick = () => (this.docked ? this.toggle() : this.close());
     this.tabsEl = this.el.createDiv({ cls: 'sb-contents-tabs' });
-    for (const [t, label] of [['contents', 'Contents'], ['notes', 'Notes'], ['marks', 'Bookmarks']] as const) {
-      const b = this.tabsEl.createEl('button', { cls: 'sb-contents-tab', attr: { type: 'button' } });
+    this.job = new JobPanel(view, () => this.rebuild());
+    // Three tabs of one width, so each label is one short word; the full name is its tooltip.
+    for (const [t, label, full] of [['contents', 'Contents', 'Contents'], ['notes', 'Saved', 'Notes & Bookmarks'], ['job', 'Job', 'Job market']] as const) {
+      const b = this.tabsEl.createEl('button', { cls: 'sb-contents-tab', attr: { type: 'button', title: full, 'aria-label': full } });
       b.dataset.tab = t;
       b.setText(label);
       b.onclick = () => { this.tab = t; this.rebuild(); };
@@ -125,7 +139,7 @@ export class Contents {
     this.view.contentEl.addClass('sb-contents-open');
     this.expandCurrent();
     this.rebuild();
-    window.setTimeout(() => this.listEl.querySelector('.is-current')?.scrollIntoView({ block: 'center' }), 30);
+    window.setTimeout(() => (this.listEl.querySelector('.is-here') || this.listEl.querySelector('.is-current'))?.scrollIntoView({ block: 'center' }), 30);
   }
 
   /** Returns whether it was open. A docked sidebar only closes when it is undocked. */
@@ -143,21 +157,54 @@ export class Contents {
     this.timer = window.setTimeout(() => this.rebuild(), 250);
   }
 
+  /**
+   * Where the reader is, marked in the list: the note lit, and under it the heading the
+   * page is on, lit more strongly with a bar of the book's colour. What is folded away is
+   * stood in for by the nearest row over it that is drawn: the folder for a note, the
+   * heading over it for a heading. A docked list opens out each new note as it is reached.
+   */
   markCurrent() {
     if (!this.isOpen) return;
     const id = this.view.currentId();
-    this.listEl.querySelectorAll('.is-current').forEach(e => e.removeClass('is-current'));
-    const row = id ? this.listEl.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`) : null;
+    if (this.docked && id !== this.lastId && !this.search.value.trim() && this.tab === 'contents') {
+      this.lastId = id;
+      this.expandCurrent();
+      this.rebuild();
+      return;
+    }
+    this.lastId = id;
+    this.listEl.querySelectorAll('.is-current, .is-here').forEach(e => { e.removeClass('is-current'); e.removeClass('is-here'); });
+    if (!id) return;
+    const find = (rid: string) => this.listEl.querySelector<HTMLElement>(`[data-id="${CSS.escape(rid)}"]`);
+    let row = find(id);
+    const parts = id.replace(/^folder:/, '').split('/');
+    for (let k = parts.length - 1; !row && k > 0; k--) row = find(`folder:${parts.slice(0, k).join('/')}`);
     row?.addClass('is-current');
-    if (row && this.docked) row.scrollIntoView({ block: 'nearest' });
+    let here: HTMLElement | null = null;
+    const h = this.view.currentHeading();
+    if (h) {
+      for (const k of [h.index, ...ancestors(this.view.headingsOf(h.path), h.index)]) {
+        here = find(`${h.path}#${k}`);
+        if (here) break;
+      }
+    }
+    here?.addClass('is-here');
+    const target = here || row;
+    if (target && this.docked) target.scrollIntoView({ block: 'nearest' });
   }
 
+  /** The folders down to the note being read opened out, the note itself, and the headings
+   *  over the one the page is on, so the place is in view the moment the list opens. */
   private expandCurrent() {
     const id = this.view.currentId();
     if (!id || id === 'cover' || id === 'back') return;
     const path = id.replace(/^folder:/, '');
     const parts = path.split('/');
     for (let i = 1; i <= parts.length; i++) this.expanded.add(parts.slice(0, i).join('/'));
+    const h = this.view.currentHeading();
+    if (!h) return;
+    const hs = this.view.headingsOf(h.path);
+    for (const k of ancestors(hs, h.index)) this.unfolded.add(`${h.path}#${hs[k].key}`);
   }
 
   rebuild() {
@@ -177,11 +224,13 @@ export class Contents {
     this.tabsEl.querySelectorAll<HTMLElement>('.sb-contents-tab').forEach(b => b.toggleClass('is-active', b.dataset.tab === this.tab));
 
     this.listEl.empty();
+    this.job.detach();
     const q = this.search.value.trim().toLowerCase();
-    if (this.tab === 'notes') this.drawNotes(book.files, q);
-    else if (this.tab === 'marks') this.drawMarks(book.files, q);
+    this.search.placeholder = this.tab === 'job' ? 'Find a skill, job or question' : 'Find';
+    if (this.tab === 'notes') this.drawSaved(book.files, q);
+    else if (this.tab === 'job') this.job.draw(this.listEl, q);
     else if (q) { this.drawMatches(book.files, q); void this.drawPlaces(q); }
-    else this.drawNodes(book.nodes, 0);
+    else { this.drawNodes(book.nodes, 0); this.drawGaps(book.files); }
     this.markCurrent();
   }
 
@@ -211,17 +260,125 @@ export class Contents {
     }
   }
 
+  /** The Job tab: the jobs, the interviews and where they came from. */
+  showJob() {
+    this.search.value = '';
+    this.open('job');
+  }
+
+  /** A topic of the contents with what the market says about it opened under it: a star
+   *  on the page, or its heading's menu, lands here. */
+  showTopic(key: string) {
+    const [path, at] = key.split('#');
+    const parts = path.split('/');
+    for (let i = 1; i <= parts.length; i++) this.expanded.add(parts.slice(0, i).join('/'));
+    if (at !== undefined) {
+      const hs = this.view.headingsOf(path);
+      for (const k of ancestors(hs, Number(at))) this.unfolded.add(`${path}#${hs[k].key}`);
+    }
+    this.openStar = key;
+    this.search.value = '';
+    this.open('contents');
+    window.setTimeout(() => this.listEl.querySelector(`[data-id="${CSS.escape(key)}"]`)?.scrollIntoView({ block: 'center' }), 40);
+  }
+
+  /** The market changed: the Job tab and the stars are drawn again. */
+  marketChanged() {
+    if (this.isOpen) this.refreshSoon();
+  }
+
+  /**
+   * What the market says about a topic, on its row: a star, the share of jobs that ask for
+   * it, and "Today" when it is one of today's reads. The star opens the rest out under
+   * the row: the lines from the jobs, the questions asked, the other notes that teach it.
+   */
+  private star(row: HTMLElement, key: string) {
+    const m = this.view.plugin.market;
+    const st = m.starOf(key);
+    if (!st) return;
+    const { market, plan } = m.read();
+    const skills = st.skills.map(id => market.skills.find(k => k.id === id)).filter((k): k is SkillStat => !!k).sort((a, b) => b.score - a.score);
+    if (!skills.length) return;
+    // Before the page number, so the numbers stay in one column.
+    const page = row.querySelector('.sb-toc-page');
+    const put = (el: HTMLElement) => (page ? row.insertBefore(el, page) : row.appendChild(el));
+    if (plan.some(p => topicKey(p.topic) === key)) put(createSpan({ cls: 'sb-toc-today', text: 'Today' }));
+    const open = this.openStar === key;
+    const s = createEl('button', { cls: `sb-toc-star is-t${st.tier}${open ? ' is-open' : ''}`, attr: { type: 'button', 'aria-expanded': String(open) } });
+    s.createSpan({ cls: 'sb-toc-star-i', text: '★' });
+    s.createSpan({ cls: 'sb-toc-star-n', text: `${Math.round(skills[0].share * 100)}%` });
+    s.setAttr('aria-label', `${skills.map(k => k.label).join(', ')}: ${whyOf(skills[0])}`);
+    s.onclick = e => { e.stopPropagation(); this.openStar = open ? null : key; this.rebuild(); };
+    put(s);
+    if (open) row.after(this.cards(row, skills.slice(0, 2), key));
+  }
+
+  /** What the market says about some skills, under a row, at the row's depth. */
+  private cards(row: HTMLElement, skills: SkillStat[], here?: string): HTMLElement {
+    const holder = createDiv({ cls: 'sb-toc-skill' });
+    holder.style.setProperty('--depth', row.style.getPropertyValue('--depth') || '0');
+    for (const k of skills) drawSkillCard(holder, this.view.plugin.market, k, here);
+    return holder;
+  }
+
+  /**
+   * At the foot of the contents: what the jobs want that no note of this book teaches,
+   * most wanted first, with where else in the vault it is taught when it is.
+   */
+  private drawGaps(files: BookNode[]) {
+    const m = this.view.plugin.market;
+    if (!m.on || !m.last) return;
+    const gaps = gapsIn(m.read().market, new Set(files.map(f => f.path)));
+    if (!gaps.length) return;
+    const sec = this.listEl.createDiv({ cls: 'sb-toc-gaps' });
+    const head = sec.createDiv({ cls: 'sb-toc-gaps-h' });
+    head.createSpan({ text: 'Not in this book' });
+    head.createSpan({ cls: 'sb-toc-gaps-n', text: String(gaps.length) });
+    sec.createDiv({ cls: 'sb-toc-gaps-d', text: 'Wanted by jobs for you, and no note here teaches it.' });
+    const shown = this.allGaps ? gaps : gaps.slice(0, 8);
+    for (const { skill: k, elsewhere } of shown) {
+      const key = `gap:${k.id}`;
+      const open = this.openStar === key;
+      const row = this.listEl.createDiv({ cls: `sb-toc-gap${open ? ' is-open' : ''}` });
+      row.createSpan({ cls: `sb-toc-gap-stars is-t${k.tier}`, text: '★'.repeat(k.tier) });
+      const words = row.createDiv({ cls: 'sb-toc-gap-t' });
+      words.createDiv({ cls: 'sb-toc-gap-name', text: k.label });
+      const first = elsewhere[0];
+      words.createDiv({
+        cls: 'sb-toc-gap-in',
+        text: first ? `In ${first.path.split('/').pop()!.replace(/\.md$/, '')}${elsewhere.length > 1 ? ` and ${elsewhere.length - 1} more` : ''}` : 'Not in any note yet',
+      });
+      row.createSpan({ cls: 'sb-toc-gap-n', text: `${Math.round(k.share * 100)}%` });
+      row.onclick = () => { this.openStar = open ? null : key; this.rebuild(); };
+      if (open) row.after(this.cards(row, [k]));
+    }
+    if (shown.length < gaps.length) {
+      const more = this.listEl.createEl('button', { cls: 'sb-toc-gaps-more', attr: { type: 'button' } });
+      more.setText(`Show all ${gaps.length}`);
+      more.onclick = () => { this.allGaps = true; this.rebuild(); };
+    }
+  }
+
+  /** Everything kept on the book: the bookmarks first, then the highlights and notes. */
+  private drawSaved(files: BookNode[], q: string) {
+    const marks = this.drawMarks(files, q);
+    const notes = this.drawNotes(files, q, marks > 0);
+    if (marks || notes) return;
+    const empty = this.listEl.createDiv({ cls: 'sb-contents-empty' });
+    empty.createDiv({ cls: 'sb-notes-empty-title', text: q ? 'Nothing kept matches.' : 'Nothing kept yet' });
+    if (!q) {
+      empty.createDiv({ text: 'Select any text to highlight it or pin a sticky note to it.' });
+      empty.createDiv({ text: 'Point at a line or a picture and press the bookmark on its right, or right-click a page to keep it.' });
+    }
+  }
+
   // Every bookmark in the book, under its note, in reading order: a page, a line or a
   // picture, with the page it is on. A click goes there; the cross lets it go.
-  private drawMarks(files: BookNode[], q: string) {
+  private drawMarks(files: BookNode[], q: string): number {
     const order = new Map(files.map((f, i) => [f.path, i]));
     const list = sortBookmarks(this.view.plugin.data.bookmarks, order, q);
-    if (!list.length) {
-      const empty = this.listEl.createDiv({ cls: 'sb-contents-empty' });
-      empty.createDiv({ cls: 'sb-notes-empty-title', text: q ? 'No bookmark matches.' : 'No bookmarks yet' });
-      if (!q) empty.createDiv({ text: 'Point at a line or a picture and press the bookmark on its right, or right-click a page to keep it.' });
-      return;
-    }
+    if (!list.length) return 0;
+    this.listEl.createDiv({ cls: 'sb-saved-head', text: `Bookmarks · ${list.length}` });
     let lastPath = '';
     for (const b of list) {
       if (b.path !== lastPath) {
@@ -241,16 +398,19 @@ export class Contents {
       x.onclick = e => { e.stopPropagation(); this.view.plugin.dropBookmark(b.id); };
       row.onclick = () => { void this.view.goToBookmark(b.id); if (this.isOverlay && this.view.geo && this.view.geo.colW < 420) this.close(); };
     }
+    return list.length;
   }
 
   // Every highlight and note, grouped under its note, in the order the book reads.
-  private drawNotes(files: BookNode[], q: string) {
+  private drawNotes(files: BookNode[], q: string, headed = false): number {
     const all = this.view.plugin.data.annotations;
-    let any = false;
+    let any = 0;
+    const count = files.reduce((n, f) => n + (all[f.path] || []).filter(a => !q || a.quote.toLowerCase().includes(q) || a.note.toLowerCase().includes(q)).length, 0);
+    if (count && headed) this.listEl.createDiv({ cls: 'sb-saved-head', text: `Highlights & notes · ${count}` });
     for (const f of files) {
       const list = (all[f.path] || []).filter(a => !q || a.quote.toLowerCase().includes(q) || a.note.toLowerCase().includes(q));
       if (list.length === 0) continue;
-      any = true;
+      any += list.length;
       const head = this.listEl.createDiv({ cls: 'sb-notes-head' });
       if (f.num) head.createSpan({ cls: 'sb-toc-num', text: f.num });
       head.createSpan({ text: f.title });
@@ -264,15 +424,11 @@ export class Contents {
         item.onclick = () => { void this.view.goToAnnotation(f.path, a.id); if (this.isOverlay && this.view.geo && this.view.geo.colW < 420) this.close(); };
       }
     }
-    if (!any) {
-      const empty = this.listEl.createDiv({ cls: 'sb-contents-empty' });
-      empty.createDiv({ cls: 'sb-notes-empty-title', text: q ? 'No note matches.' : 'No highlights yet' });
-      if (!q) empty.createDiv({ text: 'Select any text in the book to highlight it or pin a sticky note to it.' });
-      return;
-    }
+    if (!any) return 0;
     const copy = this.listEl.createEl('button', { cls: 'sb-notes-copy', attr: { type: 'button' } });
     copy.setText('Copy all as Markdown');
     copy.onclick = () => this.view.copyAnnotations();
+    return any;
   }
 
   private drawNodes(nodes: BookNode[], depth: number) {
@@ -287,6 +443,7 @@ export class Contents {
       const expandable = n.kind === 'folder' ? n.children.length > 0 : shown.length > 0;
       const row = this.row(depth, id, n.num, n.title, n.kind === 'folder' ? 'folder' : 'file');
       this.view.paintAccent(row, n);
+      if (n.kind === 'file') this.star(row, n.path);
       if (n.depth === 1 && n.kind === 'folder') row.addClass('is-chapter');
 
       const twist = row.querySelector<HTMLElement>('.sb-toc-twist')!;
@@ -317,8 +474,8 @@ export class Contents {
           hideBelow = Infinity;
           const hr = this.row(depth + 1 + (h.level - top), `${n.path}#${i}`, '', h.text, 'heading');
           this.view.paintAccent(hr, n);
-          const done = isDone(this.view.plugin.data.progress, n.path, h.key);
-          this.setCheck(hr, done ? 1 : 0, 1, () => this.view.toggleHeading(n.path, i));
+          this.star(hr, `${n.path}#${i}`);
+          this.setState(hr, this.headingState(n.path, headings, i), () => this.view.toggleHeading(n.path, i));
           const p = this.view.pageNumberOf(n.path, i);
           hr.querySelector('.sb-toc-page')!.setText(p ? String(p) : '');
           hr.onclick = () => void this.view.goToHeading(n.path, i);
@@ -360,7 +517,8 @@ export class Contents {
       for (const [h, i] of hits) {
         const hr = this.row(1, `${n.path}#${i}`, '', h.text, 'heading');
         this.view.paintAccent(hr, n);
-        this.setCheck(hr, isDone(this.view.plugin.data.progress, n.path, h.key) ? 1 : 0, 1, () => this.view.toggleHeading(n.path, i));
+        this.star(hr, `${n.path}#${i}`);
+        this.setState(hr, this.headingState(n.path, headings, i), () => this.view.toggleHeading(n.path, i));
         hr.onclick = () => void this.view.goToHeading(n.path, i);
         hr.oncontextmenu = e => this.topicMenu(e, n.path, i);
         shown++;
@@ -382,11 +540,21 @@ export class Contents {
   }
 
   private setCheck(row: HTMLElement, done: number, total: number, toggle: () => void) {
+    this.setState(row, total > 0 && done >= total ? 'done' : done > 0 ? 'partial' : 'none', toggle);
+  }
+
+  /** A topic's tick: ticked, half done because some of the topics under it are, or not. */
+  private setState(row: HTMLElement, state: 'done' | 'partial' | 'none', toggle: () => void) {
     const btn = row.querySelector<HTMLElement>('.sb-toc-check')!;
-    btn.toggleClass('is-done', total > 0 && done >= total);
-    btn.toggleClass('is-partial', done > 0 && done < total);
-    btn.setAttr('aria-pressed', String(total > 0 && done >= total));
+    btn.toggleClass('is-done', state === 'done');
+    btn.toggleClass('is-partial', state === 'partial');
+    btn.setAttr('aria-pressed', state === 'done' ? 'true' : state === 'partial' ? 'mixed' : 'false');
     btn.onclick = e => { e.stopPropagation(); toggle(); };
+  }
+
+  private headingState(path: string, headings: KeyedHeading[], i: number) {
+    const progress = this.view.plugin.data.progress;
+    return headingState(headings, i, k => isDone(progress, path, headings[k].key));
   }
 
   private copyLocation(path: string, heading?: number) { this.view.plugin.copyLocation(path, heading); }

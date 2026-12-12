@@ -49,7 +49,49 @@ export const LAID_OUT: readonly string[] = FIELDS.filter(f => f !== 'To merge');
 /** The one field every record must have something in. */
 export const REQUIRED: readonly string[] = ['Definition'];
 
-export const KB_FOLDER = '00. Knowledge';
+export const KB_FOLDER = 'Knowledge';
+/** What the folder was called before. A vault that still has it keeps working:
+ *  see `resolveKnowledge` in main.ts. */
+export const KB_FOLDER_LEGACY = '00. Knowledge';
+/**
+ * Which folder the records live in. An explicit setting always wins, even an empty one,
+ * which turns records off. With no setting, a vault that still holds only the old
+ * `00. Knowledge` folder goes on using it, so a rename is never a silent loss.
+ */
+export function knowledgeFolder(set: string | undefined, has: (path: string) => boolean): string {
+  if (set !== undefined) return set;
+  return has(KB_FOLDER) || !has(KB_FOLDER_LEGACY) ? KB_FOLDER : KB_FOLDER_LEGACY;
+}
+
+/**
+ * A string as a CSS quoted value: the records folder can be called anything, and its name
+ * goes into a selector, so a quote or a backslash in it must not end the string early.
+ */
+export function cssQuoted(text: string): string {
+  return `"${text.replace(/[\\"]/g, m => `\\${m}`)}"`;
+}
+
+/**
+ * The rules that keep the records folder out of Obsidian's own file explorer.
+ *
+ * It is a database, not reading matter: 186 rows under one folder sit in the explorer
+ * above everything actually being read, and a row of it is never opened by hand. What is
+ * hidden is the folder's own row and the folder note beside it, and nothing else: every
+ * embed in a note or a book is laid out exactly as before, because the records are read
+ * from the vault, not from the explorer. An empty folder name hides nothing.
+ */
+export function hideRules(folder: string): string {
+  if (!folder) return '';
+  const here = cssQuoted(folder);
+  const note = cssQuoted(`${folder}.md`);
+  return [
+    `.nav-folder:has(> .nav-folder-title[data-path=${here}]),`,
+    `.nav-file:has(> .nav-file-title[data-path=${note}]) {`,
+    '  display: none;',
+    '}',
+  ].join('\n');
+}
+
 /** The folder inside it that holds the rows. */
 export const RECORDS = 'records';
 export const KB_RECORDS = `${KB_FOLDER}/${RECORDS}`;
