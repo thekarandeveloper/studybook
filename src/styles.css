@@ -574,6 +574,8 @@ button.sb-viewer-segbtn,
    each piece the heading row again. */
 .sb-flow thead { break-inside: avoid; break-after: avoid; }
 .sb-flow tbody tr:first-child, .sb-flow tbody tr:nth-child(2) { break-before: avoid; }
+.sb-flow tbody tr:last-child { break-before: avoid; }
+.sb-flow table { break-inside: auto; }
 .sb-flow table.sb-table-on { margin-top: 0.1em; }
 .sb-flow th, .sb-flow td {
   padding: 0.35em 0.65em;
@@ -3851,6 +3853,62 @@ body.sb-fs:not(#sb-up) :is(.sb-fs-path, .workspace, .workspace-split, .workspace
   border-top: 1px solid color-mix(in srgb, var(--sb-rule) 65%, transparent);
 }
 :is(.sb-flow, .sb-snipview) .sb-snip-part > :not(.sb-snip-num) { grid-column: 2; margin: 0; }
+.sb-flow .sb-snip.sb-snip-pushed { break-before: column; }
+/* The flow: the map of the snippet, drawn first. No number of its own, its name in the
+   same place as a part's, and the tree under it in the code face, unwrapped so its lines
+   stay lined up, on a faint ground with no frame. */
+:is(.sb-flow, .sb-snipview) .sb-snip-part.is-flow { grid-template-columns: 0 1fr; column-gap: 0; }
+:is(.sb-flow, .sb-snipview) .sb-snip-part.is-flow > .sb-snip-label { grid-column: 1 / -1; }
+:is(.sb-flow .sb-snip, .sb-snipview) .sb-snip-part.is-flow pre {
+  grid-column: 1 / -1;
+  margin: 0.45em 0 0.15em;
+  padding: 0.7em 0.9em;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--sb-ink) 4%, transparent);
+  box-shadow: none;
+  break-inside: avoid;
+}
+:is(.sb-flow .sb-snip, .sb-snipview) .sb-snip-part.is-flow pre > code {
+  font-family: var(--sb-mono);
+  font-size: 0.72em;
+  line-height: 1.55;
+  white-space: pre;
+  color: var(--sb-ink-2);
+  overflow-wrap: normal;
+}
+.sb-snipview .sb-snip-part.is-flow pre { overflow-x: auto; }
+.sb-snipview .sb-snip-part.is-flow pre > code { font-size: 12.5px; }
+:is(.sb-flow .sb-snip, .sb-snipview) .sb-snip-part.is-flow .copy-code-button { display: none; }
+/* A table in the plan: the same grey rules and grey heading row as a table on the page,
+   in the book and in the full-screen view alike, which otherwise drew bare text in
+   columns. Separate borders, so the frame can take the block's rounded corners. */
+:is(.sb-flow .sb-snip, .sb-snipview) .callout-content table {
+  width: 100%;
+  table-layout: auto;
+  margin: 0.45em 0 0.2em;
+  border: 1px solid var(--sb-rule);
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: 8px;
+  font-size: 0.86em;
+  line-height: 1.38;
+  text-align: left;
+}
+:is(.sb-flow .sb-snip, .sb-snipview) .callout-content :is(th, td) {
+  padding: 0.4em 0.7em;
+  border: 0;
+  border-bottom: 1px solid var(--sb-rule);
+  vertical-align: top;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+:is(.sb-flow .sb-snip, .sb-snipview) .callout-content :is(th, td) + :is(th, td) { border-left: 1px solid var(--sb-rule); }
+:is(.sb-flow .sb-snip, .sb-snipview) .callout-content tbody tr:last-child > td { border-bottom: 0; }
+:is(.sb-flow .sb-snip, .sb-snipview) .callout-content thead tr { background: none; }
+:is(.sb-flow .sb-snip, .sb-snipview) .callout-content th { background: color-mix(in srgb, var(--sb-ink) 6%, transparent); color: var(--sb-ink); font-weight: 650; }
+:is(.sb-flow .sb-snip, .sb-snipview) .callout-content th:first-child { border-top-left-radius: 7px; }
+:is(.sb-flow .sb-snip, .sb-snipview) .callout-content th:last-child { border-top-right-radius: 7px; }
 :is(.sb-flow, .sb-snipview) .sb-snip-part > .sb-snip-label { grid-row: 1; align-self: center; }
 /* The part's number, in a small circle level with its name. It is also the part's tick:
    pressed, the number turns into a check and the part goes quiet. */
@@ -3987,6 +4045,9 @@ body.sb-fs:not(#sb-up) :is(.sb-fs-path, .workspace, .workspace-split, .workspace
 .sb-snipview-pane { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--sb-ink) 22%, transparent) transparent; }
 .sb-snipview-pane::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
 .sb-snipview-pane::-webkit-scrollbar-track { background: transparent; }
+/* The bar runs under the header, not past it: the header stays put while the pane
+   scrolls, so its track starts where the scrolling begins. */
+.sb-snipview-pane::-webkit-scrollbar-track:vertical { margin-top: 64px; }
 .sb-snipview-pane::-webkit-scrollbar-thumb {
   border: none;
   border-radius: 3px;
@@ -4030,6 +4091,47 @@ body.sb-fs:not(#sb-up) :is(.sb-fs-path, .workspace, .workspace-split, .workspace
 }
 .sb-snipview-pane > .sb-snipview-label { background: color-mix(in srgb, var(--sb-ink) 4%, var(--sb-xc-bg)); }
 /* The heading the snippet sits under, at the top of the steps: what this is. */
+/* With a file named, the code's header is the file: its name over its folder, both in the
+   code's own face, and the language as a small quiet tag at the far end. */
+.sb-snipview-pane > .sb-snipview-label.has-file {
+  justify-content: space-between;
+  gap: 16px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.sb-snipview-where { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; }
+.sb-snipview-fname {
+  overflow: hidden;
+  font-family: var(--sb-mono);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--sb-ink);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sb-snipview-fdir {
+  overflow: hidden;
+  font-family: var(--sb-mono);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--sb-ink-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sb-snipview-lang {
+  flex: none;
+  padding: 3px 8px;
+  border: 1px solid var(--sb-rule);
+  border-radius: 999px;
+  font-family: var(--sb-face);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sb-ink-3);
+}
 .sb-snipview-heading {
   margin: 0 40px 18px 0;
   font-family: var(--sb-face-display);

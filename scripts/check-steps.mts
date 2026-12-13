@@ -63,8 +63,10 @@ const section = word('section', '');
 const AUDIT_SYSTEM = [
   'You are checking whether a plan describes a piece of code completely.',
   'The plan is read by somebody who then types the code out from it, with the code hidden.',
-  'It deliberately contains no identifiers, no type names and no syntax: that is correct and',
-  'is never a fault. Do not ask for names, spellings or code in the plan.',
+  'It may name types, methods and properties in backticks, and may open with a Flow tree;',
+  'it deliberately contains no syntax: that is correct and is never a fault. Do not ask for',
+  'signatures, spellings or code in the plan. A plan that gives the reason for each piece',
+  'after "Why:" is correct; never report a missing reason.',
   'Comments in the code are not part of it: a plan never tells anybody to write a comment,',
   'so never report a missing comment, doc comment or the wording of one. Report what the',
   'comment is about only if the code itself does it and the plan misses it.',
@@ -176,7 +178,7 @@ async function pass(): Promise<number> {
   const got = await pool(all, jobs, async f => {
     const p = planAt(text, f);
     if (!p) return { short: [] as string[] };
-    const plan = parseSteps(p.text).map(s => `${s.title}\n${s.bullets.map(l => `- ${l}`).join("\n")}`).join("\n\n");
+    const plan = parseSteps(p.text).map(s => [s.title, ...(s.tree?.length ? ['```text', ...s.tree, '```'] : []), ...s.bullets.map(l => `- ${l}`)].join("\n")).join("\n\n");
     const said = (await ask(auditPrompt(f.body, plan, f.lang), AUDIT_SYSTEM)).trim();
     if (/^COMPLETE\b/i.test(said)) return { short: [] as string[] };
     const short = said.split('\n').map(l => l.trim()).filter(l => l.startsWith('- ')).map(l => l.slice(2));

@@ -186,7 +186,10 @@ export function splitTables(body: HTMLElement, host: HTMLElement) {
     plans.push(pieces.length < 2 ? { table, whole: true } : { table, head, pieces });
   }
   for (const plan of plans) {
-    if ('whole' in plan) { plan.table.addClass('sb-keep-together'); continue; }
+    // A table that fits is not held together any more: held, it jumped whole to the next
+    // page and left a hole behind it. It runs on over the break by whole rows instead, and
+    // the stylesheet keeps its heading row with the first rows and never strands the last.
+    if ('whole' in plan) continue;
     const { table, head, pieces } = plan;
     const out = createFragment();
     for (const [i, rs] of pieces.entries()) {
@@ -195,7 +198,6 @@ export function splitTables(body: HTMLElement, host: HTMLElement) {
       const tbody = createEl('tbody');
       for (const r of rs) tbody.appendChild(r);
       part.appendChild(tbody);
-      part.addClass('sb-keep-together');
       if (i) part.addClass('sb-table-on');
       out.appendChild(part);
     }
@@ -535,6 +537,7 @@ export interface Measure { pages: number; headPages: number[] }
 
 export function measureFlow(flow: Flow, stride: number): Measure {
   relaxTallBlocks(flow.el);
+  keepSnippetHeads(flow.el, stride);
   const end = flow.el.querySelector('.sb-end');
   const pages = end ? pageOf(end, flow.el, stride) + 1 : 1;
   // -1 for a heading this flow does not draw: in another part of the note, or not drawn.
@@ -558,6 +561,22 @@ export function relaxTallBlocks(el: HTMLElement) {
   for (const b of tall) {
     b.addClass('sb-may-break');
     b.dataset.sbRuns = '1';
+  }
+}
+
+// A snippet's bar is never left alone at the foot of a page with its plan overleaf. The
+// stylesheet asks for that (the bar avoids a break after it), but the browser treats it as
+// a wish and gives it up when the plan is tall. So it is checked where the browser actually
+// put things: a bar on one page and the plan's first line on the next, and the whole block
+// starts the next page instead. Undone first each time, since a new size or font may no
+// longer need it; only blocks that do need it cost a second layout.
+export function keepSnippetHeads(el: HTMLElement, stride: number) {
+  for (const b of Array.from(el.querySelectorAll<HTMLElement>('.sb-snip.sb-snip-pushed'))) b.removeClass('sb-snip-pushed');
+  for (const block of Array.from(el.querySelectorAll<HTMLElement>('.sb-snip'))) {
+    const bar = block.querySelector('.sb-snip-bar');
+    const first = block.querySelector('.sb-snip-plan :is(li, tr, .sb-snip-empty-t, .sb-snip-wait-t)');
+    if (!bar || !first || !isShown(block)) continue;
+    if (pageOf(first, el, stride) > pageOf(bar, el, stride)) block.addClass('sb-snip-pushed');
   }
 }
 

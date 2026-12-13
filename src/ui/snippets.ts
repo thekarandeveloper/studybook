@@ -77,7 +77,8 @@ function build(
   // The bar across the top, read before the block is filled, while the paragraph that
   // names the file is still the block's neighbour.
   const bar = block.createDiv({ cls: 'sb-snip-bar' });
-  const file = fileFor(block);
+  const path = filePathFor(block);
+  const file = path.split('/').filter(Boolean).pop() || '';
   bar.createSpan({ cls: file ? 'sb-snip-file' : 'sb-snip-file is-lang', text: file || snip.lang });
 
   const plan = block.createDiv({ cls: 'sb-snip-plan' });
@@ -111,7 +112,7 @@ function build(
   // Marked with the code it plans, so the view can find it on the page again after the page
   // was drawn afresh (a highlight made from the view redraws it).
   plan.dataset.sbSnip = doneKey(snip.text);
-  const full = () => new SnippetView(app, plan, pre, snip.lang, titleFor(block), host?.ask, () => showDone(plan, app, snip.text), host?.mark).open();
+  const full = () => new SnippetView(app, plan, pre, snip.lang, titleFor(block), host?.ask, () => showDone(plan, app, snip.text), host?.mark, path).open();
   for (const eye of eyes) eye.onclick = e => { e.stopPropagation(); full(); };
 
   // A tap on the steps opens the same view, the way a picture opens. Not a tap on a
@@ -138,21 +139,20 @@ function build(
 }
 
 /**
- * The name of the file the code belongs in, for the bar: the note says it in a paragraph of its own
+ * Where the code belongs, for the bar and the full-screen view: the note says it in a paragraph of its own
  * just above the snippet (**File:** `path`). Read from the nearest few paragraphs before
  * the block, and never across a heading or another snippet, so one snippet cannot wear the
  * file name of the one before it.
  */
-function fileFor(block: HTMLElement): string {
+function filePathFor(block: HTMLElement): string {
   let n: Element | null = block.previousElementSibling;
   for (let i = 0; n && i < 5; i++, n = n.previousElementSibling) {
     if (/^(H[1-6]|PRE|HR)$/.test(n.tagName) || n.matches('.sb-snip')) return '';
     if (n.tagName !== 'P') continue;
     const text = (n.textContent || '').trim();
     if (!/^file\s*:/i.test(text)) continue;
-    const path = n.querySelector('code')?.textContent?.trim() || text.replace(/^file\s*:\s*/i, '').split(/[\s,]/)[0];
-    // Only the file's own name: the folders are in the line above the block already.
-    return path.split('/').filter(Boolean).pop() || '';
+    // The whole path: the bar shows only the file's own name, the full-screen view both.
+    return n.querySelector('code')?.textContent?.trim() || text.replace(/^file\s*:\s*/i, '').split(/[\s,]/)[0];
   }
   return '';
 }
@@ -178,7 +178,13 @@ function splitParts(steps: HTMLElement) {
   let part: HTMLElement | null = null;
   let n = 0;
   for (const child of Array.from(content.children) as HTMLElement[]) {
-    if (isLabel(child)) {
+    if (isLabel(child) && /^flow$/i.test((child.textContent || '').trim())) {
+      // The flow is the map of the whole snippet, read first: not a part to write, so it
+      // has no number and no tick.
+      part = createDiv({ cls: 'sb-snip-part is-flow' });
+      child.before(part);
+      child.addClass('sb-snip-label');
+    } else if (isLabel(child)) {
       part = createDiv({ cls: 'sb-snip-part' });
       part.dataset.sbPart = String(n);
       // The part's number, which is also its tick: pressed, the part is done.

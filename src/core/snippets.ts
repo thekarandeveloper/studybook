@@ -163,6 +163,8 @@ export interface StepSection {
   title: string;
   /** What each part has to do, in words, never in code. */
   bullets: string[];
+  /** A drawing of how control moves through the snippet, kept line for line: the Flow part. */
+  tree?: string[];
 }
 
 /** Whether this line of a plan is a row of a table rather than a bullet. */
@@ -173,8 +175,20 @@ export function isRow(line: string): boolean {
 /** The sections of a steps callout, read back out of a note. */
 export function parseSteps(callout: string): StepSection[] {
   const out: StepSection[] = [];
+  let tree: string[] | null = null;
   for (const raw of callout.split('\n')) {
-    const line = raw.replace(/^\s*>\s?/, '').trim();
+    const kept = raw.replace(/^\s*>\s?/, '');
+    const line = kept.trim();
+    // The flow is a small drawing in a fence of its own, kept exactly, spaces and all.
+    if (/^(`{3,}|~{3,})/.test(line)) {
+      if (tree) tree = null;
+      else {
+        if (!out.length) out.push({ title: '', bullets: [] });
+        tree = out[out.length - 1].tree = [];
+      }
+      continue;
+    }
+    if (tree) { tree.push(kept.replace(/\s+$/, '')); continue; }
     // The callout's own title line, and a figure set over the steps, are not steps.
     if (!line || /^\[!/.test(line) || /^!\[\[/.test(line)) continue;
     const bullet = /^[-*+]\s+(.*)$/.exec(line);
@@ -190,9 +204,9 @@ export function parseSteps(callout: string): StepSection[] {
       out[out.length - 1].bullets.push(line);
       continue;
     }
-    out.push({ title: line.replace(/\*\*/g, '').replace(/:$/, '').trim(), bullets: [] });
+    out.push({ title: line.replace(/\*\*/g, '').replace(/^#+\s*/, '').replace(/:$/, '').trim(), bullets: [] });
   }
-  return out.filter(s => s.title || s.bullets.length);
+  return out.filter(s => s.title || s.bullets.length || s.tree?.length);
 }
 
 /**
@@ -206,6 +220,11 @@ export function formatSteps(sections: StepSection[], indent = '', title = STEPS_
   sections.forEach((s, i) => {
     if (i) lines.push(`${indent}>`);
     if (s.title) lines.push(`${indent}> **${s.title}**`);
+    if (s.tree?.length) {
+      lines.push(`${indent}>`, `${indent}> \`\`\`text`);
+      for (const t of s.tree) lines.push(`${indent}> ${t}`.replace(/\s+$/, ''));
+      lines.push(`${indent}> \`\`\``);
+    }
     let prev: 'title' | 'row' | 'bullet' | null = s.title ? 'title' : null;
     for (const b of s.bullets) {
       const row = isRow(b);
@@ -323,48 +342,57 @@ export function aboutFence(text: string, from: number): { heading: string; lead:
 /** The instructions the steps are written under. */
 export const STEPS_SYSTEM = [
   'You write the plan for a piece of code that somebody is about to type out themselves,',
-  'from your plan alone, with the code hidden.',
-  'Answer with nothing but the plan: no preamble, no closing line, no code.',
-  'Group it by the parts of the snippet, in the order they are written, each part a line',
-  'of its own: Imports, Struct, Properties, Init, Body, Methods, Extension, Preview, and',
-  'whatever this snippet actually has. At most five parts.',
-  'Under each part, two to four bullets, each beginning with "- ".',
-  'A bullet says WHAT that part has to do and WHY, in plain words, at most twenty-two words.',
+  'from your plan alone, with the code hidden. The plan teaches: first the whole picture,',
+  'then each piece with the reason it is written that way.',
+  'Answer with nothing but the plan: no preamble, no closing line, no code listing.',
+  'FIRST, A PART CALLED Flow, when the snippet has one: who calls this code, what it does',
+  'in order, where it branches and where control goes next. Draw it as a small tree in a',
+  'fence marked text, one step a line, children indented under their parent with the',
+  'characters ├─ and └─, a condition and an arrow on a branch, at most fourteen lines,',
+  'using the real names of the types, methods and properties so it maps onto the code.',
+  'For example:',
+  '```text',
+  'SceneDelegate',
+  '   └─ AppCoordinator(window).start()',
+  '          ├─ isOnboarded == true  → Home',
+  '          └─ isOnboarded == false → Welcome',
+  '                                      └─ tap Continue → closure',
+  '                                            → isOnboarded = true',
+  '                                            → showHome() (fade)',
+  '```',
+  'Leave Flow out for code with no flow to draw: a plain value type, a list of constants, a',
+  'package manifest, a layout with no actions.',
+  'THEN THE PARTS of the snippet, in the order they are written, each a line of its own:',
+  'Imports, Struct, Class, Properties, Init, Body, Methods, Extension, Preview, and whatever',
+  'this snippet actually has. At most six parts. Under each part, bullets beginning "- ".',
+  'Each bullet is one thing to write and why: first what to write, then the word Why:',
+  'and the reason in plain words, what it is for or what goes wrong without it. For',
+  'example: "- Keep the coordinator in a private optional property. Why: a local constant',
+  'is freed when the method returns, and the closures that call back into it die with it."',
+  'At most thirty-five words a bullet. One bullet per thing; as many as the code needs.',
   'COMPLETENESS IS THE WHOLE POINT. Everything the code does must be in the plan: every',
-  'view in a layout, every setting put on it, every font, colour, size, spacing, alignment,',
-  'shape and state, every argument that is not the obvious one, every branch and every case.',
-  'Walk the snippet line by line and make sure each line is answered by something you wrote.',
-  'A reader who followed your plan and then opened the code must find nothing there they',
-  'were not told to write.',
-  'An exact value in the code is an exact value in the plan: say "sixty-four points across",',
-  'not "large". A count, a limit, a delay and a size are all numbers the reader cannot guess.',
-  'Never let a bullet stop in the middle of what it was saying. If it will not fit in',
-  'twenty-two words, make it two bullets.',
-  'WHERE THE PART LAYS OUT A SCREEN, OR PUTS MORE THAN TWO SETTINGS ON ANYTHING, WRITE IT',
-  'AS A TABLE INSTEAD OF BULLETS. Two columns, a row for each element in the order it is',
-  'written, the first cell what the element is and the second everything set on it,',
-  'separated by commas. A row cannot run out of room, so nothing gets left out:',
+  'property, every method, every view in a layout and every setting put on it, every font,',
+  'colour, size, spacing, alignment, access level, optional, default, argument that is not',
+  'the obvious one, every branch, every case, every capture. Walk the snippet line by line',
+  'and make sure each line is answered by a bullet. A reader who followed the plan and',
+  'then opened the code must find nothing there they were not told to write.',
+  'An exact value in the code is an exact value in the plan: "0.3 seconds", "sixty-four',
+  'points", never "short" or "large".',
+  'WHERE A PART LAYS OUT A SCREEN, OR PUTS MORE THAN TWO SETTINGS ON ANYTHING, WRITE IT AS A',
+  'TABLE INSTEAD OF BULLETS. Two columns, a row for each element in the order it is',
+  'written, the first cell what it is and the second everything set on it:',
   '| Element | What it carries |',
   '|---|---|',
   '| Lock-and-shield symbol | sixty-four points across, the accent colour |',
-  '| App title | the title text style, the normal text colour |',
-  'Put the table under the part\'s name with no bullets beside it. Keep a cell under twelve',
-  'words. Use bullets for the parts that are not a layout: imports, a type, an init, a method.',
-  'Group the settings that belong together into one bullet rather than dropping any:',
-  'say "set its text to the caption size in the weak text colour", not "style the text".',
-  'Never say a thing is "the same as" something else unless you already said what that',
-  'something else is: a bullet may not point at a setting the plan never gave.',
-  'Plan the code, never its comments: never tell them to write a comment or a note.',
-  'Never say how a name is spelt, split, joined or capitalised: that is the code again.',
-  'Never write code, an identifier, a type name, a property name, a function name, a',
-  'keyword, an operator, a modifier, a backtick or a line of syntax. No camel case.',
-  'Name a thing by what it is: "the design system\'s large horizontal spacing", never the',
-  'constant that holds it; "the weak text colour", never the token spelt out.',
-  'Say "a value type for one saved login", never "a struct called VaultItem".',
-  'Say "holds the id the list identifies a row by", never "let id: UUID".',
-  'Somebody who knows the language must be able to write the snippet from your plan, and',
-  'must not be able to copy any part of it out of your words.',
-].join(' ');
+  'Put the table under the part\'s name. Keep a cell under twelve words.',
+  'NAMES: you may name the types, methods and properties the code declares or calls, in',
+  'backticks, spelt exactly as in the code, such as `isOnboarded` or `showHome`. A name',
+  'only: never a line of code, a signature, a type annotation, a keyword, an operator or',
+  'an expression in a bullet. Say "a private optional property `coordinator` for the app',
+  'coordinator", never "private var coordinator: AppCoordinator?".',
+  'Never say a thing is "the same as" something else unless you already said what that is.',
+  'Plan the code, never its comments: never tell them to write a comment.',
+].join('\n');  // Lines, not one run of words, or the example tree is flattened.
 
 /** The snippet, as it is handed over to be planned. */
 export interface SnippetAsk {
@@ -399,22 +427,38 @@ export function stepsPrompt(s: SnippetAsk): string {
  * code is dropped, because the whole point is that the code stays hidden.
  */
 export function readSteps(answer: string): StepSection[] {
-  const clean = answer
-    .replace(/^```[^\n]*\n?|```$/g, '')
-    .replace(/`/g, '')
-    .trim();
-  const sections = parseSteps(clean.split('\n').map(l => `> ${l}`).join('\n'))
+  const sections = parseSteps(answer.trim().split('\n').map(l => `> ${l}`).join('\n'))
     .map(s => ({
-      title: s.title.slice(0, 40),
+      // A tree that came with no name is the flow all the same.
+      title: (s.title || (s.tree?.length ? 'Flow' : '')).replace(/`/g, '').slice(0, 40),
       // A row of a table is never code and is never shortened: cutting one at 160
       // characters would leave a broken table on the page.
-      bullets: s.bullets.filter(b => isRow(b) || !looksLikeCode(b)).map(b => (isRow(b) ? b : b.slice(0, 200))),
+      bullets: s.bullets.map(b => (isRow(b) ? b : namesOnly(b))).filter(b => isRow(b) || !looksLikeCode(b)).map(b => (isRow(b) ? b : clip(b, 600))),
+      ...(s.tree?.length ? { tree: s.tree.slice(0, 16) } : {}),
     }))
-    .filter(s => s.bullets.length);
+    .filter(s => s.bullets.length || s.tree?.length);
   // The caps are there to stop a plan turning into an essay, not to decide what the
   // snippet does: a plan cut short is a reader told to write code nobody mentioned. So
   // they are set where a real snippet never reaches them.
-  return sections.slice(0, 6).map(s => ({ title: s.title, bullets: s.bullets.slice(0, 12) }));
+  return sections.slice(0, 7).map(s => ({ ...s, bullets: s.bullets.slice(0, 12) }));
+}
+
+/** A bullet kept whole if it can be, or cut back to its last full sentence, never mid-word. */
+function clip(b: string, max: number): string {
+  if (b.length <= max) return b;
+  const cut = b.slice(0, max);
+  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('.'));
+  return end > max / 3 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, '') + '.';
+}
+
+/**
+ * A bullet with its names kept and its code taken out. A name in backticks, spelt as the
+ * code spells it, ties the bullet to the flow drawn above; anything more than a name in
+ * backticks (a call, a type annotation, an operator) loses its backticks and is then
+ * judged as plain words, so a line of code still cannot get through.
+ */
+export function namesOnly(bullet: string): string {
+  return bullet.replace(/`([^`]*)`/g, (_m, inner: string) => (/^[A-Za-z_][\w.]*$/.test(inner.trim()) ? `\`${inner.trim()}\`` : inner));
 }
 
 /** Platform names that are spelt with a capital inside them and are not identifiers. */
@@ -429,7 +473,8 @@ const WORDS = /\b(iOS|iPadOS|macOS|watchOS|tvOS|visionOS|iCloud|iPhone|iPad|eBoo
  * platform, and those are spelt out above.
  */
 export function looksLikeCode(line: string): boolean {
-  const t = line.trim();
+  // A name set in backticks is allowed: it is the bullet's subject, not its code.
+  const t = line.replace(/`[A-Za-z_][\w.]*`/g, 'X').trim();
   if (!t) return true;
   if (/[{};]|=>|->|::/.test(t)) return true;
   if (/\b(func|fun|var|let|const|struct|class|enum|protocol|extension|import|def|fn)\s+[A-Za-z_]\w*\s*[:({=<]/.test(t)) return true;

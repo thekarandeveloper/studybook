@@ -58,7 +58,7 @@ export class SnippetView extends Modal {
   private leaving = 0;
 
   constructor(app: App, private plan: HTMLElement, private pre: HTMLElement, private lang: string,
-    private heading: string, private ask?: AskCode, private ticked?: () => void, private mark?: MarkWords) {
+    private heading: string, private ask?: AskCode, private ticked?: () => void, private mark?: MarkWords, private file = '') {
     super(app);
   }
 
@@ -89,8 +89,19 @@ export class SnippetView extends Modal {
     this.drawSteps();
 
     const right = split.createDiv({ cls: 'sb-snipview-pane is-code' });
+    // The code's header: the file's name, the folder it lives in under it, quieter, and the
+    // language as a small tag at the far end. Without a file named, the language alone.
     const label = right.createDiv({ cls: 'sb-snipview-label' });
-    label.createSpan({ text: this.lang ? this.lang[0].toUpperCase() + this.lang.slice(1) : 'Code' });
+    const langText = this.lang ? this.lang[0].toUpperCase() + this.lang.slice(1) : 'Code';
+    const parts = this.file.split('/').filter(Boolean);
+    const name = parts.pop();
+    if (name) {
+      label.addClass('has-file');
+      const where = label.createDiv({ cls: 'sb-snipview-where', attr: { title: this.file } });
+      where.createDiv({ cls: 'sb-snipview-fname', text: name });
+      if (parts.length) where.createDiv({ cls: 'sb-snipview-fdir', text: parts.join(' / ') });
+      label.createSpan({ cls: 'sb-snipview-lang', text: langText });
+    } else label.createSpan({ text: langText });
     // While the code is blurred, the header says so and how to look: not a pill over the
     // code, which the header would slide over as the code scrolls.
     this.codePane = right.createDiv({ cls: 'sb-snipview-code' });

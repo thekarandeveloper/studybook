@@ -110,8 +110,10 @@ test("the answer is read as sections, and code in it is dropped", () => {
     { title: 'Struct', bullets: ['A value type standing for one saved login'] },
     { title: 'Body', bullets: ['A list over the items, one row each, built on iOS 17 and later'] },
   ]);
-  // Backticks are taken out, the bullet is kept.
-  assert.deepEqual(readSteps('Init\n- Takes the `rows` it shows'), [{ title: 'Init', bullets: ['Takes the rows it shows'] }]);
+  // A name in backticks is kept; anything more than a name loses its backticks and is
+  // judged as words, so a line of code is still dropped.
+  assert.deepEqual(readSteps('Init\n- Takes the `rows` it shows'), [{ title: 'Init', bullets: ['Takes the `rows` it shows'] }]);
+  assert.deepEqual(readSteps('Init\n- Write `let rows: [Row]` first'), []);
   assert.deepEqual(readSteps('nothing to say'), []);
 });
 
@@ -254,4 +256,41 @@ test('a table under a line of words in a callout is drawn as a table, whoever wr
   assert.match(out, /> \*\*Body\*\*\n>\n> \| A \| B \|\n> \|---\|---\|/);
   assert.ok(out.includes('> **No**\n> | a | b |'), 'a fence is left exactly as it is');
   assert.equal(spaceTables(out), out, 'a table that has its blank line already is left alone');
+});
+
+test('a plan opens with its flow, drawn as a tree and kept line for line', () => {
+  const answer = [
+    'Flow',
+    '```text',
+    'SceneDelegate',
+    '   └─ AppCoordinator(window).start()',
+    '          ├─ isOnboarded == true  → Home',
+    '```',
+    '',
+    'Methods',
+    '- Write `start`, which picks the first screen. Why: the scene should not decide it.',
+  ].join('\n');
+  const got = readSteps(answer);
+  assert.equal(got[0].title, 'Flow');
+  assert.deepEqual(got[0].tree, ['SceneDelegate', '   └─ AppCoordinator(window).start()', '          ├─ isOnboarded == true  → Home']);
+  assert.match(got[1].bullets[0], /`start`/);
+  const md = formatSteps(got);
+  assert.match(md, /> \*\*Flow\*\*\n>\n> ```text\n> SceneDelegate\n>    └─ AppCoordinator/);
+  assert.deepEqual(parseSteps(md), got, 'what is written reads back the same');
+  // The fence inside the plan is not a snippet, and the code under the plan still is.
+  const note = `${md}\n\n\`\`\`swift\nlet a = 1\nlet b = 2\nlet c = 3\nlet d = 4\n\`\`\`\n`;
+  const snips = snippetsOf(note);
+  assert.equal(snips.length, 1);
+  assert.ok(hasSteps(note, snips[0].from));
+});
+
+test('a part name written as a heading is read as the name, and a long bullet is not cut mid-word', () => {
+  const long = 'Write the method. Why: ' + 'word '.repeat(150);
+  const got = readSteps(`## Flow\n\`\`\`text\nA\n  └─ B\n\`\`\`\n\nMethods\n- ${long}`);
+  assert.equal(got[0].title, 'Flow');
+  assert.ok(!/wor$/.test(got[1].bullets[0]) && got[1].bullets[0].endsWith('.'));
+});
+
+test('a tree that came with no name is the flow', () => {
+  assert.equal(readSteps('```text\nA\n  └─ B\n```\n\nMethods\n- Write `start`. Why: it begins.')[0].title, 'Flow');
 });
