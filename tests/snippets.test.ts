@@ -294,3 +294,16 @@ test('a part name written as a heading is read as the name, and a long bullet is
 test('a tree that came with no name is the flow', () => {
   assert.equal(readSteps('```text\nA\n  └─ B\n```\n\nMethods\n- Write `start`. Why: it begins.')[0].title, 'Flow');
 });
+
+test('a bullet says which lines it covers, and the tag survives being read and written', async () => {
+  const { lineTag, linesOf, untagged } = await import('../src/core/snippets.ts');
+  assert.deepEqual(lineTag('Keep the window. Why: it is reused. (lines 6-7)'), { text: 'Keep the window. Why: it is reused.', from: 6, to: 7 });
+  assert.deepEqual(lineTag('Import UIKit. (line 1).'), { text: 'Import UIKit.', from: 1, to: 1 });
+  assert.equal(lineTag('No tag here'), null);
+  assert.equal(untagged('Body (lines 8-20)'), 'Body');
+  assert.equal(linesOf('a\n\nb\nc\n', 2, 3), 'b');
+  const long = 'Write it. Why: ' + 'word '.repeat(150) + '(lines 3-4)';
+  const got = readSteps(`Methods\n- ${long}`);
+  assert.match(got[0].bullets[0], /\(lines 3-4\)$/);
+  assert.match(stepsPrompt({ lang: 'swift', code: 'import UIKit\nlet a = 1\n' }), /1\| import UIKit\n2\| let a = 1/);
+});

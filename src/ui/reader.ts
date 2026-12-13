@@ -1921,6 +1921,10 @@ export class ReaderView extends ItemView {
         if (how === 'note') this.annotator.noteOnWords(at);
         else this.annotator.highlightAt(at, how);
       },
+      changed: el => {
+        const flowEl = el.closest('.sb-flow');
+        if (flowEl) this.refold(f => f.el === flowEl);
+      },
     };
   }
 

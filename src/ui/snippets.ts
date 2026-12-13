@@ -10,10 +10,10 @@
 
 import { setIcon, type App } from 'obsidian';
 import type { Color } from '../core/anchors.ts';
-import { STEPS, isSnippet, langFromClasses } from '../core/snippets.ts';
+import { STEPS, isSnippet, langFromClasses, lineTag } from '../core/snippets.ts';
 import type { AskCode } from './snipview.ts';
 import { winOf } from './win.ts';
-import { SnippetView } from './snipview.ts';
+import { SnippetView, splitLines } from './snipview.ts';
 
 export interface GenerateRequest {
   /** The code exactly as it is in the note, which is how the fence is found again. */
@@ -35,6 +35,8 @@ export interface SnippetHost {
   /** Highlights words of the steps, or writes a note on them, the way the book's own bar
    *  does. The words are given as places in the page's text. Missing where it cannot. */
   mark?: MarkWords;
+  /** The block grew or shrank (a step's code opened or closed): the pages are laid out again. */
+  changed?(el: HTMLElement): void;
 }
 
 /** Words in a page's text, highlighted in a colour or given a note. */
@@ -84,7 +86,9 @@ function build(
   const plan = block.createDiv({ cls: 'sb-snip-plan' });
   if (steps) {
     plan.appendChild(steps);
+    const tagged = takeLineTags(steps);
     splitParts(steps);
+    for (const el of tagged) lineToggle(el, pre, live, () => host?.changed?.(block));
     if (live && host?.app) wireDone(plan, host.app, snip.text);
     else showDone(plan, host?.app, snip.text);
   } else emptyState(plan, pre, snip, live, host);
@@ -155,6 +159,75 @@ function filePathFor(block: HTMLElement): string {
     return n.querySelector('code')?.textContent?.trim() || text.replace(/^file\s*:\s*/i, '').split(/[\s,]/)[0];
   }
   return '';
+}
+
+/**
+ * The line tags written at the end of each bullet, "(lines 6-7)", and at the end of a table
+ * part's name, taken off the words and kept on the element. Done before the parts are cut,
+ * so a part's name reads as a name again.
+ */
+function takeLineTags(steps: HTMLElement): HTMLElement[] {
+  const content = steps.querySelector<HTMLElement>('.callout-content');
+  if (!content) return [];
+  const out: HTMLElement[] = [];
+  for (const el of Array.from(content.querySelectorAll<HTMLElement>('li, p'))) {
+    if (el.closest('table, pre') || (el.tagName === 'P' && el.closest('li'))) continue;
+    // The last words of the element itself, not of a list nested under it.
+    const doc = el.ownerDocument;
+    const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let last: Text | null = null;
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const owner = n.parentElement?.closest('li, p');
+      if ((n.textContent || '').trim() && (owner === el || (el.tagName === 'LI' && owner?.parentElement?.closest('li') === el && owner.tagName === 'P'))) last = n as Text;
+    }
+    const tag = last ? lineTag(last.textContent || '') : null;
+    if (!last || !tag) continue;
+    last.textContent = tag.text;
+    el.dataset.sbLines = `${tag.from}-${tag.to}`;
+    out.push(el);
+  }
+  return out;
+}
+
+/**
+ * Under a bullet, the code that bullet stands for, folded away: read the step, write it,
+ * then open just those lines to compare, one statement at a time. Under a table part the
+ * toggle sits after the table, for the lines the whole table describes. Closed on both
+ * passes, so the pages counted are the pages shown; opening one lays the pages out again.
+ */
+function lineToggle(el: HTMLElement, pre: HTMLElement, live: boolean, changed: () => void) {
+  const [from, to] = (el.dataset.sbLines || '').split('-').map(Number);
+  if (!from) return;
+  const where = el.hasClass('sb-snip-label') ? el.closest<HTMLElement>('.sb-snip-part') : el;
+  if (!where) return;
+  const box = where.createDiv({ cls: 'sb-snip-lines' });
+  const btn = box.createEl('button', { cls: 'sb-snip-lines-btn', attr: { type: 'button', 'aria-expanded': 'false' } });
+  setIcon(btn.createSpan({ cls: 'sb-snip-lines-i' }), 'chevron-right');
+  btn.createSpan({ text: from === to ? `Line ${from}` : `Lines ${from} to ${to}` });
+  if (!live) return;
+  btn.onclick = e => {
+    e.stopPropagation();
+    const open = !box.hasClass('is-open');
+    box.toggleClass('is-open', open);
+    btn.setAttr('aria-expanded', open ? 'true' : 'false');
+    if (open && !box.querySelector('.sb-snip-lines-code')) {
+      const list = box.createDiv({ cls: 'sb-snip-lines-code' });
+      const lines = splitLines(pre.querySelector('code') ?? pre);
+      let a = Math.max(1, from), b = Math.min(lines.length, to);
+      const blank = (i: number) => !(lines[i - 1]?.textContent || '').trim();
+      while (a < b && blank(a)) a++;
+      while (b > a && blank(b)) b--;
+      for (let i = a; i <= b; i++) {
+        const row = list.createDiv({ cls: 'sb-snip-lines-row' });
+        row.createSpan({ cls: 'sb-snip-lines-num', text: String(i), attr: { 'aria-hidden': 'true' } });
+        const cell = row.createSpan({ cls: 'sb-snip-lines-text' });
+        const frag = lines[i - 1];
+        if (frag?.childNodes.length) cell.appendChild(frag);
+        else cell.setText('\u200b');
+      }
+    }
+    changed();
+  };
 }
 
 /** The heading the snippet sits under, for the top of the full-screen view. */

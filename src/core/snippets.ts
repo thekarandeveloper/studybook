@@ -285,9 +285,39 @@ export function figuresIn(callout: string): PlanFigure[] {
     const line = raw.replace(/^\s*>\s?/, '').trim();
     const fig = /^!\[\[([^\]]+)\]\]$/.exec(line);
     if (fig) { out.push({ file: fig[1], after }); continue; }
-    if (/^\*\*.+\*\*$/.test(line)) after = line.replace(/\*\*/g, '').trim();
+    if (/^\*\*.+\*\*$/.test(line)) after = untagged(line.replace(/\*\*/g, '').trim());
   }
   return out;
+}
+
+/**
+ * The lines of the snippet a bullet covers, written at its end as "(line 6)" or
+ * "(lines 9-12)", or at the end of a part's name for a table part. The page opens just
+ * those lines under the bullet, so the plan and the code are read one statement at a time.
+ */
+const LINE_TAG = /\s*\((?:lines?|L)\s*(\d+)(?:\s*[-\u2013]\s*(\d+))?\)\s*\.?\s*$/i;
+
+export function lineTag(text: string): { text: string; from: number; to: number } | null {
+  const m = LINE_TAG.exec(text);
+  if (!m) return null;
+  const from = Number(m[1]);
+  const to = m[2] ? Number(m[2]) : from;
+  if (!from || to < from) return null;
+  return { text: text.slice(0, m.index).replace(/\s+$/, ''), from, to };
+}
+
+/** The text with its line tag taken off, if it has one. */
+export function untagged(text: string): string {
+  return lineTag(text)?.text ?? text;
+}
+
+/** Lines `from` to `to` of a snippet, counted from 1, with no blank lines at either end. */
+export function linesOf(code: string, from: number, to: number): string {
+  const all = code.replace(/\n$/, '').split('\n');
+  const got = all.slice(Math.max(0, from - 1), Math.min(all.length, to));
+  while (got.length && !got[0].trim()) got.shift();
+  while (got.length && !got[got.length - 1].trim()) got.pop();
+  return got.join('\n');
 }
 
 /** A freshly written plan with those figures put back where they were. */
@@ -297,7 +327,7 @@ export function withFigures(plan: string, figures: PlanFigure[], indent = ''): s
   for (const f of [...figures].reverse()) {
     let at = lines.length;
     if (f.after) {
-      const start = lines.findIndex(l => l.replace(/^\s*>\s?/, '').trim() === `**${f.after}**`);
+      const start = lines.findIndex(l => untagged(l.replace(/^\s*>\s?/, '').trim().replace(/\*\*/g, '')) === f.after);
       if (start >= 0) {
         // To the end of the part: up to the next part's name, then back over the blank
         // lines in front of it. Not to the first blank line, since a table has one above it.
@@ -392,6 +422,11 @@ export const STEPS_SYSTEM = [
   'coordinator", never "private var coordinator: AppCoordinator?".',
   'Never say a thing is "the same as" something else unless you already said what that is.',
   'Plan the code, never its comments: never tell them to write a comment.',
+  'LINE TAGS: the listing you are given is numbered. End every bullet with the lines it',
+  'covers, as (line 6) or (lines 9-12), so the page can show those lines under it. A table',
+  'part puts the tag on its name line instead, such as: Body (lines 8-20). The Flow part has',
+  'no tag. Tags follow the order of the code, and every line that is not blank, not a',
+  'comment and not a lone closing brace is covered by exactly one bullet or table part.',
 ].join('\n');  // Lines, not one run of words, or the example tree is flattened.
 
 /** The snippet, as it is handed over to be planned. */
@@ -411,9 +446,9 @@ export function stepsPrompt(s: SnippetAsk): string {
   if (s.note) out.push(`Note: ${s.note}`);
   if (s.heading) out.push(`Section: ${s.heading}`);
   if (s.lead?.trim()) out.push(`What the note says about it: ${s.lead.trim().slice(0, 600)}`);
-  out.push(`The snippet (${s.lang || 'code'}):`);
+  out.push(`The snippet (${s.lang || 'code'}), each line numbered so a bullet can say which lines it covers:`);
   out.push('```');
-  out.push(s.code.trim());
+  out.push(s.code.replace(/\n$/, '').split('\n').map((l, i) => `${i + 1}| ${l}`).join('\n'));
   out.push('```');
   out.push('Write the plan for it.');
   return out.join('\n');
@@ -430,10 +465,10 @@ export function readSteps(answer: string): StepSection[] {
   const sections = parseSteps(answer.trim().split('\n').map(l => `> ${l}`).join('\n'))
     .map(s => ({
       // A tree that came with no name is the flow all the same.
-      title: (s.title || (s.tree?.length ? 'Flow' : '')).replace(/`/g, '').slice(0, 40),
+      title: (s.title || (s.tree?.length ? 'Flow' : '')).replace(/`/g, '').slice(0, 60),
       // A row of a table is never code and is never shortened: cutting one at 160
       // characters would leave a broken table on the page.
-      bullets: s.bullets.map(b => (isRow(b) ? b : namesOnly(b))).filter(b => isRow(b) || !looksLikeCode(b)).map(b => (isRow(b) ? b : clip(b, 600))),
+      bullets: s.bullets.map(b => (isRow(b) ? b : namesOnly(b))).filter(b => isRow(b) || !looksLikeCode(untagged(b))).map(b => (isRow(b) ? b : clipKeepingTag(b, 600))),
       ...(s.tree?.length ? { tree: s.tree.slice(0, 16) } : {}),
     }))
     .filter(s => s.bullets.length || s.tree?.length);
@@ -441,6 +476,13 @@ export function readSteps(answer: string): StepSection[] {
   // snippet does: a plan cut short is a reader told to write code nobody mentioned. So
   // they are set where a real snippet never reaches them.
   return sections.slice(0, 7).map(s => ({ ...s, bullets: s.bullets.slice(0, 12) }));
+}
+
+/** A bullet clipped, its line tag kept on the end whatever was cut. */
+function clipKeepingTag(b: string, max: number): string {
+  const t = lineTag(b);
+  if (!t) return clip(b, max);
+  return `${clip(t.text, max)} (${t.from === t.to ? `line ${t.from}` : `lines ${t.from}-${t.to}`})`;
 }
 
 /** A bullet kept whole if it can be, or cut back to its last full sentence, never mid-word. */

@@ -3854,6 +3854,49 @@ body.sb-fs:not(#sb-up) :is(.sb-fs-path, .workspace, .workspace-split, .workspace
 }
 :is(.sb-flow, .sb-snipview) .sb-snip-part > :not(.sb-snip-num) { grid-column: 2; margin: 0; }
 .sb-flow .sb-snip.sb-snip-pushed { break-before: column; }
+/* A step's own code, folded under it: a small quiet toggle naming the lines, and when
+   opened those lines in the code face with their numbers, on a faint ground. In the
+   full-screen view the code is already beside the steps, so the toggles are not drawn. */
+.sb-snipview .sb-snip-lines { display: none; }
+.sb-flow .sb-snip-lines { margin: 0.2em 0 0.1em; break-inside: avoid; }
+.sb-root .sb-flow button.sb-snip-lines-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+  height: auto;
+  margin: 0;
+  padding: 0.1em 0.45em 0.1em 0.2em;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--sb-ink-3);
+  font-family: var(--sb-face);
+  font-size: 0.66em;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+.sb-root .sb-flow button.sb-snip-lines-btn:hover { color: var(--sb-accent); background: color-mix(in srgb, var(--sb-accent) 8%, transparent); }
+.sb-flow .sb-snip-lines-i { display: grid; place-items: center; transition: transform 160ms ease-out; }
+.sb-flow .sb-snip-lines-i .svg-icon { width: 1.1em; height: 1.1em; }
+.sb-flow .sb-snip-lines.is-open .sb-snip-lines-i { transform: rotate(90deg); }
+.sb-flow .sb-snip-lines-code { display: none; }
+.sb-flow .sb-snip-lines.is-open .sb-snip-lines-code {
+  display: block;
+  margin: 0.3em 0 0.25em;
+  padding: 0.5em 0.7em;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--sb-ink) 4.5%, transparent);
+  font-family: var(--sb-mono);
+  font-size: 0.68em;
+  line-height: 1.55;
+  font-style: normal;
+}
+.sb-flow .sb-snip-lines-row { display: flex; gap: 0.9em; }
+.sb-flow .sb-snip-lines-num { flex: none; min-width: 1.6em; text-align: right; color: var(--sb-ink-3); opacity: 0.7; user-select: none; }
+.sb-flow .sb-snip-lines-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--sb-ink); }
+@media (prefers-reduced-motion: reduce) { .sb-flow .sb-snip-lines-i { transition: none; } }
 /* The flow: the map of the snippet, drawn first. No number of its own, its name in the
    same place as a part's, and the tree under it in the code face, unwrapped so its lines
    stay lined up, on a faint ground with no frame. */
