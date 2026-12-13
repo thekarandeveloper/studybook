@@ -436,8 +436,12 @@ export const STEPS_SYSTEM = [
   'LINE TAGS: the listing you are given is numbered. End every bullet with the lines it',
   'covers, as (line 6) or (lines 9-12), so the page can show those lines under it. A table',
   'part puts the tag on its name line instead, such as: Body (lines 8-20). The Flow part has',
-  'no tag. Tags follow the order of the code, and every line that is not blank, not a',
-  'comment and not a lone closing brace is covered by exactly one bullet or table part.',
+  'no tag, and neither does the opening bullet of a part that only says what problem the',
+  'part solves. A tag covers the whole thing the bullet describes: a property with a getter',
+  'and a setter is every one of its lines, not only the first. Tags follow the order of the',
+  'code, never repeat a line, and every line that is not blank, not a comment and not a lone',
+  'closing brace is covered by exactly one bullet or table part. Every detail on those lines',
+  '(a key string, a default, a label) is said in the bullet that covers them.',
 ].join('\n');  // Lines, not one run of words, or the example tree is flattened.
 
 /** The snippet, as it is handed over to be planned. */
@@ -473,7 +477,17 @@ export function stepsPrompt(s: SnippetAsk): string {
  * code is dropped, because the whole point is that the code stays hidden.
  */
 export function readSteps(answer: string): StepSection[] {
-  const sections = parseSteps(answer.trim().split('\n').map(l => `> ${l}`).join('\n'))
+  // A part's name is a few words. A longer plain line is a sentence of the story that came
+  // without its dash, and is read as a bullet, not as the name of a new part.
+  let inFence = false;
+  const lines = answer.trim().split('\n').map(l => {
+    const t = l.trim();
+    if (/^(`{3,}|~{3,})/.test(t)) { inFence = !inFence; return l; }
+    if (inFence || !t || /^[-*+|]/.test(t) || /^#+\s/.test(t) && t.split(/\s+/).length <= 7) return l;
+    const words = untagged(t.replace(/\*\*/g, '')).split(/\s+/).length;
+    return words > 6 ? `- ${t}` : l;
+  });
+  const sections = parseSteps(lines.map(l => `> ${l}`).join('\n'))
     .map(s => ({
       // A tree that came with no name is the flow all the same.
       title: (s.title || (s.tree?.length ? 'Flow' : '')).replace(/`/g, '').slice(0, 60),

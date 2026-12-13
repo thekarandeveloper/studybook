@@ -307,3 +307,10 @@ test('a bullet says which lines it covers, and the tag survives being read and w
   assert.match(got[0].bullets[0], /\(lines 3-4\)$/);
   assert.match(stepsPrompt({ lang: 'swift', code: 'import UIKit\nlet a = 1\n' }), /1\| import UIKit\n2\| let a = 1/);
 });
+
+test('a long plain line is a sentence of the story, not the name of a new part', () => {
+  const got = readSteps('Methods\n- We write start. (line 3)\nOnce onboarding is done, we swap the root to Home with a fade (lines 5-9)');
+  assert.equal(got.length, 1);
+  assert.equal(got[0].bullets.length, 2);
+  assert.deepEqual(readSteps('Body (lines 8-20)\n| A | B |\n|---|---|\n| x | y |')[0].title, 'Body (lines 8-20)');
+});
