@@ -30,7 +30,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import {
-  aboutFence, hasSteps, formatSteps, readSteps, replaceSteps, snippetsOf, STEPS_SYSTEM,
+  aboutFence, coverAsk, hasSteps, formatSteps, readSteps, replaceSteps, snippetsOf, STEPS_SYSTEM, uncovered,
   stepsPrompt, type Fence, type StepSection,
 } from '../src/core/snippets.ts';
 
@@ -71,6 +71,18 @@ async function plan(text: string, f: Fence): Promise<StepSection[]> {
     note: basename(path).replace(/\.md$/i, ''),
     ...aboutFence(text, f.from),
   });
+  // Planned, and if any line of the code went unmentioned, planned once more with those
+  // lines named: a line the plan never mentions is a line the reader was never told to write.
+  let sections = await once(prompt);
+  const missing = uncovered(f.body, sections);
+  if (missing.length) {
+    const again = await once(prompt + coverAsk(f.body, missing)).catch(() => sections);
+    if (uncovered(f.body, again).length < missing.length) sections = again;
+  }
+  return sections;
+}
+
+async function once(prompt: string): Promise<StepSection[]> {
   const out = await run('claude', [
     '-p', prompt,
     '--model', model,

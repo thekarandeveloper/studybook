@@ -32,7 +32,7 @@ import { arrange, importFiles, type ImportPlan } from './core/import.ts';
 import { dropBookmark, renameBookmarks, toggleBookmark, type Bookmark } from './core/bookmarks.ts';
 import { applyEdits, buildEditPrompt, chapterOf, CHAPTER_SYSTEM, EDIT_SYSTEM, noteForPrompt, onlyOnce, outline, parseEdits, slicesOfNote, wholeNote, type Edit, type EditPlan } from './core/edit.ts';
 import { KB_FOLDER, hideRules, knowledgeFolder } from './core/knowledge.ts';
-import { aboutFence, askLine, CODE_ASK_SYSTEM, codeAskPrompt, hasSteps, insertSteps, readSteps, snippetsOf, STEPS_SYSTEM, stepsPrompt, type CodeQuestion, type Fence } from './core/snippets.ts';
+import { aboutFence, askLine, coverAsk, uncovered, CODE_ASK_SYSTEM, codeAskPrompt, hasSteps, insertSteps, readSteps, snippetsOf, STEPS_SYSTEM, stepsPrompt, type CodeQuestion, type Fence } from './core/snippets.ts';
 import { parseName } from './core/names.ts';
 import type { GenerateRequest } from './ui/snippets.ts';
 import { marketSettings, MARKET_DEFAULTS, type MarketSettings } from './core/market/settings.ts';
@@ -1400,11 +1400,18 @@ export default class StudyBookPlugin extends Plugin {
 
     // Opus writes these: the plan is read many times and asked for once, and a plan that
     // gives the code away is worse than none.
-    const out = await runClaude(cliPath(s.cli), cliArgs({
-      prompt: stepsPrompt({ lang: req.lang, code: req.code, note: parseName(file.name).title, ...aboutFence(first, found.from) }),
-      model: 'opus', session: uuid(), resume: false, withImage: false, system: STEPS_SYSTEM,
-    }), this.vaultPath() || '.');
-    const sections = readSteps(readResult(out).text);
+    const prompt = stepsPrompt({ lang: req.lang, code: req.code, note: parseName(file.name).title, ...aboutFence(first, found.from) });
+    const once = async (p: string) => readSteps(readResult(await runClaude(cliPath(s.cli), cliArgs({
+      prompt: p, model: 'opus', session: uuid(), resume: false, withImage: false, system: STEPS_SYSTEM,
+    }), this.vaultPath() || '.')).text);
+    let sections = await once(prompt);
+    // A line of the code no step points at is a line nobody was told to write: asked once
+    // more, with those lines named, and the fuller plan kept.
+    const missing = uncovered(req.code, sections);
+    if (missing.length) {
+      const again = await once(prompt + coverAsk(req.code, missing)).catch(() => sections);
+      if (again.length && uncovered(req.code, again).length < missing.length) sections = again;
+    }
     if (!sections.length) throw new Error('the answer had no steps in it, so nothing was written');
 
     let written = false;

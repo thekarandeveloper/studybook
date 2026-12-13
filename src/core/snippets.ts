@@ -320,6 +320,44 @@ export function linesOf(code: string, from: number, to: number): string {
   return got.join('\n');
 }
 
+/**
+ * The lines of a snippet no part of the plan points at: not blank, not a comment, not a
+ * lone closing brace or bracket. Each one is a line the reader opens the code to find and
+ * was never told to write, which is the fault that matters, so the writer sends a plan
+ * with any of these back with them listed. Empty when the plan has no tags at all.
+ */
+export function uncovered(code: string, sections: StepSection[]): number[] {
+  const seen = new Set<number>();
+  let tagged = false;
+  for (const s of sections) {
+    for (const t of [s.title, ...s.bullets].map(lineTag)) {
+      if (!t) continue;
+      tagged = true;
+      for (let i = t.from; i <= t.to; i++) seen.add(i);
+    }
+  }
+  if (!tagged) return [];
+  const out: number[] = [];
+  code.replace(/\n$/, '').split('\n').forEach((line, i) => {
+    const t = line.trim();
+    if (!t || /^(\/\/|#(?!if|else|endif)|\/\*|\*|--)/.test(t) || /^[)}\]]+[;,)]*$/.test(t)) return;
+    if (!seen.has(i + 1)) out.push(i + 1);
+  });
+  return out;
+}
+
+/** What the writer adds to its request when a plan left lines out. */
+export function coverAsk(code: string, missing: number[]): string {
+  const lines = code.replace(/\n$/, '').split('\n');
+  return [
+    '',
+    'An earlier plan for this snippet never covered these lines. Your plan must cover them,',
+    'each in a bullet that says what the line does and why, with its line tag, as well as',
+    'everything else:',
+    ...missing.map(n => `${n}| ${lines[n - 1]}`),
+  ].join('\n');
+}
+
 /** A freshly written plan with those figures put back where they were. */
 export function withFigures(plan: string, figures: PlanFigure[], indent = ''): string {
   if (!figures.length) return plan;

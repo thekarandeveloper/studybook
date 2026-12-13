@@ -314,3 +314,11 @@ test('a long plain line is a sentence of the story, not the name of a new part',
   assert.equal(got[0].bullets.length, 2);
   assert.deepEqual(readSteps('Body (lines 8-20)\n| A | B |\n|---|---|\n| x | y |')[0].title, 'Body (lines 8-20)');
 });
+
+test('a line of code no step points at is found from the tags', async () => {
+  const { uncovered } = await import('../src/core/snippets.ts');
+  const code = 'import UIKit\n\nfinal class A {\n    // a note\n    let x = 1\n    var y: Int { 2 }\n}\n';
+  assert.deepEqual(uncovered(code, [{ title: 'Class', bullets: ['We write the class. (line 3)', 'We keep x. (line 5)'] }]), [1, 6]);
+  assert.deepEqual(uncovered(code, [{ title: 'All', bullets: ['Everything. (lines 1-7)'] }]), []);
+  assert.deepEqual(uncovered(code, [{ title: 'Old', bullets: ['A plan from before tags'] }]), [], 'an untagged plan is not judged');
+});

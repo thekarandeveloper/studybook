@@ -27,7 +27,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import {
-  aboutFence, hasSteps, parseSteps, planRange, readSteps, replaceSteps, snippetsOf,
+  aboutFence, hasSteps, parseSteps, uncovered, planRange, readSteps, replaceSteps, snippetsOf,
   STEPS_SYSTEM, stepsPrompt, type Fence,
 } from '../src/core/snippets.ts';
 
@@ -179,10 +179,13 @@ async function pass(): Promise<number> {
     const p = planAt(text, f);
     if (!p) return { short: [] as string[] };
     const plan = parseSteps(p.text).map(s => [s.title, ...(s.tree?.length ? ['```text', ...s.tree, '```'] : []), ...s.bullets.map(l => `- ${l}`)].join("\n")).join("\n\n");
+    // Lines no step points at are found without asking anybody, from the line tags.
+    const lines = f.body.replace(/\n$/, '').split('\n');
+    const gaps = uncovered(f.body, parseSteps(p.text)).map(n => `line ${n} is never covered: ${lines[n - 1].trim()}`);
     const said = (await ask(auditPrompt(f.body, plan, f.lang), AUDIT_SYSTEM)).trim();
-    if (/^COMPLETE\b/i.test(said)) return { short: [] as string[] };
+    if (/^COMPLETE\b/i.test(said)) return { short: gaps };
     const short = said.split('\n').map(l => l.trim()).filter(l => l.startsWith('- ')).map(l => l.slice(2));
-    return { short };
+    return { short: [...gaps, ...short] };
   });
   if (!quiet) process.stderr.write('\n');
 
