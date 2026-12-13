@@ -579,7 +579,8 @@ const WORDS = /\b(iOS|iPadOS|macOS|watchOS|tvOS|visionOS|iCloud|iPhone|iPad|eBoo
  */
 export function looksLikeCode(line: string): boolean {
   // A name set in backticks is allowed: it is the bullet's subject, not its code.
-  const t = line.replace(/`[A-Za-z_][\w.]*`/g, 'X').trim();
+  // A string in quotes is a value the plan has to give (a key, a label), not code.
+  const t = line.replace(/`[A-Za-z_][\w.]*`/g, 'X').replace(/"[^"]*"|\u201c[^\u201d]*\u201d/g, 'X').trim();
   if (!t) return true;
   if (/[{};]|=>|->|::/.test(t)) return true;
   if (/\b(func|fun|var|let|const|struct|class|enum|protocol|extension|import|def|fn)\s+[A-Za-z_]\w*\s*[:({=<]/.test(t)) return true;

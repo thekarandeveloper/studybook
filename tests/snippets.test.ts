@@ -322,3 +322,8 @@ test('a line of code no step points at is found from the tags', async () => {
   assert.deepEqual(uncovered(code, [{ title: 'All', bullets: ['Everything. (lines 1-7)'] }]), []);
   assert.deepEqual(uncovered(code, [{ title: 'Old', bullets: ['A plan from before tags'] }]), [], 'an untagged plan is not judged');
 });
+
+test('a key in quotes is a value the plan gives, not code', () => {
+  assert.equal(looksLikeCode('Reading it returns the flag saved under the key "isOnboarded". (line 10)'), false);
+  assert.equal(looksLikeCode('A stored property called itemCount'), true);
+});
