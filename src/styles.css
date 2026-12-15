@@ -3919,6 +3919,29 @@ button.sb-step-info.is-open .sb-step-info-i { transform: rotate(180deg); }
   border-color: color-mix(in srgb, var(--sb-accent) 40%, transparent);
 }
 @media (prefers-reduced-motion: reduce) { .sb-step-info-i { transition: none; } }
+/* The words of a step: a little more air between their lines, and a name from the code
+   set as code, in the code face on a faint chip, so it stands apart from the sentence
+   around it instead of being one more underlined word in the hand. Plain inline code in
+   the handwriting face is underlined; inside a plan it is always a chip. */
+:is(.sb-flow .sb-snip, .sb-snipview) .callout-content li { line-height: 1.6; }
+:is(.sb-flow .sb-snip, .sb-snipview) .callout-content li + li { margin-top: 0.3em; }
+.sb-root :is(.sb-flow .sb-snip, .sb-snipview) .callout-content :not(pre) > code,
+.sb-root.sb-font-hand :is(.sb-flow .sb-snip, .sb-snipview) .callout-content :not(pre) > code,
+.sb-snipview .callout-content :not(pre) > code {
+  font-family: var(--sb-mono);
+  font-size: 0.8em;
+  font-style: normal;
+  font-weight: 500;
+  letter-spacing: 0;
+  padding: 0.08em 0.38em 0.1em;
+  border: 0;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--sb-accent) 9%, transparent);
+  color: color-mix(in srgb, var(--sb-accent) 72%, var(--sb-ink));
+  white-space: nowrap;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
 /* The note: a card of its own under the instruction, the reason on top in the book's face,
    the code under it in the code face, both at one size. */
 :is(.sb-flow, .sb-snipview) .sb-step-note { display: none; }
