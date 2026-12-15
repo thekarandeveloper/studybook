@@ -12,7 +12,6 @@ import { setIcon, type App } from 'obsidian';
 import type { Color } from '../core/anchors.ts';
 import { STEPS, continuousRanges, isSnippet, langFromClasses, lineTag } from '../core/snippets.ts';
 import type { AskCode } from './snipview.ts';
-import { winOf } from './win.ts';
 import { SnippetView, splitLines } from './snipview.ts';
 
 export interface GenerateRequest {
@@ -102,7 +101,7 @@ function build(
 
   // The code stays in the block, clipped to nothing, and is never opened on the page:
   // the steps are what the page is for. Showing it opens the full-screen view, steps on
-  // the left and code on the right, where it can be blurred again to practise.
+  // the left and code on the right, where it can be blurred to practise.
   const wrap = block.createDiv({ cls: 'sb-snip-code' });
   wrap.appendChild(pre);
 
@@ -119,34 +118,14 @@ function build(
 
   const app = host?.app;
   if (!app) return;
-  const win = winOf(block);
   // Marked with the code it plans, so the view can find it on the page again after the page
   // was drawn afresh (a highlight made from the view redraws it).
   plan.dataset.sbSnip = doneKey(snip.text);
   const full = () => new SnippetView(app, plan, pre, snip.lang, titleFor(block), host?.ask, () => showDone(plan, app, snip.text), host?.mark, path).open();
   for (const eye of eyes) eye.onclick = e => { e.stopPropagation(); full(); };
 
-  // A tap on the steps opens the same view, the way a picture opens. Not a tap on a
-  // button or a link, and not the end of selecting some words.
-  if (!steps) return;
-  block.addClass('can-expand');
-  // A figure in the steps, or the button that would enlarge it, opens the same view rather
-  // than the picture viewer: the figure is part of the plan, and is read beside the code.
-  // Caught on the way down, before the figure's own handlers or the book's picture viewer.
-  block.addEventListener('click', e => {
-    const t = e.target as HTMLElement;
-    if (!t.closest(FIGURE) || t.closest('.sb-snip-num, .sb-snip-eye')) return;
-    e.preventDefault();
-    e.stopPropagation();
-    full();
-  }, true);
-  block.addEventListener('click', e => {
-    const t = e.target as HTMLElement;
-    if (t.closest('button, a')) return;
-    if ((win.getSelection()?.toString() || '').trim()) return;
-    e.stopPropagation();
-    full();
-  });
+  // Only the eye opens it. A tap on the steps is left alone, so words can be selected
+  // and a figure opens in the picture viewer like any other.
 }
 
 /**
@@ -382,8 +361,6 @@ function splitParts(steps: HTMLElement) {
 }
 
 /** Where the ticked parts of one snippet are kept: by its code, so a note edited around it keeps them. */
-/** A figure in the steps, or anything laid over it to enlarge it. */
-const FIGURE = 'img, svg, .mermaid, .internal-embed, .image-embed, .sb-diagram';
 
 export function doneKey(code: string): string {
   let h = 5381;

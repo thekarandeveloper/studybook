@@ -4151,9 +4151,6 @@ button.sb-step-info.is-open .sb-step-info-i { transform: rotate(180deg); }
    bar's flow rather than being pinned to a corner: a pinned corner belongs to the block's
    first fragment, and the block may now be cut across two pages. */
 .sb-root .sb-flow .sb-snip-eye.is-top { margin: 0; }
-/* The plan opens full screen on a tap, as a picture does. */
-.sb-flow .sb-snip.can-expand .sb-snip-plan { cursor: zoom-in; }
-.sb-flow .sb-snip.can-expand .sb-snip-plan :is(img, svg, .mermaid) { cursor: zoom-in; }
 
 /* ── A snippet full screen: steps left, code right ── */
 /* Nearly the whole window, as the picture viewer is: the book behind is a sliver, not a
@@ -4325,6 +4322,8 @@ button.sb-step-info.is-open .sb-step-info-i { transform: rotate(180deg); }
   line-height: 1.55;
   color: var(--sb-xc-text);
   user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
   transition: filter 220ms ease, opacity 220ms ease;
 }
 .sb-snipview-row { display: flex; gap: 16px; }

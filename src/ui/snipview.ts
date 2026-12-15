@@ -27,8 +27,9 @@ import { doneKey, wireDone, type MarkWords } from './snippets.ts';
 export type AskCode = (q: CodeQuestion, session: string, resume: boolean) => Promise<string>;
 
 /** What the reader chose last time, for the next snippet opened in this session. The code
- *  starts blurred: the view is opened to check what was written, not to copy it. */
-const kept = { blur: true };
+ *  starts in the clear: the view is opened by asking to see the code. Blur is one press
+ *  away (B) for practising. */
+const kept = { blur: false };
 
 /** While a snippet is open full screen the book's own floating bar is put away. */
 const OPEN_CLASS = 'sb-snipview-open';
