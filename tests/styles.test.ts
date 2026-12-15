@@ -210,7 +210,7 @@ test('a snippet keeps its code clipped on the page, and runs on over a break', (
 // Every info button and every note is one size, whatever it sits under: fixed sizes, not
 // sizes that follow a table's smaller type.
 test('a step note and its button are one size everywhere, and a flow tree never runs wide', () => {
-  const btn = css.match(/button\.sb-step-info \{[\s\S]{0,500}?\}/);
+  const btn = css.match(/button\.sb-step-info \{[\s\S]{0,1200}?\}/);
   assert.ok(btn);
   assert.match(btn[0], /height: 22px/);
   assert.match(btn[0], /font-size: 11px/);
