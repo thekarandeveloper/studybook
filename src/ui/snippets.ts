@@ -254,7 +254,8 @@ function stepNote(el: HTMLElement, pre: HTMLElement, live: boolean, changed: () 
   btn.type = 'button';
   btn.setAttr('aria-expanded', 'false');
   btn.setAttr('aria-label', why ? 'Why, and the code' : 'The code');
-  btn.createSpan({ cls: 'sb-step-info-t', text: why ? 'Why' : 'Code' });
+  // An info mark for the reason, a code mark where there is only code to open.
+  setIcon(btn.createSpan({ cls: 'sb-step-info-k' }), why ? 'info' : 'code');
   setIcon(btn.createSpan({ cls: 'sb-step-info-i' }), 'chevron-down');
   if (isPart) row.appendChild(btn);
   else el.querySelector('.sb-step-text')!.after(btn);

@@ -3891,7 +3891,7 @@ body.sb-fs:not(#sb-up) :is(.sb-fs-path, .workspace, .workspace-split, .workspace
   width: auto;
   height: 22px;
   margin: 0.18em 0 0;
-  padding: 0 7px 0 9px;
+  padding: 0 6px 0 7px;
   border: 1px solid var(--sb-rule);
   border-radius: 999px;
   background: var(--sb-paper, transparent);
@@ -3907,6 +3907,9 @@ body.sb-fs:not(#sb-up) :is(.sb-fs-path, .workspace, .workspace-split, .workspace
   transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
 }
 .sb-step-info-i { display: grid; place-items: center; transition: transform 160ms ease-out; }
+.sb-step-info-k { display: grid; place-items: center; }
+.sb-root :is(.sb-flow, .sb-snipview) button.sb-step-info .sb-step-info-k .svg-icon,
+.sb-snipview button.sb-step-info .sb-step-info-k .svg-icon { width: 13px; height: 13px; stroke-width: 2.2; }
 .sb-root :is(.sb-flow, .sb-snipview) button.sb-step-info .svg-icon,
 .sb-snipview button.sb-step-info .svg-icon { width: 12px; height: 12px; stroke-width: 2.4; }
 button.sb-step-info.is-open .sb-step-info-i { transform: rotate(180deg); }
