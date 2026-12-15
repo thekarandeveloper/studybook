@@ -258,7 +258,8 @@ function stepNote(el: HTMLElement, pre: HTMLElement, live: boolean, changed: () 
   setIcon(btn.createSpan({ cls: 'sb-step-info-k' }), why ? 'info' : 'code');
   setIcon(btn.createSpan({ cls: 'sb-step-info-i' }), 'chevron-down');
   if (isPart) row.appendChild(btn);
-  else el.querySelector('.sb-step-text')!.after(btn);
+  // Before the words: floated right, it then sits level with their first line.
+  else el.querySelector('.sb-step-text')!.before(btn);
 
   const note = doc.createElement('div');
   note.className = 'sb-step-note';

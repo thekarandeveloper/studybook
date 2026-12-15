@@ -3774,7 +3774,8 @@ body.sb-fs:not(#sb-up) :is(.sb-fs-path, .workspace, .workspace-split, .workspace
 .sb-flow .sb-snip .callout-content,
 :is(.sb-flow, .sb-snipview) .sb-snip-part { break-inside: auto; }
 .sb-flow .sb-snip .sb-snip-label { break-after: avoid; }
-.sb-flow .sb-snip .callout-content li { break-inside: avoid; }
+.sb-flow .sb-snip .callout-content li { break-inside: auto; orphans: 2; widows: 2; }
+.sb-flow .sb-snip .sb-step-text { orphans: 2; widows: 2; }
 
 /* The bar across the top of the block: the file the code belongs in on the left, the eye
    on the right, on a slightly darker ground. It is part of the box, not a label floating
@@ -3822,14 +3823,16 @@ body.sb-fs:not(#sb-up) :is(.sb-fs-path, .workspace, .workspace-split, .workspace
 /* A part of the snippet: Struct, Body. Numbered in a small circle on the left, its bullets
    beside it, and a light rule between one part and the next, so the plan reads as an
    order of work rather than one long list. */
+/* A plain block, not a grid: the browser cuts a grid across a page only reluctantly, and
+   it left half a page empty under a part rather than carry the next one over. The number
+   is set in the margin the padding leaves, level with the part's name. */
 :is(.sb-flow, .sb-snipview) .sb-snip-part {
-  display: grid;
-  grid-template-columns: 1.5em 1fr;
-  column-gap: 0.55em;
-  align-items: start;
-  padding: 0.5em 0;
+  --sb-part-top: 0.5em;
+  position: relative;
+  display: block;
+  padding: var(--sb-part-top) 0 0.5em 2.05em;
 }
-:is(.sb-flow, .sb-snipview) .sb-snip-part:first-child { padding-top: 0.05em; }
+:is(.sb-flow, .sb-snipview) .sb-snip-part:first-child { --sb-part-top: 0.05em; }
 :is(.sb-flow, .sb-snipview) .sb-snip-part:last-child { padding-bottom: 0.1em; }
 /* A figure inside the steps: drawn on a clear ground, so it sits on the paper the way the
    words do, centred under the part it belongs to, inside a light rounded line. On dark paper
@@ -3852,17 +3855,16 @@ body.sb-fs:not(#sb-up) :is(.sb-fs-path, .workspace, .workspace-split, .workspace
 :is(.sb-flow, .sb-snipview) .sb-snip-part + .sb-snip-part {
   border-top: 1px solid color-mix(in srgb, var(--sb-rule) 65%, transparent);
 }
-:is(.sb-flow, .sb-snipview) .sb-snip-part > :not(.sb-snip-num) { grid-column: 2; margin: 0; }
+:is(.sb-flow, .sb-snipview) .sb-snip-part > :not(.sb-snip-num) { margin: 0; }
 .sb-flow .sb-snip.sb-snip-pushed { break-before: column; }
 /* One instruction, set as a written test sets it: the instruction, and an info button at
    its right that is the same size everywhere. Opened, a note under it: the reason, then the
    lines of code. Every size here is in the code face's own units off the part, so a note
    under a bullet and a note under a table come out exactly alike. */
 :is(.sb-flow .sb-snip, .sb-snipview) .callout-content li.sb-step {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 0.7em;
-  align-items: start;
+  /* A block with the button floated to its right, not a grid: a long point carries on over
+     a page break like any paragraph. */
+  display: block;
   /* The row is a surface of its own, a little wider than the text so the words stay in
      line with the bullets around them. */
   margin-left: -0.45em;
@@ -3888,9 +3890,10 @@ body.sb-fs:not(#sb-up) :is(.sb-fs-path, .workspace, .workspace-split, .workspace
   align-items: center;
   gap: 3px;
   flex: none;
+  float: right;
   width: auto;
   height: 22px;
-  margin: 0.18em 0 0;
+  margin: 0.18em 0 0 0.7em;
   padding: 0 6px 0 7px;
   border: 1px solid var(--sb-rule);
   border-radius: 999px;
@@ -3952,7 +3955,7 @@ button.sb-step-info.is-open .sb-step-info-i { transform: rotate(180deg); }
    not a second card hung below it. */
 :is(.sb-flow, .sb-snipview) .sb-step-note.is-open {
   display: block;
-  grid-column: 1 / -1;
+  clear: both;
   margin: 0.45em 0 0.05em;
   border-top: 1px solid color-mix(in srgb, var(--sb-accent) 18%, var(--sb-rule));
   cursor: auto;
@@ -3960,7 +3963,6 @@ button.sb-step-info.is-open .sb-step-info-i { transform: rotate(180deg); }
 }
 /* Under a table part there is no row to belong to, so the note is a box of its own. */
 :is(.sb-flow, .sb-snipview) .sb-snip-part > .sb-step-note.is-open {
-  grid-column: 2;
   border: 1px solid var(--sb-rule);
   border-radius: 9px;
   background: color-mix(in srgb, var(--sb-accent) 4%, transparent);
@@ -3997,8 +3999,7 @@ button.sb-step-info.is-open .sb-step-info-i { transform: rotate(180deg); }
 /* The flow: the map of the snippet, drawn first. No number of its own, its name in the
    same place as a part's, and the tree under it in the code face, unwrapped so its lines
    stay lined up, on a faint ground with no frame. */
-:is(.sb-flow, .sb-snipview) .sb-snip-part.is-flow { grid-template-columns: 0 1fr; column-gap: 0; }
-:is(.sb-flow, .sb-snipview) .sb-snip-part.is-flow > .sb-snip-label { grid-column: 1 / -1; }
+:is(.sb-flow, .sb-snipview) .sb-snip-part.is-flow { padding-left: 0; }
 :is(.sb-flow .sb-snip, .sb-snipview) .sb-snip-part.is-flow pre {
   grid-column: 1 / -1;
   margin: 0.45em 0 0.15em;
@@ -4052,16 +4053,14 @@ button.sb-step-info.is-open .sb-step-info-i { transform: rotate(180deg); }
 :is(.sb-flow .sb-snip, .sb-snipview) .callout-content th { background: color-mix(in srgb, var(--sb-ink) 6%, transparent); color: var(--sb-ink); font-weight: 650; }
 :is(.sb-flow .sb-snip, .sb-snipview) .callout-content th:first-child { border-top-left-radius: 7px; }
 :is(.sb-flow .sb-snip, .sb-snipview) .callout-content th:last-child { border-top-right-radius: 7px; }
-:is(.sb-flow, .sb-snipview) .sb-snip-part > .sb-snip-label { grid-row: 1; align-self: center; }
+:is(.sb-flow, .sb-snipview) .sb-snip-part > .sb-snip-label { display: flex; align-items: center; min-height: 1.5em; }
 /* The part's number, in a small circle level with its name. It is also the part's tick:
    pressed, the number turns into a check and the part goes quiet. */
 .sb-root :is(.sb-flow, .sb-snipview) button.sb-snip-num,
 .sb-snipview button.sb-snip-num {
-  grid-column: 1;
-  grid-row: 1;
-  align-self: center;
-  justify-self: center;
-  position: relative;
+  position: absolute;
+  top: var(--sb-part-top);
+  left: 0;
   display: grid;
   place-items: center;
   width: 1.5em;
