@@ -172,7 +172,19 @@ export class SnippetView extends Modal {
     const pane = this.stepsHost.parentElement;
     const scroll = pane?.scrollTop ?? 0;
     const plan = (this.livePlan() ?? this.plan).cloneNode(true) as HTMLElement;
-    plan.querySelectorAll('button:not(.sb-snip-num)').forEach(el => el.remove());
+    plan.querySelectorAll('button:not(.sb-snip-num, .sb-step-info)').forEach(el => el.remove());
+    // The info buttons open the reason here too; the code is on the right already.
+    for (const btn of Array.from(plan.querySelectorAll<HTMLElement>('.sb-step-info'))) {
+      btn.onclick = e => {
+        e.stopPropagation();
+        const row = btn.closest('.sb-step');
+        const note = row?.hasClass('sb-snip-label') ? row.closest('.sb-snip-part')?.querySelector(':scope > .sb-step-note') : row?.querySelector(':scope > .sb-step-note');
+        if (!note) return;
+        const open = !note.hasClass('is-open');
+        note.toggleClass('is-open', open);
+        btn.toggleClass('is-open', open);
+      };
+    }
     this.stepsHost.empty();
     this.stepsHost.appendChild(plan);
     this.steps = plan;

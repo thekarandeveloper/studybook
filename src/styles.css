@@ -3854,49 +3854,82 @@ body.sb-fs:not(#sb-up) :is(.sb-fs-path, .workspace, .workspace-split, .workspace
 }
 :is(.sb-flow, .sb-snipview) .sb-snip-part > :not(.sb-snip-num) { grid-column: 2; margin: 0; }
 .sb-flow .sb-snip.sb-snip-pushed { break-before: column; }
-/* A step's own code, folded under it: a small quiet toggle naming the lines, and when
-   opened those lines in the code face with their numbers, on a faint ground. In the
-   full-screen view the code is already beside the steps, so the toggles are not drawn. */
-.sb-snipview .sb-snip-lines { display: none; }
-.sb-flow .sb-snip-lines { margin: 0.2em 0 0.1em; break-inside: avoid; }
-.sb-root .sb-flow button.sb-snip-lines-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25em;
-  height: auto;
-  margin: 0;
-  padding: 0.1em 0.45em 0.1em 0.2em;
-  border: 0;
-  border-radius: 6px;
+/* One instruction, set as a written test sets it: the instruction, and an info button at
+   its right that is the same size everywhere. Opened, a note under it: the reason, then the
+   lines of code. Every size here is in the code face's own units off the part, so a note
+   under a bullet and a note under a table come out exactly alike. */
+:is(.sb-flow .sb-snip, .sb-snipview) .callout-content li.sb-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 0.6em;
+  align-items: start;
+}
+:is(.sb-flow, .sb-snipview) .sb-snip-label.sb-step { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; }
+.sb-root :is(.sb-flow, .sb-snipview) button.sb-step-info,
+.sb-snipview button.sb-step-info {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0.12em 0 0;
+  padding: 0;
+  border: 1px solid var(--sb-rule);
+  border-radius: 50%;
   background: transparent;
   box-shadow: none;
   color: var(--sb-ink-3);
-  font-family: var(--sb-face);
-  font-size: 0.66em;
-  font-weight: 600;
-  letter-spacing: 0.02em;
   cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
 }
-.sb-root .sb-flow button.sb-snip-lines-btn:hover { color: var(--sb-accent); background: color-mix(in srgb, var(--sb-accent) 8%, transparent); }
-.sb-flow .sb-snip-lines-i { display: grid; place-items: center; transition: transform 160ms ease-out; }
-.sb-flow .sb-snip-lines-i .svg-icon { width: 1.1em; height: 1.1em; }
-.sb-flow .sb-snip-lines.is-open .sb-snip-lines-i { transform: rotate(90deg); }
-.sb-flow .sb-snip-lines-code { display: none; }
-.sb-flow .sb-snip-lines.is-open .sb-snip-lines-code {
+.sb-root :is(.sb-flow, .sb-snipview) button.sb-step-info .svg-icon,
+.sb-snipview button.sb-step-info .svg-icon { width: 13px; height: 13px; stroke-width: 2.2; }
+.sb-root :is(.sb-flow, .sb-snipview) button.sb-step-info:hover,
+.sb-root :is(.sb-flow, .sb-snipview) button.sb-step-info.is-open,
+.sb-snipview button.sb-step-info:hover,
+.sb-snipview button.sb-step-info.is-open {
+  color: var(--sb-accent);
+  border-color: color-mix(in srgb, var(--sb-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--sb-accent) 8%, transparent);
+}
+/* The note: a card of its own under the instruction, the reason on top in the book's face,
+   the code under it in the code face, both at one size. */
+:is(.sb-flow, .sb-snipview) .sb-step-note { display: none; }
+:is(.sb-flow, .sb-snipview) .sb-step-note.is-open {
   display: block;
-  margin: 0.3em 0 0.25em;
-  padding: 0.5em 0.7em;
+  grid-column: 1 / -1;
+  margin: 0.45em 0 0.3em;
+  border: 1px solid var(--sb-rule);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--sb-ink) 4.5%, transparent);
+  background: color-mix(in srgb, var(--sb-accent) 4%, var(--sb-paper, transparent));
+  break-inside: avoid;
+  overflow: hidden;
+}
+:is(.sb-flow, .sb-snipview) .sb-snip-part > .sb-step-note.is-open { grid-column: 2; }
+:is(.sb-flow, .sb-snipview) .sb-step-why,
+:is(.sb-flow, .sb-snipview) .sb-step-code { padding: 0.55em 0.8em 0.6em; }
+:is(.sb-flow, .sb-snipview) .sb-step-why + .sb-step-code { border-top: 1px solid var(--sb-rule); }
+:is(.sb-flow, .sb-snipview) .sb-step-k {
+  margin-bottom: 0.25em;
+  font-family: var(--sb-face);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-style: normal;
+  color: color-mix(in srgb, var(--sb-accent) 60%, var(--sb-ink-3));
+}
+:is(.sb-flow, .sb-snipview) .sb-step-v { font-size: 0.92em; line-height: 1.45; color: var(--sb-ink-2); }
+.sb-flow .sb-step-lines {
   font-family: var(--sb-mono);
-  font-size: 0.68em;
-  line-height: 1.55;
+  font-size: 12px;
+  line-height: 1.6;
   font-style: normal;
 }
-.sb-flow .sb-snip-lines-row { display: flex; gap: 0.9em; }
-.sb-flow .sb-snip-lines-num { flex: none; min-width: 1.6em; text-align: right; color: var(--sb-ink-3); opacity: 0.7; user-select: none; }
-.sb-flow .sb-snip-lines-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--sb-ink); }
-@media (prefers-reduced-motion: reduce) { .sb-flow .sb-snip-lines-i { transition: none; } }
+.sb-snipview .sb-step-code { display: none; }
+.sb-flow .sb-step-row { display: flex; gap: 0.9em; }
+.sb-flow .sb-step-num { flex: none; min-width: 1.6em; text-align: right; color: var(--sb-ink-3); opacity: 0.7; user-select: none; }
+.sb-flow .sb-step-src { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--sb-ink); }
 /* The flow: the map of the snippet, drawn first. No number of its own, its name in the
    same place as a part's, and the tree under it in the code face, unwrapped so its lines
    stay lined up, on a faint ground with no frame. */
@@ -3914,7 +3947,7 @@ body.sb-fs:not(#sb-up) :is(.sb-fs-path, .workspace, .workspace-split, .workspace
 }
 :is(.sb-flow .sb-snip, .sb-snipview) .sb-snip-part.is-flow pre > code {
   font-family: var(--sb-mono);
-  font-size: 0.72em;
+  font-size: calc(12px * var(--sb-tree-k, 1));
   line-height: 1.55;
   white-space: pre;
   color: var(--sb-ink-2);
@@ -3922,6 +3955,9 @@ body.sb-fs:not(#sb-up) :is(.sb-fs-path, .workspace, .workspace-split, .workspace
 }
 .sb-snipview .sb-snip-part.is-flow pre { overflow-x: auto; }
 .sb-snipview .sb-snip-part.is-flow pre > code { font-size: 12.5px; }
+/* A tree wider than its box is drawn smaller to fit, and what still does not fit scrolls in
+   its own box: it never runs out over the page. */
+.sb-flow .sb-snip-part.is-flow pre { overflow-x: auto; max-width: 100%; }
 :is(.sb-flow .sb-snip, .sb-snipview) .sb-snip-part.is-flow .copy-code-button { display: none; }
 /* A table in the plan: the same grey rules and grey heading row as a table on the page,
    in the book and in the full-screen view alike, which otherwise drew bare text in

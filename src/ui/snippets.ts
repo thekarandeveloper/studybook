@@ -88,7 +88,7 @@ function build(
     plan.appendChild(steps);
     const tagged = takeLineTags(steps);
     splitParts(steps);
-    for (const el of tagged) lineToggle(el, pre, live, () => host?.changed?.(block));
+    for (const el of tagged) stepNote(el, pre, live, () => host?.changed?.(block));
     if (live && host?.app) wireDone(plan, host.app, snip.text);
     else showDone(plan, host?.app, snip.text);
   } else emptyState(plan, pre, snip, live, host);
@@ -172,62 +172,147 @@ function takeLineTags(steps: HTMLElement): HTMLElement[] {
   const out: HTMLElement[] = [];
   for (const el of Array.from(content.querySelectorAll<HTMLElement>('li, p'))) {
     if (el.closest('table, pre') || (el.tagName === 'P' && el.closest('li'))) continue;
-    // The last words of the element itself, not of a list nested under it.
-    const doc = el.ownerDocument;
-    const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    let last: Text | null = null;
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      const owner = n.parentElement?.closest('li, p');
-      if ((n.textContent || '').trim() && (owner === el || (el.tagName === 'LI' && owner?.parentElement?.closest('li') === el && owner.tagName === 'P'))) last = n as Text;
-    }
+    const last = lastText(el);
     const tag = last ? lineTag(last.textContent || '') : null;
-    if (!last || !tag) continue;
-    last.textContent = tag.text;
-    el.dataset.sbLines = `${tag.from}-${tag.to}`;
-    out.push(el);
+    if (last && tag) {
+      last.textContent = tag.text;
+      el.dataset.sbLines = `${tag.from}-${tag.to}`;
+    }
+    if (tag || (el.tagName === 'LI' && hasWhy(el))) out.push(el);
   }
   return out;
 }
 
+/** The last piece of text that belongs to the element itself, not to a list under it. */
+function lastText(el: HTMLElement): Text | null {
+  const walker = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let last: Text | null = null;
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const owner = n.parentElement?.closest('li, p');
+    const mine = owner === el || (el.tagName === 'LI' && owner?.tagName === 'P' && owner.parentElement?.closest('li') === el);
+    if ((n.textContent || '').trim() && mine) last = n as Text;
+  }
+  return last;
+}
+
+const WHY = /(^|\s)Why:\s*/;
+function hasWhy(li: HTMLElement): boolean {
+  return Array.from(li.childNodes).some(n => n.nodeType === Node.TEXT_NODE && WHY.test(n.textContent || ''));
+}
+
+/** The reason, everything from "Why:" to the end of the bullet, taken out of it. */
+function takeWhy(li: HTMLElement): DocumentFragment | null {
+  const at = Array.from(li.childNodes).find(n => n.nodeType === Node.TEXT_NODE && WHY.test(n.textContent || '')) as Text | undefined;
+  if (!at) return null;
+  const m = WHY.exec(at.textContent || '')!;
+  const range = li.ownerDocument.createRange();
+  range.setStart(at, m.index);
+  range.setEnd(li, li.childNodes.length);
+  const frag = range.extractContents();
+  const first = frag.firstChild;
+  if (first?.nodeType === Node.TEXT_NODE) first.textContent = (first.textContent || '').replace(WHY, '');
+  return (frag.textContent || '').trim() ? frag : null;
+}
+
 /**
- * Under a bullet, the code that bullet stands for, folded away: read the step, write it,
- * then open just those lines to compare, one statement at a time. Under a table part the
- * toggle sits after the table, for the lines the whole table describes. Closed on both
- * passes, so the pages counted are the pages shown; opening one lays the pages out again.
+ * One instruction, set the way a written test sets it: the instruction alone, plain, and an
+ * info button at its right. The button opens a note under it with the reason, then the
+ * lines of code the instruction stands for. Under a table part the button sits on the
+ * part's name and its note after the table, with the code only. Closed on both passes, so
+ * the pages counted are the pages shown; opening one lays the pages out again.
  */
-function lineToggle(el: HTMLElement, pre: HTMLElement, live: boolean, changed: () => void) {
+function stepNote(el: HTMLElement, pre: HTMLElement, live: boolean, changed: () => void) {
   const [from, to] = (el.dataset.sbLines || '').split('-').map(Number);
-  if (!from) return;
-  const where = el.hasClass('sb-snip-label') ? el.closest<HTMLElement>('.sb-snip-part') : el;
-  if (!where) return;
-  const box = where.createDiv({ cls: 'sb-snip-lines' });
-  const btn = box.createEl('button', { cls: 'sb-snip-lines-btn', attr: { type: 'button', 'aria-expanded': 'false' } });
-  setIcon(btn.createSpan({ cls: 'sb-snip-lines-i' }), 'chevron-right');
-  btn.createSpan({ text: from === to ? `Line ${from}` : `Lines ${from} to ${to}` });
+  const isPart = el.hasClass('sb-snip-label');
+  const why = isPart ? null : takeWhy(el);
+  if (!from && !why) return;
+  const doc = el.ownerDocument;
+  let row: HTMLElement;
+  if (isPart) {
+    row = el;
+  } else {
+    // The words go in a span of their own, so the button can stand at the right of them.
+    const text = doc.createElement('span');
+    text.className = 'sb-step-text';
+    while (el.firstChild && !(el.firstChild.instanceOf(HTMLElement) && el.firstChild.matches('ul, ol'))) text.appendChild(el.firstChild);
+    // Trailing full stop or space left where the reason was cut off.
+    const tail = text.lastChild;
+    if (tail?.nodeType === Node.TEXT_NODE) tail.textContent = (tail.textContent || '').replace(/\s+$/, '');
+    el.prepend(text);
+    row = el;
+  }
+  row.addClass('sb-step');
+  const btn = doc.createElement('button');
+  btn.className = 'sb-step-info';
+  btn.type = 'button';
+  btn.setAttr('aria-expanded', 'false');
+  btn.setAttr('aria-label', why ? 'Why, and the code' : 'The code');
+  setIcon(btn, 'info');
+  if (isPart) row.appendChild(btn);
+  else el.querySelector('.sb-step-text')!.after(btn);
+
+  const note = doc.createElement('div');
+  note.className = 'sb-step-note';
+  if (why) {
+    const w = note.createDiv({ cls: 'sb-step-why' });
+    w.createDiv({ cls: 'sb-step-k', text: 'Why' });
+    w.createDiv({ cls: 'sb-step-v' }).appendChild(why);
+  }
+  if (from) {
+    const c = note.createDiv({ cls: 'sb-step-code' });
+    c.createDiv({ cls: 'sb-step-k', text: from === to ? `Code, line ${from}` : `Code, lines ${from} to ${to}` });
+    c.createDiv({ cls: 'sb-step-lines' });
+  }
+  const part = el.closest<HTMLElement>('.sb-snip-part');
+  if (isPart && part) part.appendChild(note);
+  else el.appendChild(note);
   if (!live) return;
+
   btn.onclick = e => {
     e.stopPropagation();
-    const open = !box.hasClass('is-open');
-    box.toggleClass('is-open', open);
+    const open = !note.hasClass('is-open');
+    note.toggleClass('is-open', open);
+    btn.toggleClass('is-open', open);
     btn.setAttr('aria-expanded', open ? 'true' : 'false');
-    if (open && !box.querySelector('.sb-snip-lines-code')) {
-      const list = box.createDiv({ cls: 'sb-snip-lines-code' });
+    const list = note.querySelector<HTMLElement>('.sb-step-lines');
+    if (open && list && !list.childElementCount) {
       const lines = splitLines(pre.querySelector('code') ?? pre);
       let a = Math.max(1, from), b = Math.min(lines.length, to);
       const blank = (i: number) => !(lines[i - 1]?.textContent || '').trim();
       while (a < b && blank(a)) a++;
       while (b > a && blank(b)) b--;
       for (let i = a; i <= b; i++) {
-        const row = list.createDiv({ cls: 'sb-snip-lines-row' });
-        row.createSpan({ cls: 'sb-snip-lines-num', text: String(i), attr: { 'aria-hidden': 'true' } });
-        const cell = row.createSpan({ cls: 'sb-snip-lines-text' });
+        const r = list.createDiv({ cls: 'sb-step-row' });
+        r.createSpan({ cls: 'sb-step-num', text: String(i), attr: { 'aria-hidden': 'true' } });
+        const cell = r.createSpan({ cls: 'sb-step-src' });
         const frag = lines[i - 1];
         if (frag?.childNodes.length) cell.appendChild(frag);
-        else cell.setText('\u200b');
+        else cell.setText('​');
       }
     }
     changed();
   };
+}
+
+/**
+ * Each flow tree drawn as large as its box allows and no larger: one wider than the box is
+ * set smaller until its longest line fits, down to seven tenths, and past that it scrolls
+ * in its own box. Never wider than the page. All the widths are read first, then the sizes
+ * set, so the note is laid out again once rather than once per tree.
+ */
+export function fitTrees(body: HTMLElement): void {
+  const trees = Array.from(body.querySelectorAll<HTMLElement>('.sb-snip-part.is-flow pre'));
+  const fits = trees.map(pre => {
+    const code = pre.querySelector<HTMLElement>('code');
+    if (!code) return 1;
+    const cs = getComputedStyle(pre);
+    const room = pre.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const need = code.scrollWidth;
+    return room > 0 && need > room ? Math.max(0.7, room / need) : 1;
+  });
+  trees.forEach((pre, i) => {
+    if (fits[i] < 1) pre.style.setProperty('--sb-tree-k', fits[i].toFixed(3));
+  });
 }
 
 /** The heading the snippet sits under, for the top of the full-screen view. */

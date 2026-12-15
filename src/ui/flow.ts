@@ -9,7 +9,7 @@
 
 import { Component, MarkdownRenderer, type App, type TFile } from 'obsidian';
 import { mountScenes } from './anim.ts';
-import { mountSnippets, type SnippetHost } from './snippets.ts';
+import { fitTrees, mountSnippets, type SnippetHost } from './snippets.ts';
 import { spaceTables } from '../core/snippets.ts';
 import { baseKey, keyOf, type KeyedHeading } from '../core/headings.ts';
 import { parseName } from '../core/names.ts';
@@ -105,6 +105,7 @@ export async function renderNote(
   // under it become one block, with the code closed, which is the height the rest of the
   // page is laid out around.
   mountSnippets(body, !measuring, snips);
+  fitTrees(body);
 
   // A table that would be cut by the end of a page is cut here instead, on a row, and
   // every piece carries the heading row again.

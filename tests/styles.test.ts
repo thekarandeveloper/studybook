@@ -23,7 +23,7 @@ test('every part of the reader has its styles', () => {
     'button.sb-fold', '.sb-chev', '.sb-away',
     '.sb-map-card', '.sb-viewer-bar', '.sb-ink-line', '.sb-ink-pad', '.sb-strip', '.sb-lib-book',
     '.sb-lib-reading', '.sb-lib-archived-head', 'body.sb-fs', '@keyframes sb-blink-mark',
-    '.sb-snip', '.sb-snip-plan', '.sb-snip-code', '.sb-snip-eye', '.sb-snip-bar', '.sb-snip-file',
+    '.sb-snip', '.sb-snip-plan', '.sb-snip-code', '.sb-snip-eye', '.sb-snip-bar', '.sb-snip-file', '.sb-step-info', '.sb-step-note', '.sb-step-why',
     '.sb-snip-empty', '.sb-snip-gen', '.sb-snip-wait', '.sb-snip-bad',
   ];
   const missing = needed.filter(sel => !css.includes(sel));
@@ -205,4 +205,15 @@ test('a snippet keeps its code clipped on the page, and runs on over a break', (
   assert.ok(bar, 'no rule for a snippet\u2019s bar');
   assert.match(bar[0], /break-after: avoid/);
   assert.match(bar[0], /background: color-mix/);
+});
+
+// Every info button and every note is one size, whatever it sits under: fixed sizes, not
+// sizes that follow a table's smaller type.
+test('a step note and its button are one size everywhere, and a flow tree never runs wide', () => {
+  const btn = css.match(/button\.sb-step-info \{[\s\S]{0,500}?\}/);
+  assert.ok(btn);
+  assert.match(btn[0], /width: 22px/);
+  assert.match(btn[0], /height: 22px/);
+  assert.match(css, /\.sb-flow \.sb-step-lines \{[\s\S]{0,120}font-size: 12px/);
+  assert.match(css, /\.is-flow pre \{ overflow-x: auto; max-width: 100%; \}/);
 });
