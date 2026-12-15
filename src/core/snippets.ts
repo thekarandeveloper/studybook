@@ -311,6 +311,22 @@ export function untagged(text: string): string {
   return lineTag(text)?.text ?? text;
 }
 
+/**
+ * The tagged ranges of a plan stretched so that, read one after another, they are the
+ * whole listing with no line missing: each one starts right after the range before it ends,
+ * so the blank lines, comments and closing braces between two steps go with the step after
+ * them, the first starts at line 1 and the last runs to the end. The line numbers then run
+ * on without a gap from one step's code to the next. A range that overlaps the one before
+ * it is left where it was.
+ */
+export function continuousRanges(ranges: Array<{ from: number; to: number }>, total: number): Array<{ from: number; to: number }> {
+  return ranges.map(r => {
+    const before = ranges.filter(o => o !== r && o.to < r.from).reduce((m, o) => Math.max(m, o.to), 0);
+    const after = ranges.some(o => o !== r && o.to > r.to);
+    return { from: Math.min(r.from, before + 1), to: after ? r.to : Math.max(r.to, total) };
+  });
+}
+
 /** Lines `from` to `to` of a snippet, counted from 1, with no blank lines at either end. */
 export function linesOf(code: string, from: number, to: number): string {
   const all = code.replace(/\n$/, '').split('\n');

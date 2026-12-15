@@ -327,3 +327,10 @@ test('a key in quotes is a value the plan gives, not code', () => {
   assert.equal(looksLikeCode('Reading it returns the flag saved under the key "isOnboarded". (line 10)'), false);
   assert.equal(looksLikeCode('A stored property called itemCount'), true);
 });
+
+test('step ranges join up, so the line numbers run on from one step to the next', async () => {
+  const { continuousRanges } = await import('../src/core/snippets.ts');
+  assert.deepEqual(continuousRanges([{ from: 1, to: 1 }, { from: 4, to: 6 }, { from: 9, to: 9 }], 12),
+    [{ from: 1, to: 1 }, { from: 2, to: 6 }, { from: 7, to: 12 }]);
+  assert.deepEqual(continuousRanges([{ from: 3, to: 3 }, { from: 3, to: 5 }], 5), [{ from: 1, to: 3 }, { from: 1, to: 5 }]);
+});

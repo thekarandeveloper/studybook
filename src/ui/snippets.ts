@@ -10,7 +10,7 @@
 
 import { setIcon, type App } from 'obsidian';
 import type { Color } from '../core/anchors.ts';
-import { STEPS, isSnippet, langFromClasses, lineTag } from '../core/snippets.ts';
+import { STEPS, continuousRanges, isSnippet, langFromClasses, lineTag } from '../core/snippets.ts';
 import type { AskCode } from './snipview.ts';
 import { winOf } from './win.ts';
 import { SnippetView, splitLines } from './snipview.ts';
@@ -88,6 +88,12 @@ function build(
     plan.appendChild(steps);
     const tagged = takeLineTags(steps);
     splitParts(steps);
+    // Each step's code joins on to the one before it, blank lines and all, so the line
+    // numbers run on from one step to the next.
+    const ranged = tagged.filter(el => el.dataset.sbLines);
+    const ranges = ranged.map(el => { const [from, to] = el.dataset.sbLines!.split('-').map(Number); return { from, to }; });
+    const total = snip.text.replace(/\n$/, '').split('\n').length;
+    continuousRanges(ranges, total).forEach((r, i) => { ranged[i].dataset.sbLines = `${r.from}-${r.to}`; });
     for (const el of tagged) stepNote(el, pre, live, () => host?.changed?.(block));
     if (live && host?.app) wireDone(plan, host.app, snip.text);
     else showDone(plan, host?.app, snip.text);
@@ -278,10 +284,8 @@ function stepNote(el: HTMLElement, pre: HTMLElement, live: boolean, changed: () 
     const list = note.querySelector<HTMLElement>('.sb-step-lines');
     if (open && list && !list.childElementCount) {
       const lines = splitLines(pre.querySelector('code') ?? pre);
-      let a = Math.max(1, from), b = Math.min(lines.length, to);
-      const blank = (i: number) => !(lines[i - 1]?.textContent || '').trim();
-      while (a < b && blank(a)) a++;
-      while (b > a && blank(b)) b--;
+      // Every line in the range, blank ones too, so the numbers never skip.
+      const a = Math.max(1, from), b = Math.min(lines.length, to);
       for (let i = a; i <= b; i++) {
         const r = list.createDiv({ cls: 'sb-step-row' });
         r.createSpan({ cls: 'sb-step-num', text: String(i), attr: { 'aria-hidden': 'true' } });
