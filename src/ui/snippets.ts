@@ -35,7 +35,8 @@ export interface SnippetHost {
   /** Highlights words of the steps, or writes a note on them, the way the book's own bar
    *  does. The words are given as places in the page's text. Missing where it cannot. */
   mark?: MarkWords;
-  /** The block grew or shrank (a step's code opened or closed): the pages are laid out again. */
+  /** Something in the block grew or shrank (a step's note opened or closed): the pages are
+   *  laid out again, and the page that thing is on stays the page shown. */
   changed?(el: HTMLElement): void;
 }
 
@@ -94,7 +95,7 @@ function build(
     const ranges = ranged.map(el => { const [from, to] = el.dataset.sbLines!.split('-').map(Number); return { from, to }; });
     const total = snip.text.replace(/\n$/, '').split('\n').length;
     continuousRanges(ranges, total).forEach((r, i) => { ranged[i].dataset.sbLines = `${r.from}-${r.to}`; });
-    for (const el of tagged) stepNote(el, pre, live, () => host?.changed?.(block));
+    for (const el of tagged) stepNote(el, pre, live, () => host?.changed?.(el));
     if (live && host?.app) wireDone(plan, host.app, snip.text);
     else showDone(plan, host?.app, snip.text);
   } else emptyState(plan, pre, snip, live, host);

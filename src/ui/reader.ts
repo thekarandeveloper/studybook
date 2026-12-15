@@ -1884,8 +1884,14 @@ export class ReaderView extends ItemView {
   // Fold the flows that changed, then let the browser recount their pages. Where the
   // reader is standing is kept by its block, not its page number, because the page a
   // block sits on is exactly what folding changes.
-  private refold(which: (f: Flow) => boolean) {
+  private refold(which: (f: Flow) => boolean, keep?: HTMLElement) {
     const anchor = this.captureAnchor();
+    // Something opened under the reader's hand: the page they are on is the page that thing
+    // is on, and it stays that page. The anchor would go back to where its block starts,
+    // which for a block begun on the page before is the page before.
+    const keepFlow = keep ? [...this.flows.values()].find(f => f.el.contains(keep)) : undefined;
+    const before = keep && keepFlow && this.geo ? pageOf(keep, keepFlow.el, this.geo.pageW) : -1;
+    const here = { ...this.pos };
     for (const f of this.flows.values()) {
       if (!f.rendered || !which(f)) continue;
       const e = this.entries[this.entryIndex.get(f.id) ?? -1];
@@ -1895,7 +1901,10 @@ export class ReaderView extends ItemView {
       this.remeasure(f, false);
     }
     this.rebuildMap();
-    if (anchor) this.restoreAnchor(anchor);
+    if (keep && keepFlow && this.geo && before >= 0 && keep.isConnected) {
+      const after = pageOf(keep, keepFlow.el, this.geo.pageW);
+      this.pos = this.map.clamp({ entry: here.entry, local: here.local + (after - before) });
+    } else if (anchor) this.restoreAnchor(anchor);
     this.renderSpread();
     this.contents.refreshSoon();
     void this.countPages();
@@ -1923,7 +1932,7 @@ export class ReaderView extends ItemView {
       },
       changed: el => {
         const flowEl = el.closest('.sb-flow');
-        if (flowEl) this.refold(f => f.el === flowEl);
+        if (flowEl) this.refold(f => f.el === flowEl, el);
       },
     };
   }
