@@ -3959,8 +3959,14 @@ button.sb-step-info.is-open .sb-step-info-i { transform: rotate(180deg); }
   margin: 0.45em 0 0.05em;
   border-top: 1px solid color-mix(in srgb, var(--sb-accent) 18%, var(--sb-rule));
   cursor: auto;
-  break-inside: avoid;
+  /* An open note runs on over a page like the rest: kept whole, it jumped to the next
+     page and left this one empty under its point. Its heading stays with what follows it,
+     and no line of code is ever cut in half. */
+  break-inside: auto;
 }
+:is(.sb-flow, .sb-snipview) .sb-step-k { break-after: avoid; }
+.sb-flow .sb-step-row { break-inside: avoid; }
+.sb-flow .sb-step-v { orphans: 2; widows: 2; }
 /* Under a table part there is no row to belong to, so the note is a box of its own. */
 :is(.sb-flow, .sb-snipview) .sb-snip-part > .sb-step-note.is-open {
   border: 1px solid var(--sb-rule);
