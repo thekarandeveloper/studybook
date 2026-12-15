@@ -247,7 +247,8 @@ function stepNote(el: HTMLElement, pre: HTMLElement, live: boolean, changed: () 
   btn.type = 'button';
   btn.setAttr('aria-expanded', 'false');
   btn.setAttr('aria-label', why ? 'Why, and the code' : 'The code');
-  setIcon(btn, 'info');
+  btn.createSpan({ cls: 'sb-step-info-t', text: why ? 'Why' : 'Code' });
+  setIcon(btn.createSpan({ cls: 'sb-step-info-i' }), 'chevron-down');
   if (isPart) row.appendChild(btn);
   else el.querySelector('.sb-step-text')!.after(btn);
 
@@ -268,11 +269,11 @@ function stepNote(el: HTMLElement, pre: HTMLElement, live: boolean, changed: () 
   else el.appendChild(note);
   if (!live) return;
 
-  btn.onclick = e => {
-    e.stopPropagation();
+  const toggle = () => {
     const open = !note.hasClass('is-open');
     note.toggleClass('is-open', open);
     btn.toggleClass('is-open', open);
+    row.toggleClass('is-open', open);
     btn.setAttr('aria-expanded', open ? 'true' : 'false');
     const list = note.querySelector<HTMLElement>('.sb-step-lines');
     if (open && list && !list.childElementCount) {
@@ -292,6 +293,19 @@ function stepNote(el: HTMLElement, pre: HTMLElement, live: boolean, changed: () 
     }
     changed();
   };
+  btn.onclick = e => { e.stopPropagation(); toggle(); };
+  // The whole instruction opens its note, not only the button: it is one row, not a line
+  // of text with a control stuck on the end. Not a link, not the note itself, and not the
+  // end of selecting some words.
+  if (!isPart) {
+    el.addEventListener('click', e => {
+      const t = e.target as HTMLElement;
+      if (t.closest('a, button, .sb-step-note')) return;
+      if ((el.win.getSelection()?.toString() || '').trim()) return;
+      e.stopPropagation();
+      toggle();
+    });
+  }
 }
 
 /**

@@ -173,17 +173,29 @@ export class SnippetView extends Modal {
     const scroll = pane?.scrollTop ?? 0;
     const plan = (this.livePlan() ?? this.plan).cloneNode(true) as HTMLElement;
     plan.querySelectorAll('button:not(.sb-snip-num, .sb-step-info)').forEach(el => el.remove());
-    // The info buttons open the reason here too; the code is on the right already.
+    // The info buttons open the reason here too; the code is on the right already. As on
+    // the page, the whole instruction opens it.
     for (const btn of Array.from(plan.querySelectorAll<HTMLElement>('.sb-step-info'))) {
-      btn.onclick = e => {
-        e.stopPropagation();
-        const row = btn.closest('.sb-step');
-        const note = row?.hasClass('sb-snip-label') ? row.closest('.sb-snip-part')?.querySelector(':scope > .sb-step-note') : row?.querySelector(':scope > .sb-step-note');
-        if (!note) return;
+      const row = btn.closest<HTMLElement>('.sb-step');
+      if (!row) continue;
+      const note = row.hasClass('sb-snip-label') ? row.closest('.sb-snip-part')?.querySelector<HTMLElement>(':scope > .sb-step-note') : row.querySelector<HTMLElement>(':scope > .sb-step-note');
+      if (!note) continue;
+      const toggle = () => {
         const open = !note.hasClass('is-open');
         note.toggleClass('is-open', open);
         btn.toggleClass('is-open', open);
+        row.toggleClass('is-open', open);
       };
+      btn.onclick = e => { e.stopPropagation(); toggle(); };
+      if (row.tagName === 'LI') {
+        row.addEventListener('click', e => {
+          const t = e.target as HTMLElement;
+          if (t.closest('a, button, .sb-step-note')) return;
+          if ((row.win.getSelection()?.toString() || '').trim()) return;
+          e.stopPropagation();
+          toggle();
+        });
+      }
     }
     this.stepsHost.empty();
     this.stepsHost.appendChild(plan);

@@ -212,8 +212,8 @@ test('a snippet keeps its code clipped on the page, and runs on over a break', (
 test('a step note and its button are one size everywhere, and a flow tree never runs wide', () => {
   const btn = css.match(/button\.sb-step-info \{[\s\S]{0,500}?\}/);
   assert.ok(btn);
-  assert.match(btn[0], /width: 22px/);
   assert.match(btn[0], /height: 22px/);
+  assert.match(btn[0], /font-size: 11px/);
   assert.match(css, /\.sb-flow \.sb-step-lines \{[\s\S]{0,120}font-size: 12px/);
   assert.match(css, /\.is-flow pre \{ overflow-x: auto; max-width: 100%; \}/);
 });
