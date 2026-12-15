@@ -331,6 +331,8 @@ export class ReaderView extends ItemView {
   }
 
   async onClose() {
+    // The page this book was left on, saved now rather than in a moment that never comes.
+    this.savePosition();
     if (this.undoFloat) {
       const at = this.here();
       this.undoFloat();
@@ -409,7 +411,7 @@ export class ReaderView extends ItemView {
 
   private nothingEl: HTMLElement | null = null;
 
-  private async loadBook(keep?: { id: string; local: number }) {
+  private async loadBook(keep?: { id: string; local: number; block?: number }) {
     const gen = ++this.generation;
     // A count of the old book's pages is no use for the new one.
     this.measureGen++;
@@ -443,9 +445,17 @@ export class ReaderView extends ItemView {
     let pos: Pos = { entry: 0, local: 0 };
     if (want) {
       const i = this.nearestEntry(want.id);
-      pos = { entry: i, local: i === this.entryIndex.get(want.id) ? want.local : 0 };
-      // The page inside a note only means something once the note is laid out.
-      if (pos.local > 0 && this.geo) await this.ensureFlow(pos.entry);
+      const same = i === this.entryIndex.get(want.id);
+      pos = { entry: i, local: same ? want.local : 0 };
+      const block = same && 'block' in want ? want.block : undefined;
+      // The page inside a note only means something once the note is laid out. The block
+      // that was at the top of the page is what is looked for, because the page it is on
+      // moves when the window, the font or the note itself has changed since.
+      if ((pos.local > 0 || (block ?? 0) > 0) && this.geo) {
+        await this.ensureFlow(pos.entry);
+        const f = this.flows.get(want.id);
+        if (block !== undefined && block >= 0 && f?.rendered) pos.local = pageOfBlock(f, block, this.geo.pageW);
+      }
     }
     if (gen !== this.generation) return;
     this.rebuildMap();
@@ -3016,10 +3026,12 @@ export class ReaderView extends ItemView {
 
   savePosition() {
     const e = this.entries[this.pos.entry];
-    if (!e) return;
+    if (!e || !this.book) return;
     const b = this.plugin.book(this.root);
-    if (b.position?.id === e.id && b.position.local === this.pos.local) return;
-    b.position = { id: e.id, local: this.pos.local };
+    const at = this.captureAnchor();
+    const block = at && at.block >= 0 ? at.block : undefined;
+    if (b.position?.id === e.id && b.position.local === this.pos.local && b.position.block === block) return;
+    b.position = { id: e.id, local: this.pos.local, ...(block === undefined ? {} : { block }) };
     this.plugin.data.lastBook = this.root;
     this.plugin.save();
   }

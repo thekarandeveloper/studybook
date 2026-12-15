@@ -103,7 +103,9 @@ export interface FloatSettings {
 export interface BookState {
   exclude: string[];
   order: string[];
-  position?: { id: string; local: number };
+  /** Where the book was left: the note, its page, and the block at the top of that page,
+   *  which finds the same words again when the pages come out another size. */
+  position?: { id: string; local: number; block?: number };
   /**
    * The paper this one book is read on. A book made as a notebook stays a notebook
    * without making every other book one, and the app's own setting is what a book
@@ -436,6 +438,8 @@ export default class StudyBookPlugin extends Plugin {
 
   onunload() {
     this.unloading = true;
+    // Every open book keeps the page it is on, even one turned a moment ago.
+    for (const v of this.views()) v.savePosition();
     void this.vcs?.flush();
     if (this.statusTimer !== null) window.clearTimeout(this.statusTimer);
     if (this.saveTimer !== null) { window.clearTimeout(this.saveTimer); void this.saveData(this.data); void this.writeBackup(); }
