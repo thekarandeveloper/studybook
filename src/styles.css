@@ -3293,7 +3293,7 @@ body.sb-fs .sb-turn-bare { background: #000; }
 .sb-rename-modal .sb-rename-hint { min-height: 1.4em; margin-top: 6px; font-size: 12px; color: var(--text-error); }
 
 /* ── the handwriting face, all the way through ───────────────────────────
- * Code is written by hand too, inline code underlined rather than boxed. Diagrams are
+ * Code blocks are written by hand too; inline code stays a chip in the code face. Diagrams are
  * drawn in pencil: every line and box given a slight wobble, their words in the hand, and
  * their boxes in soft colours, a different one for each. */
 
@@ -3301,16 +3301,6 @@ body.sb-fs .sb-turn-bare { background: #000; }
   --sb-d4: #fce7f3; --sb-d4s: #db4b97; --sb-d5: #ede9fe; --sb-d5s: #8b5cf6; --sb-d6: #ccfbf1; --sb-d6s: #12a594; }
 .theme-dark .sb-root { --sb-d1: #1e3354; --sb-d2: #1d3b2a; --sb-d3: #3d3215; --sb-d4: #44203a; --sb-d5: #2f2850; --sb-d6: #143b37; }
 
-.sb-root.sb-font-hand .sb-flow :not(pre) > code {
-  font-family: var(--sb-face);
-  font-size: 1em;
-  background: none;
-  padding: 0;
-  border-radius: 0;
-  color: inherit;
-  /* Underlined in the same ink as the words it is under. */
-  border-bottom: 1.5px solid currentColor;
-}
 .sb-root.sb-font-hand .sb-flow pre, .sb-root.sb-font-hand .sb-flow pre > code { font-family: var(--sb-face); letter-spacing: 0; }
 
 .sb-root.sb-font-hand .sb-flow { --font-mermaid: 'StudyBook Kalam', 'Kalam', 'Bradley Hand', cursive; }
@@ -3927,10 +3917,12 @@ button.sb-step-info.is-open .sb-step-info-i { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .sb-step-info-i { transition: none; } }
 /* The words of a step: a little more air between their lines, and a name from the code
    set as code, in the code face on a faint chip, so it stands apart from the sentence
-   around it instead of being one more underlined word in the hand. Plain inline code in
-   the handwriting face is underlined; inside a plan it is always a chip. */
+   around it instead of being one more underlined word in the hand. The same chip is used
+   for inline code everywhere on the page, headings and answers included. */
 :is(.sb-flow .sb-snip, .sb-snipview) .callout-content li { line-height: 1.6; }
 :is(.sb-flow .sb-snip, .sb-snipview) .callout-content li + li { margin-top: 0.3em; }
+.sb-root .sb-flow :not(pre) > code,
+.sb-root.sb-font-hand .sb-flow :not(pre) > code,
 .sb-root :is(.sb-flow .sb-snip, .sb-snipview) .callout-content :not(pre) > code,
 .sb-root.sb-font-hand :is(.sb-flow .sb-snip, .sb-snipview) .callout-content :not(pre) > code,
 .sb-snipview .callout-content :not(pre) > code {
