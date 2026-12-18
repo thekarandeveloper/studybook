@@ -22,7 +22,7 @@ import { RenameModal } from './ui/rename.ts';
 import { History, type Data as HistoryData, type Step, type Store } from './core/history.ts';
 import { buildBook } from './core/book.ts';
 import { mergeLists, mergeMaps, remapMoved } from './core/remap.ts';
-import { handleUri, STATUS_FILE, StudyBookApi, type Trouble } from './ui/api.ts';
+import { CONTENTS_FILE, handleUri, STATUS_FILE, StudyBookApi, type Trouble } from './ui/api.ts';
 import type { Ink, InkColor, InkStore } from './core/ink.ts';
 import { ASK_DEFAULTS, buildPrompt, carryOn, cleanGloss, earlierTurns, cliArgs, contextFor, fingerprint, followUp, GLOSS, GLOSS_SYSTEM, putAsk, readResult, SYSTEM, trailOf, uuid, type Ask, type AskKind, type AskSettings, type Asks } from './core/ask.ts';
 import { cliPath, runClaude, wasStopped } from './core/claude.ts';
@@ -416,9 +416,10 @@ export default class StudyBookPlugin extends Plugin {
       // waits for the book to be up: `git init` on a large vault takes a moment, and
       // nothing about it is worth a slower start.
       window.setTimeout(() => void this.vcs.setup(), 4_000);
-      this.registerEvent(this.app.vault.on('create', f => { this.market.notesChanged(); this.vcs.noteChanged(f.path); if (this.recordChanged(f.path)) return; this.vaultChanged(f); }));
+      this.registerEvent(this.app.vault.on('create', f => { this.market.notesChanged(); this.statusSoon(); this.vcs.noteChanged(f.path); if (this.recordChanged(f.path)) return; this.vaultChanged(f); }));
       this.registerEvent(this.app.vault.on('delete', f => {
         this.index.forget(f.path);
+        this.statusSoon();
         this.market.notesChanged();
         // A note deleted is a version too: it is the one change somebody most wants back.
         this.vcs.noteChanged(f.path);
@@ -426,11 +427,11 @@ export default class StudyBookPlugin extends Plugin {
         this.vaultChanged(f);
         this.views().forEach(v => v.deleted(f.path));
       }));
-      this.registerEvent(this.app.vault.on('rename', (f, old) => { this.market.notesChanged(); this.vcs.noteRenamed(old, f.path); this.recordChanged(old); this.renamed(f, old); }));
+      this.registerEvent(this.app.vault.on('rename', (f, old) => { this.market.notesChanged(); this.statusSoon(); this.vcs.noteRenamed(old, f.path); this.recordChanged(old); this.renamed(f, old); }));
       this.registerEvent(this.app.vault.on('modify', f => {
         if (!(f instanceof TFile)) return;
         if (this.recordChanged(f.path)) return;
-        if (f.extension === 'md') { this.market.notesChanged(); this.vcs.noteChanged(f.path); this.views().forEach(v => v.fileModified(f)); }
+        if (f.extension === 'md') { this.market.notesChanged(); this.vcs.noteChanged(f.path); this.views().forEach(v => v.fileModified(f)); this.statusSoon(); }
         else if (f.extension === 'canvas') this.views().forEach(v => v.structureChanged());
       }));
     });
@@ -523,6 +524,22 @@ export default class StudyBookPlugin extends Plugin {
       await a.write(STATUS_FILE, JSON.stringify(this.api.status(), null, 2));
     } catch (e) {
       console.warn('StudyBook: could not write .studybook/status.json', e);
+    }
+    await this.writeContents();
+  }
+
+  // The contents file changes only when a book, a note, a heading or a tick does, so it is
+  // written only then: an app watching it (Life) reads a change as news.
+  private lastContents = '';
+  async writeContents() {
+    try {
+      const c = await this.api.contents();
+      const body = JSON.stringify({ ...c, written: '' });
+      if (body === this.lastContents) return;
+      this.lastContents = body;
+      await this.app.vault.adapter.write(CONTENTS_FILE, JSON.stringify(c));
+    } catch (e) {
+      console.warn('StudyBook: could not write .studybook/contents.json', e);
     }
   }
 

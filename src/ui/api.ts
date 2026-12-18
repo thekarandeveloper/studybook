@@ -22,6 +22,9 @@ import { addStats, fileStats, isDone, WHOLE, type Stats } from '../core/progress
 
 export const API_VERSION = 1;
 export const STATUS_FILE = '.studybook/status.json';
+/** Every book's notes and headings with their ticks, for an app outside Obsidian that keeps
+ *  its own tasks in step with them (Life does: see docs/API.md, "The contents file"). */
+export const CONTENTS_FILE = '.studybook/contents.json';
 
 export interface BookInfo {
   /** The folder the book is made of. '' is the whole vault. */
@@ -36,6 +39,14 @@ export interface BookInfo {
 
 export interface TopicInfo { heading: string; level: number; done: boolean }
 export interface NoteInfo { path: string; title: string; done: number; topics: number }
+
+/** A heading as the contents file lists it: `key` is its stable id inside the note, the
+ *  same one a tick is kept under, so a renamed heading is still recognised. */
+export interface ContentsTopic { heading: string; key: string; level: number; done: boolean }
+/** `done` is true when every topic of the note is ticked (a note with no headings: when it is). */
+export interface ContentsNote { path: string; title: string; done: boolean; topics: ContentsTopic[] }
+export interface ContentsBook { root: string; title: string; archived: boolean; notes: ContentsNote[] }
+export interface Contents { version: number; written: string; books: ContentsBook[] }
 
 export interface Where {
   root: string;
@@ -169,6 +180,26 @@ export class StudyBookApi {
     if (market) out.market = market;
     if (this.plugin.trouble) out.trouble = this.plugin.trouble;
     return out;
+  }
+
+  /** Every book, every note in reading order, every heading, each with its tick. Read
+   *  from the heading index rather than its cache, so a note not opened yet is whole too. */
+  async contents(): Promise<Contents> {
+    const p = this.plugin.data.progress;
+    const books: ContentsBook[] = [];
+    for (const b of this.books()) {
+      const notes: ContentsNote[] = [];
+      for (const f of this.filesOf(b.root)) {
+        const hs = await this.headingsNow(f.path);
+        const st = fileStats(p, f.path, hs);
+        notes.push({
+          path: f.path, title: f.title || f.name, done: st.total > 0 && st.done === st.total,
+          topics: hs.map(h => ({ heading: h.text, key: h.key, level: h.level, done: isDone(p, f.path, h.key) })),
+        });
+      }
+      books.push({ root: b.root, title: b.title, archived: b.archived, notes });
+    }
+    return { version: API_VERSION, written: new Date().toISOString(), books };
   }
 
   // ── doing ─────────────────────────────────────────────────────────────

@@ -10,7 +10,7 @@ There are three doors onto the same facts. Pick by where the caller runs.
 |---|---|
 | Another Obsidian plugin, Templater, DataviewJS | `app.plugins.plugins.studybook.api` |
 | A script, a shell, an agent that can open a URL | `obsidian://studybook?action=…` |
-| Anything that can only read files, Obsidian open or not | `.studybook/status.json` |
+| Anything that can only read files, Obsidian open or not | `.studybook/status.json`, and `.studybook/contents.json` for every heading |
 
 Nothing here writes to a note. StudyBook never edits your Markdown; ticks, highlights and
 drawings live in its own data. Every call that changes something goes through the same
@@ -165,6 +165,43 @@ keeps its own copy in memory and will overwrite yours.
 
 If you want to read the full picture rather than the summary, read
 `.studybook/data.json`. Its shape is `Data` in `src/main.ts`.
+
+---
+
+## 3a. The contents file
+
+`.studybook/contents.json`: every book, every note in reading order, and every heading with
+its tick. It is written with the status file, but only when something in it changed (a
+tick, a note, a heading), so a file watcher can read each new copy as news.
+
+```json
+{ "version": 1, "written": "…",
+  "books": [ { "root": "12. Projects", "title": "Projects", "archived": false,
+    "notes": [ { "path": "12. Projects/001-Proton Clone.md", "title": "Proton Clone", "done": false,
+      "topics": [ { "heading": "S01 Teardown", "key": "s01 teardown", "level": 1, "done": true } ] } ] } ] }
+```
+
+`key` is the heading's id inside the note, the one its tick is kept under. Match headings by
+`key`, not by text or position; ask for a tick by position (`heading=` in the URL), working the
+position out from the latest copy. A note's `done` is true when every topic is ticked. Ticking a
+heading ticks the headings under it.
+
+Like the status file it is a report: never write to it.
+
+### Life reads it
+
+Life (Karan's planner, `~/Documents/Life`) keeps a task in step with a book. A task's menu has
+**Link to a book**: a book makes the task's sub-tasks its chapters (notes), a chapter makes them
+its headings, the note's top level only. From then on:
+
+- a tick in Life is sent here as `obsidian://studybook?action=mark…` (whole note for a chapter,
+  `heading=<position>` for a heading), opened in the background;
+- a tick here reaches Life through this file: Life watches it and ticks or unticks the task;
+- a chapter or heading added to the book is added to the task; one renamed is renamed. One that
+  goes away is left in Life as it was: nothing a person ticked is deleted.
+
+A change to the shape of this file breaks Life. Change both together, and say so in both
+repos' notes.
 
 ---
 
