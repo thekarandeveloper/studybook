@@ -16,7 +16,7 @@ docs/DESIGN.md says why.
   the Study vault in iCloud (copied, not linked: iCloud does not sync symlinks).
 - Do not relaunch or drive the user's Obsidian; ask them to reload it.
 - Other plugins, scripts and agents talk to StudyBook through `plugin.api`, the
-  `obsidian://studybook?action=…` URL, and the `.studybook/status.json` report. That
+  `obsidian://studybook?do=…` URL (never `action` or `path`: both are Obsidian's own, see `docs/API.md`), and the `.studybook/status.json` report. That
   surface is documented in `docs/API.md`; keep the two in step when you change it.
 - Life (`~/Documents/Life`) keeps tasks in step with books: it reads `.studybook/contents.json`
   and ticks through the `mark` URL. Changing that file's shape, or what `mark` does, breaks

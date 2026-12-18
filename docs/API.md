@@ -9,7 +9,7 @@ There are three doors onto the same facts. Pick by where the caller runs.
 | Caller | Door |
 |---|---|
 | Another Obsidian plugin, Templater, DataviewJS | `app.plugins.plugins.studybook.api` |
-| A script, a shell, an agent that can open a URL | `obsidian://studybook?action=…` |
+| A script, a shell, an agent that can open a URL | `obsidian://studybook?do=…` |
 | Anything that can only read files, Obsidian open or not | `.studybook/status.json`, and `.studybook/contents.json` for every heading |
 
 Nothing here writes to a note. StudyBook never edits your Markdown; ticks, highlights and
@@ -102,22 +102,29 @@ returns them in that same order, so index 2 there is index 2 here.
 For anything that cannot run JavaScript inside Obsidian. On macOS:
 
 ```bash
-open "obsidian://studybook?action=open&root=2.%20DSA"
-open "obsidian://studybook?action=open&root=2.%20DSA&path=2.%20DSA/905-Binary%20Search.md&heading=4"
-open "obsidian://studybook?action=mark&path=1.%20Swift/014-Optionals.md&done=true&heading=2"
-open "obsidian://studybook?action=revise&on=true"
-open "obsidian://studybook?action=turn&by=1"
-open "obsidian://studybook?action=market"
-open "obsidian://studybook?action=market&refresh=true"
-open "obsidian://studybook?action=status"
+open "obsidian://studybook?do=open&root=2.%20DSA"
+open "obsidian://studybook?do=open&root=2.%20DSA&note=2.%20DSA/905-Binary%20Search.md&heading=4"
+open "obsidian://studybook?do=mark&note=1.%20Swift/014-Optionals.md&done=true&heading=2"
+open "obsidian://studybook?do=revise&on=true"
+open "obsidian://studybook?do=turn&by=1"
+open "obsidian://studybook?do=market"
+open "obsidian://studybook?do=market&refresh=true"
+open "obsidian://studybook?do=status"
 ```
 
-On Linux use `xdg-open`, on Windows `start`.
+On Linux use `xdg-open`, on Windows `start`. Add `&vault=Study` (the vault's folder name)
+when more than one vault is open.
 
-| action | takes | does |
+**`do` and `note`, never `action` and `path`.** Both of those are Obsidian's: it replaces
+`action` with the handler's name, so the plugin never sees `open` or `mark`, and it reads `path`
+as a file on disk to choose the vault, so a vault-relative path stops the URL with
+"Vault not found" before StudyBook runs. Until 2026-12-18 this page said `action` and `path`,
+and no URL that used them ever worked.
+
+| do | takes | does |
 |---|---|---|
-| `open` | `root`, optional `path`, optional `heading` | opens a book, at a note, at a heading |
-| `mark` | `path`, `done` (default true), optional `heading` | ticks or unticks |
+| `open` | `root`, optional `note`, optional `heading` | opens a book, at a note, at a heading |
+| `mark` | `note`, `done` (default true), optional `heading` | ticks or unticks |
 | `revise` | optional `on` | revise mode on, off, or toggled |
 | `turn` | optional `by` (default 1) | turns pages |
 | `market` | optional `refresh` | opens the Job tab of the contents, or reads the market again |
@@ -194,7 +201,7 @@ Life (Karan's planner, `~/Documents/Life`) keeps a task in step with a book. A t
 **Link to a book**: a book makes the task's sub-tasks its chapters (notes), a chapter makes them
 its headings, the note's top level only. From then on:
 
-- a tick in Life is sent here as `obsidian://studybook?action=mark…` (whole note for a chapter,
+- a tick in Life is sent here as `obsidian://studybook?do=mark…` (whole note for a chapter,
   `heading=<position>` for a heading), opened in the background;
 - a tick here reaches Life through this file: Life watches it and ticks or unticks the task;
 - a chapter or heading added to the book is added to the task; one renamed is renamed. One that

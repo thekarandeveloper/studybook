@@ -278,12 +278,17 @@ export class StudyBookApi {
 // ── the door for things outside Obsidian ────────────────────────────────
 
 /**
- * `obsidian://studybook?action=…`. Every action answers by rewriting
+ * `obsidian://studybook?do=…`. Every action answers by rewriting
  * `.studybook/status.json`, so the caller reads the result from a file rather than needing
  * anything back from the URL.
  *
- *   open    &root=2.%20DSA[&path=…][&heading=3]
- *   mark    &path=…&done=true|false[&heading=3]
+ * Two names are Obsidian's, not ours: it overwrites `action` with the handler's own name
+ * ("studybook"), and it reads `path` as a file on disk to find the vault, so a vault-relative
+ * path there fails with "Vault not found" before the plugin sees anything. The action is
+ * `do` and the note is `note`; the old names are still read where Obsidian lets them through.
+ *
+ *   open    &root=2.%20DSA[&note=…][&heading=3]
+ *   mark    &note=…&done=true|false[&heading=3]
  *   revise  [&on=true|false]
  *   turn    [&by=1]
  *   market  [&refresh=true]
@@ -296,15 +301,17 @@ export function handleUri(plugin: StudyBookPlugin, params: Record<string, string
   const bool = (v: string | undefined, fallback: boolean) =>
     v === undefined ? fallback : v !== 'false' && v !== '0' && v !== 'off';
   const num = (v: string | undefined) => (v === undefined || v === '' ? undefined : Number(v));
+  const act = params.do || (params.action !== 'studybook' ? params.action : '');
+  const note = params.note ?? params.path;
 
-  switch (params.action) {
+  switch (act) {
     case 'open':
       if (params.root === undefined) return say('open needs a root');
-      void api.open(params.root, params.path || undefined, num(params.heading)).then(after);
+      void api.open(params.root, note || undefined, num(params.heading)).then(after);
       return;
     case 'mark':
-      if (!params.path) return say('mark needs a path');
-      void api.mark(params.path, bool(params.done, true), num(params.heading)).then(after);
+      if (!note) return say('mark needs a note');
+      void api.mark(note, bool(params.done, true), num(params.heading)).then(after);
       return;
     case 'revise':
       api.revise(params.on === undefined ? undefined : bool(params.on, true));
@@ -322,7 +329,7 @@ export function handleUri(plugin: StudyBookPlugin, params: Record<string, string
       after();
       return;
     default:
-      say(`no such action: ${params.action || '(none)'}`);
+      say(`no such action: ${act || '(none)'}`);
   }
 }
 
