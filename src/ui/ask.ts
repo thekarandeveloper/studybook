@@ -16,7 +16,7 @@ import { MarkdownRenderer, Menu, Notice, setIcon } from 'obsidian';
 import { confirm } from './confirm.ts';
 import { describe, locate, snapToWords } from '../core/anchors.ts';
 import { MODELS, modelName, newAskId, uuid, wantsEdit, type Ask, type Model } from '../core/ask.ts';
-import { shapeOf, type EditPlan } from '../core/edit.ts';
+import { hasChange, shapeOf, type EditPlan, type NewChapter } from '../core/edit.ts';
 import { stillness } from './win.ts';
 import { parseName } from '../core/names.ts';
 import { joinPath, onDesktop, tempDir, wasStopped, writeFile } from '../core/claude.ts';
@@ -920,6 +920,80 @@ export class AskBar {
   // What the chapter would become: every change, the words out and the words in, and one
   // button to make it so. Nothing is written until that button is pressed.
   private drawPlan(plan: EditPlan) {
+    if (plan.edits.length) this.drawEdits(plan);
+    for (const ch of plan.chapters || []) this.drawChapter(plan, ch);
+    if (plan.book) this.drawBookAsk(plan, plan.book.topic);
+  }
+
+  /** What is left of a plan once one part of it was taken or let go: nothing, or the rest. */
+  private settle(plan: EditPlan) {
+    this.plan = hasChange(plan) ? plan : null;
+    if (!this.plan) this.planTo = null;
+    this.drawThread();
+  }
+
+  /** A chapter of its own: its name, where it goes, the chapter as it will read, and one
+   *  button to make the note. Nothing is written until it is pressed. */
+  private drawChapter(plan: EditPlan, ch: NewChapter) {
+    const h = this.here;
+    if (!h) return;
+    const card = this.threadEl.createDiv({ cls: 'sb-edit is-new' });
+    const head = card.createDiv({ cls: 'sb-edit-head' });
+    setIcon(head.createSpan({ cls: 'sb-edit-i' }), 'file-plus');
+    head.createSpan({ cls: 'sb-edit-shape', text: `New chapter: ${ch.title}` });
+    card.createDiv({ cls: 'sb-edit-where', text: ch.after ? `Read after ${ch.after.replace(/\.md$/i, '')}` : 'At the end of the book' });
+    const md = card.createDiv({ cls: 'sb-edit-body is-preview' }).createDiv({ cls: 'sb-edit-md markdown-rendered' });
+    void MarkdownRenderer.render(this.view.app, ch.text, md, h.passage.path, this.view);
+    const acts = card.createDiv({ cls: 'sb-ask-acts' });
+    const add = acts.createEl('button', { cls: 'sb-ask-act is-go', attr: { type: 'button' } });
+    setIcon(add.createSpan({ cls: 'sb-ask-act-i' }), 'check');
+    add.createSpan({ text: 'Add the chapter' });
+    add.onclick = async () => {
+      if (this.busy) return;
+      this.busy = true;
+      acts.addClass('is-busy');
+      try {
+        const file = await this.view.plugin.addChapter(h.passage.path, ch);
+        // Opened on once the book is laid out again with it in; before that it has no pages.
+        this.view.showOnceIn(file.path);
+        new Notice(`${ch.title} is in the book.`);
+        plan.chapters = (plan.chapters || []).filter(c => c !== ch);
+      } catch (e) {
+        new Notice(`StudyBook: ${e instanceof Error ? e.message : String(e)}`);
+      } finally {
+        this.busy = false;
+        acts.removeClass('is-busy');
+        this.settle(plan);
+      }
+    };
+    const no = acts.createEl('button', { cls: 'sb-ask-act', attr: { type: 'button' } });
+    setIcon(no.createSpan({ cls: 'sb-ask-act-i' }), 'x');
+    no.createSpan({ text: 'Leave it' });
+    no.onclick = () => { plan.chapters = (plan.chapters || []).filter(c => c !== ch); this.settle(plan); };
+  }
+
+  /** A whole new book: planned the way any book is, with them, starting from the topic. */
+  private drawBookAsk(plan: EditPlan, topic: string) {
+    const card = this.threadEl.createDiv({ cls: 'sb-edit is-new' });
+    const head = card.createDiv({ cls: 'sb-edit-head' });
+    setIcon(head.createSpan({ cls: 'sb-edit-i' }), 'book-plus');
+    head.createSpan({ cls: 'sb-edit-shape', text: `New book: ${topic}` });
+    const acts = card.createDiv({ cls: 'sb-ask-acts' });
+    const go = acts.createEl('button', { cls: 'sb-ask-act is-go', attr: { type: 'button' } });
+    setIcon(go.createSpan({ cls: 'sb-ask-act-i' }), 'check');
+    go.createSpan({ text: 'Plan the book' });
+    go.onclick = () => {
+      this.view.plugin.newBook('', { wish: { topic }, why: {}, from: 'Asked for from the book' });
+      plan.book = undefined;
+      this.settle(plan);
+    };
+    const no = acts.createEl('button', { cls: 'sb-ask-act', attr: { type: 'button' } });
+    setIcon(no.createSpan({ cls: 'sb-ask-act-i' }), 'x');
+    no.createSpan({ text: 'Leave it' });
+    no.onclick = () => { plan.book = undefined; this.settle(plan); };
+  }
+
+  private drawEdits(plan: EditPlan) {
     const h = this.here;
     if (!h) return;
     const card = this.threadEl.createDiv({ cls: 'sb-edit' });
@@ -957,7 +1031,7 @@ export class AskBar {
     const no = acts.createEl('button', { cls: 'sb-ask-act', attr: { type: 'button' } });
     setIcon(no.createSpan({ cls: 'sb-ask-act-i' }), 'x');
     no.createSpan({ text: 'Leave it' });
-    no.onclick = () => { this.plan = null; this.planTo = null; this.drawThread(); };
+    no.onclick = () => { plan.edits = []; this.settle(plan); };
   }
 
   /** One change, as the note reads now and as it would read. Removed words are shown
@@ -993,7 +1067,10 @@ export class AskBar {
       const to = this.planTo;
       const r = await this.view.plugin.applyToNote(to ? to.path : h.passage.path, plan.edits);
       if (r.done.length) {
-        this.plan = null; this.planTo = null;
+        // A chapter or a book offered with the change is still there to say yes to.
+        plan.edits = [];
+        this.plan = hasChange(plan) ? plan : null;
+        if (!this.plan) this.planTo = null;
         const others = to ? to.used - 1 : 0;
         new Notice(r.missed.length
           ? `${r.done.length} change${r.done.length === 1 ? '' : 's'} made, ${r.missed.length} did not fit the ${to ? 'record' : 'note'} any more.`
@@ -1112,7 +1189,7 @@ export class AskBar {
         // switch is the reader's, and a card offering to rewrite the note under it would
         // be the one thing they did not ask for. The line it came with is the answer, and
         // the actions under it offer to turn editing on and do it.
-        this.plan = this.editing && r.plan && r.plan.edits.length ? r.plan : null;
+        this.plan = this.editing && hasChange(r.plan) ? r.plan : null;
         // A plan is kept as the line that says what it does, so the thread reads as a
         // conversation and not as a wall of json when it is opened again tomorrow.
         h.ask.turns[h.ask.turns.length - 1].a = r.plan ? r.plan.why : r.text;

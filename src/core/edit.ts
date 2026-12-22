@@ -13,9 +13,31 @@ export interface Edit {
   replace: string;
 }
 
+/** A chapter of its own: a new note in the same folder, read right after `after`. */
+export interface NewChapter {
+  title: string;
+  /** The file name of the chapter it is read after, as the list it was given names it.
+   *  Empty: at the end of the book. */
+  after: string;
+  text: string;
+}
+
+/** A new book asked for from inside one: what it is about, to plan as any book is planned. */
+export interface NewBookAsk {
+  topic: string;
+}
+
 export interface EditPlan {
   why: string;
   edits: Edit[];
+  /** New notes, made beside this one. Never written over a note that is there. */
+  chapters?: NewChapter[];
+  book?: NewBookAsk;
+}
+
+/** Whether a plan has anything in it to say yes to. */
+export function hasChange(plan: EditPlan | null): plan is EditPlan {
+  return !!plan && (plan.edits.length > 0 || !!plan.chapters?.length || !!plan.book);
 }
 
 /**
@@ -82,6 +104,9 @@ export interface EditContext {
    *  answer about the chapter at all — and it must not rewrite them here, because they are
    *  not in this file and changing them would change every other book too. */
   shared?: string;
+  /** The chapters of the book this note is in, by file name, in reading order: where a new
+   *  chapter can go. */
+  chapters?: string[];
 }
 
 /** What the shared lines hold, and the one rule about them. */
@@ -116,6 +141,7 @@ export function buildEditPrompt(note: string, chapter: string, text: string, req
       ? `Earlier in this thread, which they may be referring back to:\n${fence}\n${about.earlier.trim()}\n${fence}`
       : '',
     about.shared?.trim() ? sharedBlock(about.shared.trim()) : '',
+    about.chapters?.length ? `The chapters of this book, in reading order (file names):\n${about.chapters.join('\n')}` : '',
     `They say: ${request.trim()}`,
   ].filter(Boolean).join('\n\n');
 }
@@ -179,10 +205,12 @@ export function parseEdits(out: string, most = 8): EditPlan | null {
       return null;
     }
   }
-  const o = raw as { why?: unknown; edits?: unknown };
-  if (!Array.isArray(o.edits)) return null;
+  const o = raw as { why?: unknown; edits?: unknown; chapters?: unknown; book?: unknown };
+  const chapters = chaptersIn(o.chapters);
+  const book = bookIn(o.book);
+  if (!Array.isArray(o.edits) && !chapters.length && !book) return null;
   const edits: Edit[] = [];
-  for (const e of o.edits) {
+  for (const e of Array.isArray(o.edits) ? o.edits : []) {
     const x = e as Record<string, unknown>;
     // The names a model reaches for when it does not use ours.
     const find = str(x.find) ?? str(x.old_str) ?? str(x.old) ?? str(x.search);
@@ -192,7 +220,30 @@ export function parseEdits(out: string, most = 8): EditPlan | null {
   }
   // No edits is still an answer: the reason says why nothing was changed, and that is
   // what is shown, rather than the json it came in.
-  return { why: typeof o.why === 'string' ? o.why.trim() : (edits.length ? 'Changed the note.' : 'Nothing was changed.'), edits: edits.slice(0, most) };
+  const plan: EditPlan = { why: typeof o.why === 'string' ? o.why.trim() : (edits.length || chapters.length || book ? 'Changed the note.' : 'Nothing was changed.'), edits: edits.slice(0, most) };
+  if (chapters.length) plan.chapters = chapters;
+  if (book) plan.book = book;
+  return plan;
+}
+
+/** New chapters in a reply: each needs a title and its words; at most three at a time. */
+function chaptersIn(v: unknown): NewChapter[] {
+  if (!Array.isArray(v)) return [];
+  const out: NewChapter[] = [];
+  for (const c of v) {
+    const x = (c || {}) as Record<string, unknown>;
+    const title = (str(x.title) ?? str(x.name) ?? '').trim();
+    const text = str(x.text) ?? str(x.body) ?? str(x.content) ?? '';
+    if (!title || !text.trim()) continue;
+    out.push({ title, after: (str(x.after) ?? '').trim(), text: text.trim() + '\n' });
+  }
+  return out.slice(0, 3);
+}
+
+function bookIn(v: unknown): NewBookAsk | undefined {
+  const x = (v || {}) as Record<string, unknown>;
+  const topic = (str(x.topic) ?? str(x.title) ?? '').trim();
+  return topic ? { topic } : undefined;
 }
 
 export interface Applied {
@@ -417,6 +468,22 @@ export const EDIT_SYSTEM = [
   'only under that heading. Where the text sent is part of a longer note, say so in `why`',
   'and change what is in front of you: never answer that the words are not in the note',
   'when what you were given is a part of it.',
+  '',
+  'A NEW CHAPTER. When they ask for a chapter, lesson or note of its own (alag chapter,',
+  'separate chapter, naya chapter), never put it into this note: give it in "chapters",',
+  'with no edits unless they also asked to change this note (a link to it, say):',
+  '{"why":"…","edits":[],"chapters":[{"title":"Actor and MainActor","after":"045-Structured Concurrency.md","text":"# Actor and MainActor\\n\\n…"}]}',
+  '- `title` is the chapter\'s name, without a number: the file is numbered for you.',
+  '- `after` is copied exactly from the list of this book\'s chapters: the one it belongs',
+  '  right after, where it fits in the order of the subject. Empty means the end.',
+  '- `text` is the whole chapter, written the way this note is written: the same heading',
+  '  levels, question style, tables, callouts and code fences. A full chapter, not a stub.',
+  '- If the list already has a chapter on it, say so in `why` and offer edits to that one',
+  '  only if they asked for more in it; never write the same chapter twice.',
+  '',
+  'A NEW BOOK. When they ask for a whole new book (naya book, a separate book on …), give',
+  'only {"why":"…","edits":[],"book":{"topic":"what it is about, in their words"}}. The',
+  'book is planned with them afterwards; never write its chapters here.',
   '',
   DIAGRAMS,
 ].join('\n');

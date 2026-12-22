@@ -212,3 +212,21 @@ test('an edit is only worth offering when its words are in the note exactly once
   assert.equal(onlyOnce('a b a', 'a'), false);
   assert.equal(onlyOnce('a b a', 'c'), false);
 });
+
+test('a reply can carry a chapter of its own and a new book, with no edits', async () => {
+  const { hasChange } = await import('../src/core/edit.ts');
+  const plan = parseEdits('{"why":"A chapter of its own","edits":[],"chapters":[{"title":"Actor and MainActor","after":"045-Structured Concurrency.md","text":"# Actor\\n\\nBody"}],"book":{"topic":"Combine"}}');
+  assert.ok(plan);
+  assert.equal(plan.edits.length, 0);
+  assert.deepEqual(plan.chapters, [{ title: 'Actor and MainActor', after: '045-Structured Concurrency.md', text: '# Actor\n\nBody\n' }]);
+  assert.deepEqual(plan.book, { topic: 'Combine' });
+  assert.equal(hasChange(plan), true);
+  // A chapter with no words, or none at all, is not a change.
+  assert.equal(hasChange(parseEdits('{"why":"x","edits":[],"chapters":[{"title":"Empty","text":"  "}]}')), false);
+  assert.equal(parseEdits('{"why":"x","chapters":[{"title":"T","text":"t"}]}')?.chapters?.length, 1);
+});
+
+test('the prompt lists the book\'s chapters when they are given', () => {
+  const p = buildEditPrompt('a.md', 'Q1', 'text', 'add a chapter', [], { chapters: ['001-A.md', '002-B.md'] });
+  assert.match(p, /chapters of this book, in reading order \(file names\):\n001-A\.md\n002-B\.md/);
+});

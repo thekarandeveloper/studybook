@@ -380,3 +380,14 @@ test('titleEcho: a note whose only heading is its own name still echoes', () => 
   assert.equal(titleEcho(parseHeadings('# Insurance\n\ntext\n'), 'Insurance'), 0);
   assert.equal(titleEcho([], 'Insurance'), null);
 });
+
+test('a new chapter is placed right after the one named, however it was named', async () => {
+  const { findAfter, placeAfter } = await import('../src/core/book.ts');
+  const sib = ['S/045-Structured Concurrency.md', 'S/046-Actors.md', 'S/047-Sendable.md', 'S/048-New.md'];
+  assert.equal(findAfter(sib, '045-Structured Concurrency.md'), sib[0]);
+  assert.equal(findAfter(sib, '046-actors'), sib[1]);
+  assert.equal(findAfter(sib, '047'), sib[2]);
+  assert.equal(findAfter(sib, 'Nothing like it'), null);
+  assert.deepEqual(placeAfter([], sib, sib[3], sib[0]), [sib[0], sib[3], sib[1], sib[2]]);
+  assert.deepEqual(placeAfter([], sib, sib[3], sib[2]), sib);
+});

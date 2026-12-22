@@ -131,3 +131,11 @@ test('a CLI that will not answer is explained, not just reported', () => {
   // What it says is for a reader, so it never reads as a stack trace.
   assert.ok(!whyNot('Invalid API key').includes('API key'));
 });
+
+test('a note added by hand is numbered on, as wide as the folder numbers', async () => {
+  const { numberAfter } = await import('../src/core/newbook.ts');
+  assert.equal(numberAfter(['001-Let vs Var.md', '047-Sendable.md']), '048');
+  assert.equal(numberAfter(['01-A.md', '09-B.md']), '10');
+  assert.equal(numberAfter([]), '01');
+  assert.equal(numberAfter(['2026-11-22.md', '03-C.md']), '04');
+});

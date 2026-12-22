@@ -15,12 +15,12 @@ import { AskBar } from './ui/ask.ts';
 import { NewBookModal, type BookSeed } from './ui/newbook.ts';
 import { StudyBookSettingTab } from './ui/settings.ts';
 import { LIBRARY_TYPE, LibraryView } from './ui/library.ts';
-import { buildNotePrompt, buildOutlinePrompt, KIND_LOOK, NOTE_SYSTEM, OUTLINE_SYSTEM, parseOutline, planFiles, safeName, bookFolder, nextNumber, type BookKind, type BookPlan, type BookWish, type Telling } from './core/newbook.ts';
+import { buildNotePrompt, buildOutlinePrompt, KIND_LOOK, NOTE_SYSTEM, OUTLINE_SYSTEM, parseOutline, planFiles, safeName, bookFolder, nextNumber, numberAfter, type BookKind, type BookPlan, type BookWish, type Telling } from './core/newbook.ts';
 import { PALETTE } from './ui/colors.ts';
 import { TEXT_SIZES } from './ui/geometry.ts';
 import { RenameModal } from './ui/rename.ts';
 import { History, type Data as HistoryData, type Step, type Store } from './core/history.ts';
-import { buildBook } from './core/book.ts';
+import { buildBook, findAfter, placeAfter, type BookNode } from './core/book.ts';
 import { mergeLists, mergeMaps, remapMoved } from './core/remap.ts';
 import { CONTENTS_FILE, handleUri, STATUS_FILE, StudyBookApi, type Trouble } from './ui/api.ts';
 import type { Ink, InkColor, InkStore } from './core/ink.ts';
@@ -30,7 +30,7 @@ import { spokenPath, voicesOf } from './core/audio.ts';
 import { readText, type Scan } from './core/disk.ts';
 import { arrange, importFiles, type ImportPlan } from './core/import.ts';
 import { dropBookmark, renameBookmarks, toggleBookmark, type Bookmark } from './core/bookmarks.ts';
-import { applyEdits, buildEditPrompt, chapterOf, CHAPTER_SYSTEM, EDIT_SYSTEM, noteForPrompt, onlyOnce, outline, parseEdits, slicesOfNote, wholeNote, type Edit, type EditPlan } from './core/edit.ts';
+import { applyEdits, buildEditPrompt, chapterOf, CHAPTER_SYSTEM, EDIT_SYSTEM, noteForPrompt, onlyOnce, outline, parseEdits, slicesOfNote, wholeNote, type Edit, type EditPlan, type NewChapter } from './core/edit.ts';
 import { KB_FOLDER, hideRules, knowledgeFolder } from './core/knowledge.ts';
 import { aboutFence, askLine, coverAsk, uncovered, CODE_ASK_SYSTEM, codeAskPrompt, hasSteps, insertSteps, readSteps, snippetsOf, STEPS_SYSTEM, stepsPrompt, type CodeQuestion, type Fence } from './core/snippets.ts';
 import { parseName } from './core/names.ts';
@@ -1182,6 +1182,8 @@ export default class StudyBookPlugin extends Plugin {
         earlier: fresh ? earlierTurns(ask.turns) : '',
         unchanged,
         shared: unchanged ? '' : shared,
+        // Where a chapter of its own could go: only when changing, and only with the note.
+        chapters: edit && !unchanged ? this.chaptersBeside(path).map(p => p.slice(p.lastIndexOf('/') + 1)) : [],
       });
       if (files.length) prompt += `\n\nThey attached ${files.length === 1 ? 'this file' : 'these files'}, read ${files.length === 1 ? 'it' : 'them'}:\n${files.join('\n')}`;
       return { prompt, withImage: files.length > 0, system: rules };
@@ -1377,6 +1379,48 @@ export default class StudyBookPlugin extends Plugin {
     }
     this.libraries().forEach(l => l.refreshSoon());
     return root;
+  }
+
+  /** The notes in the same folder as this one, in the order its book reads them. */
+  chaptersBeside(path: string): string[] {
+    const root = this.bookFor(path);
+    const conf = this.book(root);
+    const s = this.data.settings;
+    const book = buildBook(this.app.vault.getMarkdownFiles().map(f => f.path), { root, exclude: conf.exclude, alwaysSkip: s.alwaysSkip, knowledge: this.knowledge.where(), order: conf.order }, '');
+    const find = (nodes: BookNode[]): BookNode[] | null => {
+      if (nodes.some(n => n.path === path)) return nodes;
+      for (const n of nodes) {
+        const got = n.children.length ? find(n.children) : null;
+        if (got) return got;
+      }
+      return null;
+    };
+    return (find(book.nodes) || []).map(n => n.path);
+  }
+
+  /**
+   * A chapter of its own, asked for from the book: a new note beside `near`, numbered on
+   * from the folder and read right after the chapter it names. The order is the book's, as
+   * a note moved by hand is; no file is renamed. A note that is there is never written over.
+   */
+  async addChapter(near: string, ch: NewChapter): Promise<TFile> {
+    const folder = near.includes('/') ? near.slice(0, near.lastIndexOf('/')) : '';
+    const here = this.app.vault.getAbstractFileByPath(folder || '/');
+    const names = here instanceof TFolder ? here.children.map(c => c.name) : [];
+    const title = safeName(ch.title.replace(/^\d{1,3}[-_. ]+/, '')) || 'New chapter';
+    const at = (name: string) => `${folder ? `${folder}/` : ''}${numberAfter(names)}-${name}.md`;
+    let path = at(title);
+    for (let n = 2; this.app.vault.getAbstractFileByPath(path); n++) path = at(`${title} ${n}`);
+    const file = await this.app.vault.create(path, ch.text);
+    const siblings = this.chaptersBeside(path);
+    const after = ch.after ? findAfter(siblings.filter(p => p !== path), ch.after) : null;
+    if (after) {
+      const conf = this.book(this.bookFor(near));
+      conf.order = placeAfter(conf.order, siblings, path, after);
+      this.save();
+    }
+    this.views().forEach(v => v.structureChanged());
+    return file;
   }
 
   /** The changes, made to the note itself. Gives back the new text of what changed. */

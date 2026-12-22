@@ -192,6 +192,22 @@ export function nextNumber(names: string[]): string {
   return String(Math.min(top + 1, 99)).padStart(2, '0');
 }
 
+/**
+ * The number a note added to a folder by hand takes: one past the highest there, as wide as
+ * the widest number already used, so a folder numbered 001, 002 stays three digits. Up to
+ * three digits: a note called 2026-11-22 is a date, not a number.
+ */
+export function numberAfter(names: string[]): string {
+  let top = 0, width = 2;
+  for (const name of names) {
+    const m = /^(\d{1,3})[-_. ]/.exec(name);
+    if (!m) continue;
+    top = Math.max(top, Number(m[1]));
+    width = Math.max(width, m[1].length);
+  }
+  return String(top + 1).padStart(width, '0');
+}
+
 /** Reads the model's answer into a plan, or nothing if it is not one. */
 export function parseOutline(text: string): BookPlan | null {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(text);

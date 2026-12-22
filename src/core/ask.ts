@@ -162,6 +162,8 @@ export function wantsEdit(text: string): boolean {
     'replace', 'swap', 'convert', 'do it', 'now do', 'go ahead',
   ];
   if (verbs.some(v => t.startsWith(v) || t.includes(` ${v} `))) return true;
+  // A chapter or a book of its own is something to make, whatever verb comes with it.
+  if (/\b(new|another|separate|alag|naya|nayi|ek aur)\s+(chapter|book|note)\b/.test(t) || /^create\b/.test(t)) return true;
   // Hinglish, the way this gets typed in practice.
   return /\b(karo|kardo|kar do|karlo|kar lo|karde|kar de|krdo|kr do|likho|likh do|badlo|badal do|hatao|hata do|jodo|jod do|theek karo|chhota karo|bada karo|banao|bana do|lagao|laga do|dalo|daal do)\b/.test(t);
 }

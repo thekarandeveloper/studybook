@@ -198,3 +198,30 @@ export function resetOrder(order: string[], siblings: string[]): string[] {
   const set = new Set(siblings);
   return order.filter(p => !set.has(p));
 }
+
+/**
+ * Which of a folder's notes a new chapter goes after, from the name the model gave: the file
+ * name exactly, else the same name in any case or without its extension, else the one whose
+ * number it gave. Null when it names none of them.
+ */
+export function findAfter(siblings: string[], after: string): string | null {
+  const name = (p: string) => p.slice(p.lastIndexOf('/') + 1);
+  const bare = (s: string) => s.replace(/\.md$/i, '').trim().toLowerCase();
+  const want = bare(name(after));
+  if (!want) return null;
+  const exact = siblings.find(p => name(p) === after.trim());
+  if (exact) return exact;
+  const same = siblings.find(p => bare(name(p)) === want);
+  if (same) return same;
+  const num = /^(\d{1,3})(?=[-_. ]|$)/.exec(want)?.[1];
+  return num ? siblings.find(p => /^(\d{1,3})/.exec(name(p))?.[1] === num) ?? null : null;
+}
+
+/** The order with `path` moved to sit right after `after` among its siblings. */
+export function placeAfter(order: string[], siblings: string[], path: string, after: string): string[] {
+  const from = siblings.indexOf(path);
+  const to = siblings.indexOf(after);
+  if (from < 0 || to < 0 || path === after) return order;
+  const target = from > to ? to + 1 : to;
+  return moveInOrder(order, siblings, path, target - from);
+}

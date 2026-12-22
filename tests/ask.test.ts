@@ -255,3 +255,10 @@ test('a session that is begun is begun with an id of its own', () => {
   assert.ok(/catch \(e\) \{[\s\S]*?if \(wasStopped\(e\)\) throw e;[\s\S]*?ask\.session = uuid\(\);/.test(turnIn),
     'and a turn whose session was refused or has gone is asked again in a new one');
 });
+
+test('asking for a chapter or a book of its own is a change', async () => {
+  const { wantsEdit } = await import('../src/core/ask.ts');
+  assert.equal(wantsEdit('i want a totally separate chapter'), true);
+  assert.equal(wantsEdit('naya book banao on Combine'), true);
+  assert.equal(wantsEdit('create a chapter on actors'), true);
+});

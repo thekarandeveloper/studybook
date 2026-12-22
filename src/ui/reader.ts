@@ -4514,6 +4514,11 @@ export class ReaderView extends ItemView {
     })());
   }
 
+  /** A note just made, to open on once the book has been laid out again with it in. */
+  showOnceIn(path: string) {
+    this.target = path;
+  }
+
   structureChanged() {
     this.find?.invalidate();
     this.later('structure', 300, () => {
