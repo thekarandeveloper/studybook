@@ -250,7 +250,8 @@ test('a long thread is cut to its last turns, each clipped', () => {
 // that passage can never be asked at again, which is what happened.
 test('a session that is begun is begun with an id of its own', () => {
   const src = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
-  const turnIn = src.slice(src.indexOf('private async turnIn('), src.indexOf('private async turnIn(') + 1400);
+  const turnIn = src.slice(src.indexOf('private async turnIn('), src.indexOf('private async turnIn(') + 2200);
+  assert.match(turnIn, /if \(carry && ask\.rules !== rules\) carry = false;/, 'a session begun under other instructions is begun again');
   assert.match(turnIn, /if \(!carry\) \{\s*ask\.session = uuid\(\);/);
   assert.ok(/catch \(e\) \{[\s\S]*?if \(wasStopped\(e\)\) throw e;[\s\S]*?ask\.session = uuid\(\);/.test(turnIn),
     'and a turn whose session was refused or has gone is asked again in a new one');

@@ -38,6 +38,10 @@ export interface Ask {
   /** A fingerprint of the note as this session was last sent it, so a later turn sends the
    *  note again only when it has changed (see `fingerprint`). Belongs to `session`. */
   seen?: string;
+  /** A fingerprint of the instructions `session` was begun with. A resumed session keeps
+   *  the instructions it began with whatever is passed, so when StudyBook's own change
+   *  (an update that teaches it something new), the thread is begun again. */
+  rules?: string;
   turns: Turn[];
   created: number;
   updated: number;

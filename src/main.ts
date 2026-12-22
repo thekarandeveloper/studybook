@@ -1089,10 +1089,15 @@ export default class StudyBookPlugin extends Plugin {
     // thread can never be asked at again. A session that is begun here is therefore begun
     // with an id of its own, and the one the CLI answers with is what the next turn
     // resumes.
+    // A session begun under other instructions would answer by those: it is begun again,
+    // and a fresh turn is told what the thread already holds.
+    const rules = fingerprint(send(!carry).system);
+    if (carry && ask.rules !== rules) carry = false;
     if (!carry) {
       ask.session = uuid();
       ask.seen = undefined;
     }
+    ask.rules = rules;
     let out: string;
     try {
       out = await run(!carry);
