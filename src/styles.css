@@ -5104,6 +5104,16 @@ body.sb-snipview-open .sb-bar { opacity: 0; pointer-events: none; }
 /* The answer and everything that belongs to it line up under the name. Each block that
    writes a margin of its own says the gutter there too, because a shorthand later in this
    file would otherwise put it back to nothing. */
+/* What was said, both sides, can be selected and copied. Set here and not left to the
+   page: the panel sits outside the book's own pages, and in a floating window outside the
+   reader's leaf too, where Obsidian's own "nothing selectable" is what it would inherit. */
+.sb-root .sb-ask :is(.sb-ask-a, .sb-ask-q, .sb-edit-md, .sb-edit-line, .sb-edit-where, .sb-ask-allow-t),
+.sb-root .sb-ask :is(.sb-ask-a, .sb-ask-q, .sb-edit-md) * {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+.sb-root .sb-ask :is(.sb-ask-a, .sb-edit-md) :is(a, button) { cursor: pointer; }
 .sb-ask-a { margin-left: var(--sb-ask-gutter); }
 /* The answer as it is set. It is read standing at the page, so it is set like a note and
    not like a chat log: a dot of its own for each bullet, the words that are code in code,
