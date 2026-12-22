@@ -5,3 +5,4 @@ release/
 /styles.css
 # copied in by scripts/graphics.mjs from assets/fonts
 docs/images/src/kalam-700.woff2
+__pycache__/
