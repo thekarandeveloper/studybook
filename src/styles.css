@@ -7286,38 +7286,20 @@ span.sb-job-chip { padding: 2px 8px; border: 1px solid var(--background-modifier
   .sb-job-progress-fill { transition: none; }
 }
 
-/* Todoist: a token, then a project and a switch. */
-.sb-todo { margin: 4px 4px 10px; padding: 12px; border: 1px solid var(--background-modifier-border); border-radius: 10px; }
-.sb-todo-top { display: flex; align-items: center; gap: 10px; }
-.sb-todo-words { flex: 1; min-width: 0; }
-.sb-todo-t { color: var(--text-normal); font-size: var(--font-ui-small); font-weight: var(--font-semibold); }
-.sb-todo-d { margin-top: 2px; color: var(--text-muted); font-size: var(--font-ui-smaller); line-height: 1.4; }
-.sb-todo-form { display: flex; gap: 6px; margin-top: 10px; }
-.sb-todo-form .sb-todo-token { flex: 1; min-width: 0; }
-.sb-todo-help { margin-top: 6px; color: var(--text-faint); font-size: var(--font-ui-smaller); }
-.sb-todo-error, .sb-todo-status.is-error { color: var(--text-error); }
-.sb-todo-error { margin-top: 6px; font-size: var(--font-ui-smaller); }
-.sb-todo-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
-.sb-todo-label { flex: none; color: var(--text-muted); font-size: var(--font-ui-smaller); }
-.sb-todo-row .sb-todo-project { flex: 1; min-width: 0; }
-.sb-todo-foot { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
-.sb-todo-status { flex: 1; min-width: 0; color: var(--text-faint); font-size: var(--font-ui-smaller); }
-.sb-root button.sb-todo-sync { flex: none; width: 22px; height: 22px; padding: 0; cursor: pointer; }
-.sb-root button.sb-todo-sync .svg-icon { width: 13px; height: 13px; }
-.sb-todo-sync.is-running .svg-icon { animation: sb-job-spin 1s linear infinite; }
-.sb-root button.sb-todo-out {
-  flex: none;
-  height: auto;
-  padding: 1px 4px;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  color: var(--text-faint);
-  font-size: var(--font-ui-smaller);
-  cursor: pointer;
-}
-.sb-root button.sb-todo-out:hover { color: var(--text-error); }
-@media (prefers-reduced-motion: reduce) { .sb-todo-sync.is-running .svg-icon { animation: none; } }
+/* Sync with Life: a switch, the purpose and goal the jobs go to, how many a day. */
+.sb-life { margin: 4px 4px 10px; padding: 12px; border: 1px solid var(--background-modifier-border); border-radius: 10px; }
+.sb-life-top { display: flex; align-items: center; gap: 10px; }
+.sb-life-words { flex: 1; min-width: 0; }
+.sb-life-t { color: var(--text-normal); font-size: var(--font-ui-small); font-weight: var(--font-semibold); }
+.sb-life-d { margin-top: 2px; color: var(--text-muted); font-size: var(--font-ui-smaller); line-height: 1.4; }
+.sb-life-note { margin-top: 8px; color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.sb-life-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.sb-life-label { flex: none; width: 52px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.sb-life-row .sb-life-pick, .sb-life-row .sb-life-name { flex: 1; min-width: 0; }
+.sb-life-foot { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.sb-life-status { flex: 1; min-width: 0; color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.sb-root button.sb-life-sync { flex: none; width: 22px; height: 22px; padding: 0; cursor: pointer; }
+.sb-root button.sb-life-sync .svg-icon { width: 13px; height: 13px; }
 
 .sb-job-head { margin: 4px 4px 8px; padding: 8px; border-radius: 10px; background: var(--background-modifier-hover); }
 .sb-job-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }

@@ -19,5 +19,6 @@ docs/DESIGN.md says why.
   `obsidian://studybook?do=…` URL (never `action` or `path`: both are Obsidian's own, see `docs/API.md`), and the `.studybook/status.json` report. That
   surface is documented in `docs/API.md`; keep the two in step when you change it.
 - Life (`~/Documents/Life`) keeps tasks in step with books: it reads `.studybook/contents.json`
-  and ticks through the `mark` URL. Changing that file's shape, or what `mark` does, breaks
+  and ticks through the `mark` URL. It also files the jobs for you from `.studybook/jobs.json`,
+  and writes `places.json` (its purposes and goals) in its own folder for the Job tab to offer. Changing that file's shape, or what `mark` does, breaks
   Life: change both together (docs/API.md, "The contents file").

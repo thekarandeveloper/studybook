@@ -3,7 +3,7 @@
 
 import { TARGET_DEFAULT, type Target } from './insight.ts';
 import type { Keys } from './sources.ts';
-import { TODOIST_DEFAULTS, todoistSettings, type TodoistSettings } from './todoist.ts';
+import { LIFE_DEFAULTS, lifeSettings, type LifeSettings } from './life.ts';
 import { IOS_PROFILE, profileById, rolesOf, type RoleProfile } from './roles.ts';
 
 export interface MarketSettings {
@@ -36,8 +36,8 @@ export interface MarketSettings {
   /** A folder of the reader's own interview notes, read for their questions. */
   notesFolder: string;
   keys: Keys;
-  /** The jobs for you kept as tasks in a Todoist project. */
-  todoist: TodoistSettings;
+  /** The jobs for you kept as tasks in a goal of Life's. */
+  life: LifeSettings;
 }
 
 export const MARKET_DEFAULTS: MarketSettings = {
@@ -50,12 +50,13 @@ export const MARKET_DEFAULTS: MarketSettings = {
   research: false,
   notesFolder: '',
   keys: {},
-  todoist: { ...TODOIST_DEFAULTS },
+  life: { ...LIFE_DEFAULTS },
 };
 
 /** Settings as saved, with anything an older version did not have filled in. */
 export function marketSettings(raw: Partial<MarketSettings> | undefined): MarketSettings {
-  const r = raw || {};
+  // Todoist sync was here before Life took its place: what it kept is dropped
+  const { todoist: _gone, ...r } = (raw || {}) as Partial<MarketSettings> & { todoist?: unknown };
   const job = jobOf(r.job);
   const target = { ...TARGET_DEFAULT, ...(r.target || {}) };
   const roles = rolesOf(job);
@@ -70,7 +71,7 @@ export function marketSettings(raw: Partial<MarketSettings> | undefined): Market
     target,
     sources: { ...MARKET_DEFAULTS.sources, ...(r.sources || {}) },
     keys: { ...(r.keys || {}) },
-    todoist: todoistSettings(r.todoist),
+    life: lifeSettings(r.life),
   };
 }
 

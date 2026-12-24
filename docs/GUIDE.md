@@ -227,11 +227,13 @@ opens the goal box, where any job can be picked, as can the library's *Edit*.
 The first search shows as it goes, the boards answering one by one. After that the tab is
 the jobs: the chips at the top narrow them, *Jobs for you* says how ready you are for each
 and what to study for it, *Asked in interviews* has the questions by round.
-*Sync with Todoist*, at the top of the tab, takes your Todoist API token and a project of
-yours; with its switch on, every job for you is a task there, its title linking to the
-posting, due in three days (one, for a posting three weeks old). Off, those tasks are
-closed and leave the list; on again, they come back. A task you complete yourself counts
-as applied and stays done. It syncs after every read of the market.
+*Sync with Life*, at the top of the tab, lists Life's purposes and their goals: pick the
+purpose, then a goal of it or *New goal…* with a name, and how many jobs a day. With its
+switch on, Life makes a task for each job in that goal, its title linking to the posting,
+that many to a day from today and never more than three days ahead; more come as you apply
+or as postings close. Off, Life puts them in its bin; on again, they come back. A task you
+tick in Life counts as applied, and one you delete there is not wanted: neither comes back.
+It is sent after every read of the market, so the list is fresh each morning.
 What the market says about a topic is on the topic itself. In the contents a topic it wants
 carries a star, one to three by how much, and the share of matching jobs that ask for it;
 *Today* marks the five topics to read today. Click the star to open the lines from the

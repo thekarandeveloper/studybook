@@ -38,7 +38,7 @@ import type { GenerateRequest } from './ui/snippets.ts';
 import { marketSettings, MARKET_DEFAULTS, type MarketSettings } from './core/market/settings.ts';
 import { VersionStore } from './ui/vcs.ts';
 import { MarketService } from './ui/market.ts';
-import { TodoistSync } from './ui/todoist.ts';
+import { LifeSync } from './ui/life.ts';
 import { Knowledge } from './ui/kb.ts';
 
 
@@ -238,7 +238,7 @@ export default class StudyBookPlugin extends Plugin {
   market!: MarketService;
   /** The vault's versions: a commit for every change, and the way back to one. */
   vcs!: VersionStore;
-  todoist!: TodoistSync;
+  life!: LifeSync;
   private statusTimer: number | null = null;
   private saveTimer: number | null = null;
 
@@ -305,8 +305,8 @@ export default class StudyBookPlugin extends Plugin {
       this.libraries().forEach(l => l.refreshSoon());
     });
     this.vcs = new VersionStore(this);
-    this.todoist = new TodoistSync(this);
-    this.todoist.onChange(() => this.views().forEach(v => v.marketChanged()));
+    this.life = new LifeSync(this);
+    this.life.onChange(() => this.views().forEach(v => v.marketChanged()));
     this.registerObsidianProtocolHandler('studybook', params => handleUri(this, params));
     await this.load_();
     this.knowledge.moveTo(this.resolveKnowledge());

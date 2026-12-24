@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { classify, dedupe, levelOf, plain, regionOf, roleOf, yearsOf, type Job, type RawJob } from '../src/core/market/jobs.ts';
 import { evidence, skillsIn } from '../src/core/market/skills.ts';
 import { BOARDS, boardLists, hnThread, readAggregator, readBoard, readDetail, readHn, readRss, workdayPosted } from '../src/core/market/sources.ts';
-import { applyBy, planSync, readPage, readProjects, taskFor, type TodoistLink } from '../src/core/market/todoist.ts';
+import { jobsFile, lifeSettings, LIFE_DEFAULTS, LIFE_MAX, noteFor, readPlaces } from '../src/core/market/life.ts';
 import { companyOf, isWriteUp, questionsIn, readLeetcodeList, readLeetcodePost, readResearch } from '../src/core/market/interviews.ts';
 import { gapsIn, gapsOf, keepHistory, topicKey, planFor, readiness, readMarket, skillsOfTopic, starsOf, tierOf, today, topicsBySkill, TARGET_DEFAULT, weightOf, type Note } from '../src/core/market/insight.ts';
 
@@ -254,35 +254,36 @@ test('history keeps one line a day, and a week of it gives a trend', () => {
   assert.equal(m1.skills.find(k => k.id === 'swiftui')?.trend, 1);
 });
 
-// ── Todoist ─────────────────────────────────────────────────────────────
+// ── Life ───────────────────────────────────────────────────────────────
 
-test('a sync makes tasks for new jobs, and closes and reopens only its own', () => {
-  const a = job({ id: 'a', title: 'iOS Engineer' });
-  const b = job({ id: 'b', title: 'iOS Developer' });
-  const links: Record<string, TodoistLink> = {
-    a: { task: 't1', state: 'open' },
-    gone: { task: 't2', state: 'open' },
-    mine: { task: 't3', state: 'open' },
-    b: { task: 't4', state: 'paused' },
-    old: { task: 't5', state: 'done' },
-  };
-  const on = planSync([a, b, job({ id: 'c', title: 'Swift Engineer' })], links, new Set(['t1', 't2']), true);
-  assert.deepEqual(on.finished, ['mine'], 'a task the reader completed is theirs');
-  assert.deepEqual(on.close, ['gone'], 'a job no longer for you has its task closed');
-  assert.deepEqual(on.reopen, ['b']);
-  assert.deepEqual(on.create.map(j => j.id), ['c']);
-  const off = planSync([a, b], links, new Set(['t1', 't2', 't3']), false);
-  assert.deepEqual(off.close.sort(), ['a', 'gone', 'mine']);
-  assert.equal(off.create.length + off.reopen.length, 0);
+test('Life is told the jobs and the goal they go to, and nothing when off', () => {
+  const jobs = Array.from({ length: LIFE_MAX + 5 }, (_, i) => job({ id: `j${i}`, title: 'iOS Engineer' }));
+  const s = { ...LIFE_DEFAULTS, on: true, purpose: 'p1', goal: ' Job Hunt ', perDay: 3 };
+  const f = jobsFile(jobs, s, j => `note ${j.id}`, NOW);
+  assert.equal(f.on, true);
+  assert.deepEqual(f.to, { purpose: 'p1', goal: 'Job Hunt' });
+  assert.equal(f.jobs.length, LIFE_MAX);
+  assert.equal(f.jobs[0].note, 'note j0');
+  assert.equal(f.perDay, 3);
+  const off = jobsFile(jobs, { ...s, on: false }, () => '', NOW);
+  assert.equal(off.on, false);
+  assert.equal(off.jobs.length, 0);
+  assert.equal(off.to, undefined);
+  assert.equal(jobsFile(jobs, { ...s, goal: '  ' }, () => '', NOW).on, false, 'no goal, nothing to file');
 });
 
-test('a job task links the posting and has a day to apply by', () => {
-  const j = job({ id: 'x', title: 'iOS Engineer [Remote]', company: 'Swiggy', place: 'Bengaluru · Pune', url: 'https://x.dev/j', posted: NOW });
-  const t = taskFor(j, { ready: 2, of: 3, missing: ['swiftui'] }, NOW, id => id.toUpperCase());
-  assert.equal(t.content, 'Apply: [iOS Engineer Remote at Swiggy](https://x.dev/j)');
-  assert.match(t.description, /^Swiggy · Bengaluru/);
-  assert.match(t.description, /To study: SWIFTUI\./);
-  assert.equal(t.due_date, applyBy(j, NOW));
-  assert.notEqual(applyBy({ ...j, posted: NOW - 30 * 86_400_000 }, NOW), t.due_date, 'an old posting is due sooner');
-  assert.equal(readProjects(readPage({ results: [{ id: '2', name: 'Work' }, { id: '1', name: 'Inbox', inbox_project: true }, { id: '3', name: 'Old', is_archived: true }], next_cursor: null }).items).map(p => p.name).join(), 'Inbox,Work');
+test("a job task's notes say where, how ready, and what to study", () => {
+  const j = job({ id: 'x', title: 'iOS Engineer', company: 'Swiggy', place: 'Bengaluru · Pune', url: 'https://x.dev/j' });
+  const n = noteFor(j, { ready: 2, of: 3, missing: ['swiftui'] }, id => id.toUpperCase());
+  assert.match(n, /^Swiggy · Bengaluru/);
+  assert.match(n, /Ready for 2 of 3/);
+  assert.match(n, /To study: SWIFTUI\./);
+});
+
+test("Life's places are read with anything odd left out", () => {
+  const p = readPlaces(JSON.stringify({ version: 1, purposes: [{ id: 'a', name: 'Career', group: 'life', goals: ['Job', 3, ''] }, { id: 7 }], jobs: { open: 4, applied: -1 } }));
+  assert.deepEqual(p, { purposes: [{ id: 'a', name: 'Career', group: 'life', goals: ['Job'] }], jobs: { open: 4, applied: 0 } });
+  assert.equal(readPlaces('{half'), null);
+  assert.equal(readPlaces(null), null);
+  assert.equal(lifeSettings({ perDay: 7 }).perDay, LIFE_DEFAULTS.perDay, 'only the offered numbers');
 });

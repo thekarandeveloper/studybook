@@ -408,7 +408,7 @@ export class MarketService {
       this.history = keepHistory(this.history, today(this.read().market, now));
       await this.save();
       if (loud) new Notice(`StudyBook: ${this.read().market.jobs.length} jobs for you, from ${jobs.length} ${p.title} jobs.`);
-      // The tasks in Todoist follow the new list.
+      // The job tasks in Life follow the new list.
       ok = true;
     } catch (e) {
       console.warn('StudyBook: the job market run failed', e);
@@ -419,7 +419,7 @@ export class MarketService {
       this.live = null;
       this.changed();
       this.plugin.statusSoon();
-      if (ok) void this.plugin.todoist.sync();
+      if (ok) void this.plugin.life.sync();
     }
   }
 

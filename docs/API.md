@@ -210,6 +210,35 @@ its headings, the note's top level only. From then on:
 A change to the shape of this file breaks Life. Change both together, and say so in both
 repos' notes.
 
+## 3b. The jobs file
+
+`.studybook/jobs.json`: the jobs for you, for Life to keep as tasks. Written when *Sync with
+Life* is on (after every read of the market, and when the switch, the goal or the number a
+day changes), and once more when it is turned off, with `on: false` and no jobs.
+
+```json
+{ "version": 1, "written": "…", "on": true,
+  "to": { "purpose": "<Life purpose id>", "goal": "Job Applications" }, "perDay": 5,
+  "jobs": [ { "id": "greenhouse:acme:123", "title": "iOS Engineer", "company": "Acme",
+    "url": "https://…", "note": "Acme · Bengaluru · Mid\nReady for 4 of 6 skills it asks for.\n…" } ] }
+```
+
+`jobs` is newest first, at most 60. `id` is stable across runs. `goal` may be a name the
+purpose does not have yet: Life makes it.
+
+### Life writes `places.json`
+
+The other way, Life writes `iCloud Drive/Life/places.json` (beside its save): every purpose
+with its goals, and how many job tasks are open and applied. StudyBook reads it, never writes it.
+
+```json
+{ "version": 1, "purposes": [ { "id": "…", "name": "Career", "group": "life", "goals": ["30 Lakh+ Job"] } ],
+  "jobs": { "open": 12, "applied": 3 } }
+```
+
+What Life does with the jobs (a few a day, the bin, what never comes back) is in
+`~/Documents/Life/docs/studybook.md`, "Jobs". Changing either file's shape is a change to both repos.
+
 ---
 
 ## 4. The knowledge base

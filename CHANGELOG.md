@@ -5,6 +5,13 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+
+- **Sync with Life replaces Sync with Todoist.** The Job tab's box lists Life's own purposes
+  and goals (read from `places.json` in Life's folder); pick one, or name a new goal, and a
+  number a day. StudyBook writes the jobs to `.studybook/jobs.json` and Life files them as
+  tasks, a few a day. The Todoist token and project are dropped from settings.
+
 ## [1.4.0]
 
 ### Added

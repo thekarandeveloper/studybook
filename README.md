@@ -85,10 +85,9 @@ things only:
   on your machine is also asked, once a day, to describe the job from real postings, look
   for openings and find interview write-ups; it is told the job, the levels and the places,
   and nothing from your vault.
-- When you connect **Todoist** in the Job tab and turn its sync on, StudyBook uses your
-  token to list your projects and to add, close and reopen tasks in the one you pick: one
-  per job for you, with the job's title, company, place and link. It touches only the
-  tasks it made and never deletes one. The token is kept in the plugin's `data.json`.
+- With **Sync with Life** on in the Job tab, StudyBook writes the jobs for you (title,
+  company, place, link) to `.studybook/jobs.json` in the vault, and reads Life's list of
+  purposes and goals from Life's own folder on this Mac. Nothing leaves the machine.
 
 Nothing from your vault is ever sent.
 
