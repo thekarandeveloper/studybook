@@ -230,13 +230,15 @@ export class AskBar {
     this.editBtn = head.createEl('button', { cls: 'sb-ask-pill sb-ask-edit', attr: { type: 'button', 'aria-pressed': 'false', 'aria-label': 'Edit the book' } });
     setIcon(this.editBtn.createSpan({ cls: 'sb-ask-pill-i' }), 'pencil');
     this.editBtn.createSpan({ cls: 'sb-ask-pill-t', text: 'Edit' });
-    this.editBtn.onclick = () => this.setEditing(!this.editing);
-    // How a change lands, beside the switch that asks for one: written at once with Undo,
-    // or shown first. Only there while editing, because it means nothing otherwise.
-    this.editModeBtn = head.createEl('button', { cls: 'sb-ask-pill sb-ask-editmode', attr: { type: 'button', 'aria-label': 'How changes are written' } });
-    this.editModeNameEl = this.editModeBtn.createSpan({ cls: 'sb-ask-pill-t' });
+    // How a change lands is part of the same pill, its right end, and only while editing:
+    // the left end switches editing, the right end says Auto or Review and changes it.
+    this.editModeBtn = this.editBtn.createSpan({ cls: 'sb-ask-editmode', attr: { role: 'button', tabindex: '0', 'aria-label': 'How changes are written' } });
+    this.editModeNameEl = this.editModeBtn.createSpan({ cls: 'sb-ask-editmode-t' });
     setIcon(this.editModeBtn.createSpan({ cls: 'sb-ask-model-i' }), 'chevron-down');
-    this.editModeBtn.onclick = e => this.pickEditMode(e);
+    this.editBtn.onclick = e => {
+      if (this.editing && this.editModeBtn.contains(e.target as Node)) { this.pickEditMode(e); return; }
+      this.setEditing(!this.editing);
+    };
     const shut = head.createEl('button', { cls: 'sb-ask-x', attr: { type: 'button', 'aria-label': 'Close' } });
     setIcon(shut, 'x');
     shut.onclick = () => this.close();

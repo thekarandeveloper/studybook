@@ -4695,7 +4695,20 @@ body.sb-snipview-open .sb-bar { opacity: 0; pointer-events: none; }
    question reaches means nothing on a passage, which is about its own words. */
 .sb-root .sb-ask:not(.is-editing) .sb-ask-editmode,
 .sb-root .sb-ask.is-passage .sb-ask-scope { display: none; }
-.sb-root .sb-ask-editmode { padding-right: 7px; }
+/* Auto or Review: the right end of the Edit pill, after a hairline, not a pill of its own. */
+.sb-root .sb-ask-editmode {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  align-self: stretch;
+  margin: 0 -5px 0 4px;
+  padding: 0 0 0 9px;
+  border-left: 1px solid rgba(255, 255, 255, 0.35);
+  font-weight: 600;
+  opacity: 0.9;
+}
+.sb-root .sb-ask-editmode:hover { opacity: 1; }
+.sb-ask-editmode .sb-ask-model-i .svg-icon { width: 12px; height: 12px; }
 /* The notes a book-wide ask changed: a name a line, the change under it. */
 .sb-changes-file { font-size: 12px; font-weight: 600; cursor: default; }
 .sb-edit-row.is-folded .sb-changes-file { cursor: pointer; }
