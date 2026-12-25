@@ -2837,18 +2837,13 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 1.05em;
-  height: 1.05em;
-  margin: 0 0.1em 0 0.18em;
-  padding: 0 0.22em;
-  border-radius: 0.6em;
+  width: 0.36em;
+  height: 0.36em;
+  margin: 0 0.08em 0 0.12em;
+  padding: 0;
+  border-radius: 50%;
   background: var(--hl-dot);
-  color: #fff;
-  font-family: var(--sb-face);
-  font-size: 0.58em;
-  font-weight: 700;
-  line-height: 1;
-  vertical-align: 0.55em;
+  vertical-align: 0.7em;
   cursor: pointer;
   user-select: none;
 }
@@ -2874,11 +2869,10 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
   right: -7px;
   z-index: 2;
   margin: 0;
-  min-width: 15px;
-  height: 15px;
-  padding: 0 4px;
-  border-radius: 8px;
-  font-size: 9.5px;
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border-radius: 50%;
   vertical-align: baseline;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
 }

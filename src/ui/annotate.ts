@@ -282,7 +282,8 @@ export class Annotator {
       const last = marks[marks.length - 1];
       const n = numbers.get(a.id);
       if (last && n) {
-        const dot = createSpan({ cls: `sb-note-dot sb-c-${a.color}`, text: String(n), attr: { 'aria-label': 'Sticky note' } });
+        // A dot, not a number: the highlight is what is read, and a count beside it is noise.
+        const dot = createSpan({ cls: `sb-note-dot sb-c-${a.color}`, attr: { 'aria-label': 'Sticky note' } });
         dot.dataset.ann = a.id;
         last.after(dot);
       }
@@ -293,10 +294,6 @@ export class Annotator {
       }
     }
     this.applyOn(flowEl, body, all.filter(a => a.on));
-    // One run of numbers over the page, dots in the order they are read: a note on a
-    // drawing is the same kind of thing as a note on a line, and counts with them.
-    Array.from(body.querySelectorAll<HTMLElement>('.sb-note-dot'))
-      .forEach((d, i) => d.setText(String(i + 1)));
   }
 
   /** The notes pinned to drawings: a dot on the corner of each, and the drawing marked so
