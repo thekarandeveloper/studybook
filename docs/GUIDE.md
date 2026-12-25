@@ -211,12 +211,19 @@ it properly.
 
 **Ask.** Desktop only, and only with the `claude` CLI installed: see
 [Asking Claude](#asking-claude) for what it sends. Press **Ask** and the toolbar becomes the
-window, grown out of the button. Ask about the chapter you are on, or select words, or
-right-click a block and ask about that — the passage, the note, and where you are in the
-book go with the question, so there is nothing to explain twice. The chevron in its head
-folds it back into the toolbar with the thread kept; the cross puts it away. **Edit** turns
-the field into a request to change the note: the answer comes back as the note would read,
-alongside what is there now, and is written only when you press the button that applies it.
+window, grown out of the button. With nothing selected it asks about the **whole book**;
+the pill by the field narrows it to the **chapter** in front of you or widens it to **all
+books**. Select words, or right-click a block, and it asks about that — the passage, the
+note, and where you are in the book go with the question, so there is nothing to explain
+twice. A book or the shelf is not pasted into the question: Claude is told where the notes
+and the knowledge records are and reads only what it needs, so a big book costs about what
+a chapter does. The chevron in its head folds it back into the toolbar with the thread
+kept; the cross puts it away. **Edit** turns the field into a request to change the book,
+and the pill beside it says how the change lands: **Auto** writes it at once and offers
+**Undo**, **Review** shows each change first and writes it only when you say so. For a book
+or the shelf Claude edits a copy of the notes outside the vault, and StudyBook writes back
+what changed; a note you changed while it worked is left alone, and Undo puts a note back
+only while it is still as the change left it (a note it made goes to the trash).
 
 **Job.** The contents' third tab, after *Contents* and *Saved* (your bookmarks
 and every highlight and sticky note, in one list). Turn it on and StudyBook reads open

@@ -24,6 +24,7 @@ import type { ReaderView } from './reader.ts';
 import { bodyText } from './annotate.ts';
 import { shotOf } from './shot.ts';
 import { isDrawing } from './flow.ts';
+import { EDIT_MODES, lineDiff, SCOPES, threadKey, type Change, type EditMode, type Scope } from '../core/agent.ts';
 
 /** The mark for asking: a four-pointed star, drawn solid so it reads at toolbar size.
  *  Obsidian's own sparkle is a hairline at 18px and breaks up on a dark bar. */
@@ -164,8 +165,17 @@ export class AskBar {
   private clips: { name: string; path: string; url?: string }[] = [];
   /** A picture for each attached image, so a thread shows what was sent, not its name. */
   private shots = new Map<string, string>();
-  /** Asking about a whole chapter, where the answer may be changes to make. */
-  private mode: 'passage' | 'chapter' = 'passage';
+  /** Asking about a passage, the chapter in front, the whole book or every book. */
+  private mode: 'passage' | Scope = 'passage';
+  /** The book a book-wide thread is about, as the reader names its folder. */
+  private bookRoot = '';
+  private scopeBtn!: HTMLElement;
+  private scopeNameEl!: HTMLElement;
+  private editModeBtn!: HTMLElement;
+  private editModeNameEl!: HTMLElement;
+  /** What the last turn changed in the vault, or offers to: written (auto), or waiting for
+   *  a yes (review). Null once it is settled. */
+  private changes: { list: Change[]; applied: boolean } | null = null;
   /** Edit on: whatever is typed is a change to make to the book, not a question. */
   private editing = false;
   private editBtn!: HTMLElement;
@@ -221,6 +231,12 @@ export class AskBar {
     setIcon(this.editBtn.createSpan({ cls: 'sb-ask-pill-i' }), 'pencil');
     this.editBtn.createSpan({ cls: 'sb-ask-pill-t', text: 'Edit' });
     this.editBtn.onclick = () => this.setEditing(!this.editing);
+    // How a change lands, beside the switch that asks for one: written at once with Undo,
+    // or shown first. Only there while editing, because it means nothing otherwise.
+    this.editModeBtn = head.createEl('button', { cls: 'sb-ask-pill sb-ask-editmode', attr: { type: 'button', 'aria-label': 'How changes are written' } });
+    this.editModeNameEl = this.editModeBtn.createSpan({ cls: 'sb-ask-pill-t' });
+    setIcon(this.editModeBtn.createSpan({ cls: 'sb-ask-model-i' }), 'chevron-down');
+    this.editModeBtn.onclick = e => this.pickEditMode(e);
     const shut = head.createEl('button', { cls: 'sb-ask-x', attr: { type: 'button', 'aria-label': 'Close' } });
     setIcon(shut, 'x');
     shut.onclick = () => this.close();
@@ -254,6 +270,14 @@ export class AskBar {
     setIcon(this.modelBtn.createSpan({ cls: 'sb-ask-model-i' }), 'chevron-down');
     this.modelBtn.onclick = e => this.pickModel(e);
     this.drawModel();
+
+    // How far the question reaches: the chapter, the book, or every book. Not offered on a
+    // passage, which is about its own words.
+    this.scopeBtn = tools.createEl('button', { cls: 'sb-ask-pill sb-ask-model sb-ask-scope', attr: { type: 'button', 'aria-label': 'What the question is about' } });
+    setIcon(this.scopeBtn.createSpan({ cls: 'sb-ask-pill-i' }), 'library');
+    this.scopeNameEl = this.scopeBtn.createSpan({ cls: 'sb-ask-pill-t' });
+    setIcon(this.scopeBtn.createSpan({ cls: 'sb-ask-model-i' }), 'chevron-down');
+    this.scopeBtn.onclick = e => this.pickScope(e);
 
     this.hintEl = tools.createDiv({ cls: 'sb-ask-hint', text: 'Enter to ask' });
 
@@ -333,6 +357,55 @@ export class AskBar {
     this.view.plugin.save();
     this.drawModel();
     this.input.focus();
+  }
+
+  private get editMode(): EditMode {
+    return this.view.plugin.data.settings.ask.editMode === 'review' ? 'review' : 'auto';
+  }
+
+  private pickEditMode(e: MouseEvent) {
+    const menu = new Menu();
+    for (const m of EDIT_MODES) {
+      menu.addItem(it => it.setTitle(`${m.name}  ·  ${m.note}`).setChecked(this.editMode === m.id).onClick(() => {
+        this.view.plugin.data.settings.ask.editMode = m.id;
+        this.view.plugin.save();
+        this.drawEditMode();
+        this.input.focus();
+      }));
+    }
+    menu.showAtMouseEvent(e);
+  }
+
+  private drawEditMode() {
+    const m = EDIT_MODES.find(x => x.id === this.editMode) ?? EDIT_MODES[0];
+    this.editModeNameEl.setText(m.name);
+    this.editModeBtn.setAttr('title', m.note);
+  }
+
+  private pickScope(e: MouseEvent) {
+    const menu = new Menu();
+    for (const sc of SCOPES) {
+      menu.addItem(it => it.setTitle(`${sc.name}  ·  ${sc.note}`).setChecked(this.mode === sc.id).onClick(() => this.setScope(sc.id)));
+    }
+    menu.showAtMouseEvent(e);
+  }
+
+  /** The same panel, asking about more or less: the thread for that reach opens. */
+  private setScope(sc: Scope) {
+    if (this.busy || this.mode === sc) return;
+    const here = this.view.currentChapter();
+    if (sc === 'chapter') {
+      if (here) this.askChapter(here.path, here.heading, null);
+    } else {
+      this.askBook(sc, this.view.root, null);
+    }
+  }
+
+  private drawScope() {
+    this.el.toggleClass('is-passage', this.mode === 'passage');
+    const sc = SCOPES.find(x => x.id === this.mode);
+    this.scopeNameEl.setText(sc?.name ?? '');
+    this.scopeBtn.setAttr('title', sc ? `${sc.note}. Click to change.` : '');
   }
 
   private setEditing(on: boolean) {
@@ -484,6 +557,27 @@ export class AskBar {
     }, anchor);
   }
 
+  /**
+   * Ask about the whole book, or every book. Nothing of it is pasted in: the agent is told
+   * where the notes are and reads what the question needs.
+   */
+  askBook(scope: 'book' | 'all', root: string, anchor: HTMLElement | null) {
+    this.mode = scope;
+    this.bookRoot = scope === 'all' ? '' : root;
+    this.plan = null; this.planTo = null;
+    const name = scope === 'all'
+      ? 'All books'
+      : parseName(root.split('/').pop() || this.view.app.vault.getName()).title || root || this.view.app.vault.getName();
+    this.askAbout({
+      path: threadKey(scope, this.bookRoot),
+      quote: name,
+      prefix: '', suffix: '',
+      heading: '',
+      around: '',
+      el: this.view.contentEl,
+    }, anchor);
+  }
+
   /** One box of a drawing, asked about by what it says. */
   askNode(path: string, text: string, around: string, anchor: HTMLElement | null) {
     this.mode = 'passage';
@@ -545,6 +639,7 @@ export class AskBar {
       heading: p.heading, session: uuid(), turns: [], created: now, updated: now,
     };
     this.here = { passage: p, ask };
+    this.changes = null;
     const el = anchor instanceof HTMLElement ? anchor : null;
     const rect = el ? el.getBoundingClientRect() : (anchor as DOMRect | null);
     this.from = { el: el ?? (rect ? null : p.el), rect: rect ?? p.el.getBoundingClientRect() };
@@ -627,10 +722,14 @@ export class AskBar {
     // The note as the book calls it: "001-Proton Clone" is a file name, not a chapter.
     const file = parseName(h.passage.path.split('/').pop() || '').title;
     // The chapter is already the title when the chapter is what is being asked about.
-    const where = h.passage.heading && h.passage.heading.trim() !== h.passage.quote.trim()
-      ? [h.passage.heading, file]
-      : [file];
+    const where = this.mode === 'book' ? ['The whole book']
+      : this.mode === 'all' ? ['Every book on the shelf']
+      : h.passage.heading && h.passage.heading.trim() !== h.passage.quote.trim()
+        ? [h.passage.heading, file]
+        : [file];
     this.whereEl.setText(where.filter(Boolean).join('  ·  ').slice(0, 70));
+    this.drawScope();
+    this.drawEditMode();
     this.drawShared();
     window.clearTimeout(this.leaveTimer);
     const fresh = !this.open;
@@ -752,6 +851,7 @@ export class AskBar {
       // text is set, so a list looks like a list and code looks like code.
       void MarkdownRenderer.render(this.view.app, t.a, a, h.passage.path, this.view);
       if (i === h.ask.turns.length - 1 && !this.busy) {
+        if (this.changes) this.drawChanges(this.changes);
         if (this.plan) this.drawPlan(this.plan);
         // A change already drafted, made or let go: its line says so, and there is nothing
         // to save or to offer to make again.
@@ -813,10 +913,13 @@ export class AskBar {
     if (this.editing) { this.drawDrafting(); return; }
     const wait = this.threadEl.createDiv({ cls: 'sb-ask-think' });
     const mood = wait.createDiv({ cls: 'sb-ask-mood' });
-    const word = mood.createSpan({ cls: 'sb-ask-word', text: 'reading the passage' });
+    const wide = this.mode === 'book' || this.mode === 'all';
+    const word = mood.createSpan({ cls: 'sb-ask-word', text: wide ? 'finding the notes' : 'reading the passage' });
     const lines = wait.createDiv({ cls: 'sb-ask-skel' });
     for (const w of ['94%', '82%', '61%']) lines.createSpan().style.width = w;
-    const says = ['reading the passage', 'thinking it through', 'checking the numbers', 'writing it short'];
+    const says = wide
+      ? ['finding the notes', 'reading what matters', 'thinking it through', 'writing it short']
+      : ['reading the passage', 'thinking it through', 'checking the numbers', 'writing it short'];
     let n = 0;
     this.moodTimer = window.setInterval(() => {
       n = (n + 1) % says.length;
@@ -838,7 +941,8 @@ export class AskBar {
     const card = this.threadEl.createDiv({ cls: 'sb-edit sb-edit-wait' });
     const head = card.createDiv({ cls: 'sb-edit-head' });
     setIcon(head.createSpan({ cls: 'sb-edit-i' }), 'file-pen');
-    const word = head.createSpan({ cls: 'sb-edit-shape', text: 'reading the chapter' });
+    const wide = this.mode === 'book' || this.mode === 'all';
+    const word = head.createSpan({ cls: 'sb-edit-shape', text: wide ? 'finding the notes' : 'reading the chapter' });
     const dots = head.createSpan({ cls: 'sb-ask-dots' });
     for (let i = 0; i < 3; i++) dots.createSpan();
     const row = card.createDiv({ cls: 'sb-edit-row' });
@@ -847,7 +951,9 @@ export class AskBar {
     }
     // What it is doing, in its own words. It says what the work is, not how far along it
     // is: nothing here knows that, and a bar that guessed would be a lie.
-    const says = ['reading the chapter', 'finding the words to change', 'writing the new version', 'checking it still fits'];
+    const says = wide
+      ? ['finding the notes', 'reading what matters', 'making the change', 'checking it still fits']
+      : ['reading the chapter', 'finding the words to change', 'writing the new version', 'checking it still fits'];
     let n = 0;
     this.moodTimer = window.setInterval(() => {
       n = (n + 1) % says.length;
@@ -864,7 +970,9 @@ export class AskBar {
     const last = h.ask.turns[h.ask.turns.length - 1];
     if (!this.editing && last?.kind !== 'chapter' && wantsEdit(asked)) {
       const ask = this.threadEl.createDiv({ cls: 'sb-ask-allow' });
-      ask.createDiv({ cls: 'sb-ask-allow-t', text: 'That is a change to the note. Allow editing and I will make it, and show you the change before anything is written.' });
+      ask.createDiv({ cls: 'sb-ask-allow-t', text: this.editMode === 'auto'
+        ? 'That is a change to the book. Allow editing and I will make it, with Undo after.'
+        : 'That is a change to the book. Allow editing and I will make it, and show you the change before anything is written.' });
       const go = ask.createEl('button', { cls: 'sb-ask-act is-primary', attr: { type: 'button' } });
       setIcon(go.createSpan({ cls: 'sb-ask-act-i' }), 'file-pen');
       go.createSpan({ text: 'Allow editing and do it' });
@@ -1093,6 +1201,158 @@ export class AskBar {
     }
   }
 
+  // ── changes that land in the vault ─────────────────────────────────────
+
+  /** What a book-wide ask changed: written now (auto), or held for a yes (review). */
+  private async land(list: Change[]) {
+    if (this.editMode === 'review') { this.changes = { list, applied: false }; return; }
+    const r = await this.view.plugin.applyChanges(list);
+    this.changes = r.done.length ? { list: r.done, applied: true } : null;
+    this.tellLanded(r.done.length, r.missed);
+  }
+
+  /** A plan for the note in front, made at once: its edits and any chapter it offered. A
+   *  new book is still a card, because it is a conversation of its own. */
+  private async landPlan(plan: EditPlan) {
+    const h = this.here;
+    if (!h) return;
+    const made: Change[] = [];
+    if (plan.edits.length) {
+      const to = this.planTo;
+      const path = to ? to.path : h.passage.path;
+      const r = await this.view.plugin.applyTracked(path, plan.edits);
+      if (r.change) made.push(r.change);
+      if (r.missed.length) new Notice(`${r.missed.length} change${r.missed.length === 1 ? '' : 's'} did not fit the note any more, so ${r.missed.length === 1 ? 'it was' : 'they were'} left out.`);
+      if (r.done.length) this.view.flashEdits(h.passage.path, r.done.map(e => e.replace));
+      plan.edits = [];
+    }
+    for (const ch of plan.chapters || []) {
+      try {
+        const file = await this.view.plugin.addChapter(h.passage.path, ch);
+        made.push({ path: file.path, before: null, after: ch.text });
+      } catch (e) {
+        new Notice(`StudyBook: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    plan.chapters = [];
+    this.plan = hasChange(plan) ? plan : null;
+    if (!this.plan) this.planTo = null;
+    this.changes = made.length ? { list: made, applied: true } : null;
+  }
+
+  private tellLanded(done: number, missed: Change[]) {
+    if (missed.length) {
+      new Notice(`${done} note${done === 1 ? '' : 's'} changed. ${missed.length} ${missed.length === 1 ? 'was' : 'were'} left alone because ${missed.length === 1 ? 'it' : 'they'} changed while Claude worked: ${missed.map(c => this.nameOf(c.path)).join(', ')}.`);
+    } else if (done) {
+      new Notice(`${done} note${done === 1 ? '' : 's'} changed.`);
+    }
+  }
+
+  private nameOf(path: string): string {
+    return parseName(path.split('/').pop() || path).title || path;
+  }
+
+  /**
+   * The notes a turn changed. Written: each one named, a look at what changed, and Undo.
+   * In review: each one with its change, written or let go one at a time or all at once.
+   */
+  private drawChanges(state: { list: Change[]; applied: boolean }) {
+    const card = this.threadEl.createDiv({ cls: 'sb-edit sb-changes' });
+    const head = card.createDiv({ cls: 'sb-edit-head' });
+    setIcon(head.createSpan({ cls: 'sb-edit-i' }), state.applied ? 'check' : 'file-pen');
+    const n = state.list.length;
+    head.createSpan({ cls: 'sb-edit-shape', text: state.applied
+      ? `Changed ${n} note${n === 1 ? '' : 's'}`
+      : `${n} note${n === 1 ? '' : 's'} to change` });
+    const body = card.createDiv({ cls: 'sb-edit-body' });
+    for (const c of state.list) {
+      const row = body.createDiv({ cls: 'sb-edit-row' });
+      const top = row.createDiv({ cls: 'sb-changes-file' });
+      top.createSpan({ cls: 'sb-changes-name', text: `${c.before === null ? 'New: ' : ''}${this.nameOf(c.path)}`, attr: { title: c.path } });
+      const diff = row.createDiv({ cls: 'sb-changes-diff' });
+      const lines = c.before === null ? c.after.split('\n').map(text => ({ kind: 'in' as const, text })) : lineDiff(c.before, c.after);
+      const shown = lines.slice(0, 40);
+      for (const l of shown) {
+        if (l.kind === 'gap') { diff.createDiv({ cls: 'sb-edit-line is-more', text: '…' }); continue; }
+        const cls = l.kind === 'in' ? 'is-in' : l.kind === 'out' ? 'is-out' : 'is-same';
+        diff.createDiv({ cls: `sb-edit-line ${cls}`, text: `${l.kind === 'in' ? '+' : l.kind === 'out' ? '\u2212' : ' '} ${l.text}` });
+      }
+      if (lines.length > shown.length) diff.createDiv({ cls: 'sb-edit-line is-more', text: `…${lines.length - shown.length} more lines` });
+      // Written ones fold their change away; one waiting for a yes shows it.
+      if (state.applied) {
+        row.addClass('is-folded');
+        top.onclick = () => row.toggleClass('is-folded', !row.hasClass('is-folded'));
+      } else {
+        const acts = row.createDiv({ cls: 'sb-ask-acts' });
+        const yes = acts.createEl('button', { cls: 'sb-ask-act is-go', attr: { type: 'button' } });
+        setIcon(yes.createSpan({ cls: 'sb-ask-act-i' }), 'check');
+        yes.createSpan({ text: 'Write it' });
+        yes.onclick = () => void this.writeSome(state, [c]);
+        const no = acts.createEl('button', { cls: 'sb-ask-act', attr: { type: 'button' } });
+        setIcon(no.createSpan({ cls: 'sb-ask-act-i' }), 'x');
+        no.createSpan({ text: 'Leave it' });
+        no.onclick = () => this.dropSome(state, [c]);
+      }
+    }
+    const acts = card.createDiv({ cls: 'sb-ask-acts' });
+    if (state.applied) {
+      const undo = acts.createEl('button', { cls: 'sb-ask-act', attr: { type: 'button' } });
+      setIcon(undo.createSpan({ cls: 'sb-ask-act-i' }), 'undo-2');
+      undo.createSpan({ text: 'Undo' });
+      undo.onclick = () => void this.undoLanded(state, acts);
+    } else if (n > 1) {
+      const all = acts.createEl('button', { cls: 'sb-ask-act is-go', attr: { type: 'button' } });
+      setIcon(all.createSpan({ cls: 'sb-ask-act-i' }), 'check-check');
+      all.createSpan({ text: 'Write all' });
+      all.onclick = () => void this.writeSome(state, state.list.slice());
+      const none = acts.createEl('button', { cls: 'sb-ask-act', attr: { type: 'button' } });
+      setIcon(none.createSpan({ cls: 'sb-ask-act-i' }), 'x');
+      none.createSpan({ text: 'Leave all' });
+      none.onclick = () => this.dropSome(state, state.list.slice());
+    }
+  }
+
+  private async writeSome(state: { list: Change[]; applied: boolean }, some: Change[]) {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      const r = await this.view.plugin.applyChanges(some);
+      this.tellLanded(r.done.length, r.missed);
+      state.list = state.list.filter(c => !some.includes(c));
+      if (!state.list.length) this.changes = null;
+    } finally {
+      this.busy = false;
+      this.drawThread();
+    }
+  }
+
+  private dropSome(state: { list: Change[]; applied: boolean }, some: Change[]) {
+    state.list = state.list.filter(c => !some.includes(c));
+    if (!state.list.length) this.changes = null;
+    this.drawThread();
+  }
+
+  private async undoLanded(state: { list: Change[]; applied: boolean }, acts: HTMLElement) {
+    const h = this.here;
+    if (!h || this.busy) return;
+    this.busy = true;
+    acts.addClass('is-busy');
+    try {
+      const r = await this.view.plugin.undoChanges(state.list);
+      new Notice(r.missed
+        ? `Undone in ${r.done}. ${r.missed} ${r.missed === 1 ? 'note was' : 'notes were'} changed again since, so ${r.missed === 1 ? 'it was' : 'they were'} left as ${r.missed === 1 ? 'it is' : 'they are'}.`
+        : 'Undone.');
+      const last = h.ask.turns[h.ask.turns.length - 1];
+      if (last) last.a += '\n\n*Undone.*';
+      this.changes = null;
+      this.view.plugin.saveAsk(h.passage.path, h.ask);
+    } finally {
+      this.busy = false;
+      acts.removeClass('is-busy');
+      this.drawThread();
+    }
+  }
+
   private async putInNote(row: HTMLElement) {
     const h = this.here;
     if (!h || this.busy) return;
@@ -1128,6 +1388,7 @@ export class AskBar {
   /** Whether the section open is one the knowledge base holds, and who else reads it. */
   private sharedHere(): { path: string; id: string; field: string; used: number } | null {
     const h = this.here;
+    if (this.mode === 'book' || this.mode === 'all') return null;
     return h ? this.view.sharedAt(h.passage.path, this.headingHere()) : null;
   }
 
@@ -1168,12 +1429,21 @@ export class AskBar {
     this.el.addClass('is-busy');
     const stopper = this.stopper = new AbortController();
     this.running(true);
-    const kind = this.editing ? 'edit' : this.mode === 'chapter' ? 'chapter' : 'ask';
+    this.changes = null;
+    const kind = this.editing ? 'edit' : this.mode === 'passage' ? 'ask' : 'chapter';
     h.ask.turns.push({ q: q || 'What does this mean here?', a: '', t: Date.now(), files: clips.length ? clips : undefined, kind, model: this.view.plugin.data.settings.ask.model });
     this.drawThread();
     let image: string | null = null;
     try {
-      if (this.editing || this.mode === 'chapter') {
+      if (this.mode === 'book' || this.mode === 'all') {
+        const here = this.view.currentChapter() ?? undefined;
+        const r = await this.view.plugin.runBook(this.mode, this.bookRoot, h.ask,
+          q || (this.mode === 'all' ? 'What is on my shelf? One line a book.' : 'What is this book about, chapter by chapter?'),
+          clips, this.editing, here, stopper.signal);
+        h.ask.turns[h.ask.turns.length - 1].a = r.text;
+        if (r.changes.length) await this.land(r.changes);
+        else if (this.editing) h.ask.turns[h.ask.turns.length - 1].a += '\n\n*No note was changed.*';
+      } else if (this.editing || this.mode === 'chapter') {
         const heading = this.headingHere();
         // Words selected in the book go with it: "iski jagah callout use karo" is about them.
         const selected = this.mode === 'chapter' ? '' : h.passage.quote;
@@ -1190,6 +1460,8 @@ export class AskBar {
         // be the one thing they did not ask for. The line it came with is the answer, and
         // the actions under it offer to turn editing on and do it.
         this.plan = this.editing && hasChange(r.plan) ? r.plan : null;
+        // Auto: the change is made now, and the thread offers Undo instead of a yes.
+        if (this.plan && this.editMode === 'auto') await this.landPlan(this.plan);
         // A plan is kept as the line that says what it does, so the thread reads as a
         // conversation and not as a wall of json when it is opened again tomorrow.
         h.ask.turns[h.ask.turns.length - 1].a = r.plan ? r.plan.why : r.text;

@@ -25,7 +25,8 @@ import { mergeLists, mergeMaps, remapMoved } from './core/remap.ts';
 import { CONTENTS_FILE, handleUri, STATUS_FILE, StudyBookApi, type Trouble } from './ui/api.ts';
 import type { Ink, InkColor, InkStore } from './core/ink.ts';
 import { ASK_DEFAULTS, buildPrompt, carryOn, cleanGloss, earlierTurns, cliArgs, contextFor, fingerprint, followUp, GLOSS, GLOSS_SYSTEM, putAsk, readResult, SYSTEM, trailOf, uuid, type Ask, type AskKind, type AskSettings, type Asks } from './core/ask.ts';
-import { cliPath, runClaude, wasStopped } from './core/claude.ts';
+import { cliPath, copyInto, ensureDir, joinPath, readNotes, runClaude, stageNotes, tempDir, wasStopped } from './core/claude.ts';
+import { agentArgs, agentMap, agentSystem, changesBetween, safeToWrite, type Change } from './core/agent.ts';
 import { spokenPath, voicesOf } from './core/audio.ts';
 import { readText, type Scan } from './core/disk.ts';
 import { arrange, importFiles, type ImportPlan } from './core/import.ts';
@@ -381,6 +382,8 @@ export default class StudyBookPlugin extends Plugin {
     this.addCommand({ id: 'revise-mode', name: 'Revise mode: hide the answers', checkCallback: inReader(v => v.toggleRevise()) });
     this.addCommand({ id: 'job-market', name: 'Show what the job market wants', callback: () => void this.showJob() });
     this.addCommand({ id: 'job-market-refresh', name: 'Read the job market again now', callback: () => void this.market.refresh(true) });
+    this.addCommand({ id: 'ask-book', name: 'Ask about this book', checkCallback: inReader(v => v.askbar.askBook('book', v.root, null)) });
+    this.addCommand({ id: 'ask-all-books', name: 'Ask across all books', checkCallback: inReader(v => v.askbar.askBook('all', '', null)) });
     this.addCommand({ id: 'mark-spread-done', name: 'Mark the topics on these pages done', checkCallback: inReader(v => v.markSpread(true)) });
 
     this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => {
@@ -1075,14 +1078,14 @@ export default class StudyBookPlugin extends Plugin {
   /** Runs a turn in the thread's session, carried on when it has one. The CLI clears old
    *  sessions out: a thread whose session is gone starts a new one, sent everything again
    *  and what was said before, rather than refusing to answer. */
-  private async turnIn(ask: Ask, carry: boolean, send: (fresh: boolean) => { prompt: string; withImage: boolean; system: string }, stop?: AbortSignal): Promise<string> {
+  private async turnIn(ask: Ask, carry: boolean, send: (fresh: boolean) => { prompt: string; withImage: boolean; system: string }, stop?: AbortSignal, how?: { cwd: string; args: (t: { prompt: string; system: string }, fresh: boolean) => string[]; timeout?: number }): Promise<string> {
     const s = this.data.settings.ask;
-    const cwd = this.vaultPath() || '.';
+    const cwd = how?.cwd || this.vaultPath() || '.';
     const run = (fresh: boolean) => {
       const t = send(fresh);
-      return runClaude(cliPath(s.cli), cliArgs({
+      return runClaude(cliPath(s.cli), how ? how.args(t, fresh) : cliArgs({
         prompt: t.prompt, model: s.model, session: ask.session, resume: !fresh, withImage: t.withImage, system: t.system,
-      }), cwd, stop);
+      }), cwd, stop, how?.timeout);
     };
     // An id is a session's for ever once the CLI has been given it, even when that turn
     // failed or was stopped: the CLI answers "Session ID … is already in use" and the
@@ -1195,6 +1198,157 @@ export default class StudyBookPlugin extends Plugin {
     }, stop);
     ask.seen = print;
     return { text: answer, plan: parseEdits(answer) };
+  }
+
+  /**
+   * Asking about a whole book, or every book. The agent is sent a map (where the book is,
+   * its chapters by name, where the records are, what is open) and reads what it needs
+   * with file tools, so the prompt stays small however big the book is. Editing, it works
+   * on a copy of the notes outside the vault, kept per thread so the session can be
+   * resumed there; what it changed comes back as changes for the reader to land.
+   */
+  async runBook(scope: 'book' | 'all', root: string, ask: Ask, request: string, files: string[], edit: boolean, open: { path: string; heading: string } | undefined, stop?: AbortSignal): Promise<{ text: string; changes: Change[] }> {
+    const vault = this.vaultPath();
+    const tmp = tempDir();
+    if (!vault || !tmp) throw new Error('asking about a whole book needs the desktop app and a vault on disk');
+    const s = this.data.settings.ask;
+    const kb = this.knowledge.where();
+    const inBook = (p: string) => scope === 'all' || !root || p.startsWith(`${root}/`);
+    const inKb = (p: string) => !!kb && p.startsWith(`${kb}/`);
+    const take = this.app.vault.getMarkdownFiles()
+      .filter(f => !f.path.split('/').some(x => x.startsWith('.')) && (inBook(f.path) || inKb(f.path)));
+    const before: Record<string, string> = {};
+    for (const f of take) before[f.path] = await this.app.vault.cachedRead(f);
+    const stage = joinPath(tmp, 'studybook-ask', ask.id);
+    if (!stageNotes(stage, before)) throw new Error('could not copy the notes to work on');
+    const cwd = scope === 'book' && root ? joinPath(stage, root) : stage;
+    ensureDir(cwd);
+    // The records, when they are outside the book, as a second folder it may use.
+    const kbOutside = scope === 'book' && !!root && !!kb && !kb.startsWith(`${root}/`) && take.some(f => inKb(f.path));
+    const dirs = kbOutside ? [joinPath(stage, kb)] : [];
+    // Attached files go into the copy, in a dot folder nothing is ever written back from.
+    const attached = copyInto(joinPath(cwd, '.attached'), files);
+
+    const conf = this.book(root);
+    const chapters = scope === 'book'
+      ? buildBook(take.map(f => f.path).filter(p => !inKb(p)), { root, exclude: conf.exclude, alwaysSkip: this.data.settings.alwaysSkip, knowledge: kb, order: conf.order }, '').files.map(n => n.path)
+      : [];
+    const counts = new Map<string, number>();
+    if (scope === 'all') {
+      for (const f of take) {
+        if (!f.path.includes('/') || inKb(f.path)) continue;
+        const top = f.path.slice(0, f.path.indexOf('/'));
+        counts.set(top, (counts.get(top) || 0) + 1);
+      }
+    }
+    const map = agentMap({
+      scope, root, chapters, knowledge: kb, edit,
+      books: [...counts].map(([path, notes]) => ({ path, notes })),
+      open,
+    });
+    const system = agentSystem(edit);
+    const carry = this.beginTurn(ask, edit ? 'edit' : 'chapter');
+    const text = await this.turnIn(ask, carry, fresh => {
+      const out: string[] = [];
+      if (fresh) {
+        out.push(map);
+        const earlier = earlierTurns(ask.turns);
+        if (earlier) out.push(`What was said before:\n${earlier}`);
+      } else {
+        // The copy is made again from the vault every turn: a change left unwritten is gone.
+        out.push(`The notes were copied again from the vault just now: read a file again before changing it. ${edit ? 'Editing: ON.' : 'Editing: OFF (read only).'}`);
+        if (open?.path) out.push(`Open in front of them: \`${open.path}\`${open.heading ? ` › ${open.heading}` : ''}.`);
+      }
+      if (attached.length) out.push(`They attached ${attached.length === 1 ? 'this file' : 'these files'}, read ${attached.length === 1 ? 'it' : 'them'}:\n${attached.join('\n')}`);
+      out.push(`Request: ${request}`);
+      return { prompt: out.join('\n\n'), withImage: false, system };
+    }, stop, {
+      cwd,
+      timeout: 600_000,
+      args: (t, fresh) => agentArgs({ prompt: t.prompt, model: s.model, session: ask.session, resume: !fresh, system: t.system, edit, dirs }),
+    });
+    if (!edit) return { text, changes: [] };
+    const changes = changesBetween(before, readNotes(stage))
+      .filter(c => safeToWrite(c.path) && (inBook(c.path) || inKb(c.path)));
+    return { text, changes };
+  }
+
+  /**
+   * Changes from asking, written into the vault. A note that is no longer what the agent
+   * was given (edited meanwhile) is left alone, and so is a new note whose name is taken.
+   */
+  async applyChanges(changes: Change[]): Promise<{ done: Change[]; missed: Change[] }> {
+    const done: Change[] = [], missed: Change[] = [];
+    let made = false;
+    for (const c of changes) {
+      try {
+        const file = this.app.vault.getAbstractFileByPath(c.path);
+        if (c.before === null) {
+          if (file) { missed.push(c); continue; }
+          const folder = c.path.includes('/') ? c.path.slice(0, c.path.lastIndexOf('/')) : '';
+          if (folder && !this.app.vault.getAbstractFileByPath(folder)) await this.app.vault.createFolder(folder);
+          await this.app.vault.create(c.path, c.after);
+          made = true;
+          done.push(c);
+          continue;
+        }
+        if (!(file instanceof TFile)) { missed.push(c); continue; }
+        let ok = false;
+        await this.app.vault.process(file, text => {
+          ok = text === c.before;
+          return ok ? c.after : text;
+        });
+        (ok ? done : missed).push(c);
+      } catch {
+        missed.push(c);
+      }
+    }
+    if (made) this.views().forEach(v => v.structureChanged());
+    return { done, missed };
+  }
+
+  /** Changes made by asking, taken back: each note put back as it was, while it is still
+   *  as the change left it. A note it made goes to the trash, not away. */
+  async undoChanges(changes: Change[]): Promise<{ done: number; missed: number }> {
+    let done = 0, missed = 0;
+    for (const c of changes) {
+      try {
+        const file = this.app.vault.getAbstractFileByPath(c.path);
+        if (!(file instanceof TFile)) { missed++; continue; }
+        if (c.before === null) {
+          if ((await this.app.vault.read(file)) !== c.after) { missed++; continue; }
+          await this.app.fileManager.trashFile(file);
+          done++;
+          continue;
+        }
+        let ok = false;
+        const was = c.before;
+        await this.app.vault.process(file, text => {
+          ok = text === c.after;
+          return ok ? was : text;
+        });
+        if (ok) done++; else missed++;
+      } catch {
+        missed++;
+      }
+    }
+    if (changes.some(c => c.before === null)) this.views().forEach(v => v.structureChanged());
+    return { done, missed };
+  }
+
+  /** The edits of a plan, made to the note, given back as one change that can be undone. */
+  async applyTracked(path: string, edits: Edit[]): Promise<{ change: Change | null; done: Edit[]; missed: Edit[] }> {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile)) return { change: null, done: [], missed: edits };
+    let change: Change | null = null;
+    let result: { done: Edit[]; missed: Edit[] } = { done: [], missed: edits };
+    await this.app.vault.process(file, text => {
+      const r = applyEdits(text, edits);
+      result = { done: r.done, missed: r.missed };
+      if (r.done.length) change = { path, before: text, after: r.text };
+      return r.done.length ? r.text : text;
+    });
+    return { change, ...result };
   }
 
   /**

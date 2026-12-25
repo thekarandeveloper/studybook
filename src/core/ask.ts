@@ -142,9 +142,11 @@ export interface AskSettings {
    * agreed to once in so many words rather than assumed from the Ask setting.
    */
   writeBooks?: boolean;
+  /** With Edit on: write a change at once, with Undo (auto), or show it first (review). */
+  editMode?: 'auto' | 'review';
 }
 
-export const ASK_DEFAULTS: AskSettings = { enabled: false, model: 'opus', cli: '', screenshot: true, writeBooks: false };
+export const ASK_DEFAULTS: AskSettings = { enabled: false, model: 'opus', cli: '', screenshot: true, writeBooks: false, editMode: 'auto' };
 
 /**
  * Whether what they typed is an instruction to change the note rather than a question

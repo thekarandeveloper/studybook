@@ -4691,6 +4691,18 @@ body.sb-snipview-open .sb-bar { opacity: 0; pointer-events: none; }
   background: color-mix(in srgb, var(--sb-accent) 5%, var(--background-primary));
 }
 
+/* How a change lands (Auto or Review) only means something while editing; how far a
+   question reaches means nothing on a passage, which is about its own words. */
+.sb-root .sb-ask:not(.is-editing) .sb-ask-editmode,
+.sb-root .sb-ask.is-passage .sb-ask-scope { display: none; }
+.sb-root .sb-ask-editmode { padding-right: 7px; }
+/* The notes a book-wide ask changed: a name a line, the change under it. */
+.sb-changes-file { font-size: 12px; font-weight: 600; cursor: default; }
+.sb-edit-row.is-folded .sb-changes-file { cursor: pointer; }
+.sb-edit-row.is-folded .sb-changes-diff { display: none; }
+.sb-changes-diff { margin-top: 4px; max-height: 260px; overflow: auto; }
+.sb-changes-diff .sb-edit-line.is-same { opacity: 0.55; }
+
 /* ── history ──────────────────────────────────────────────────────────────── */
 /* Every version of the note, and the way back to one. It opens over the desk like the ask
    bar: the versions down the left, newest first, and what changed in the one you are on

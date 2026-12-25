@@ -5,7 +5,20 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+
+- **Ask about the whole book, or every book.** Ask on the toolbar, with nothing selected,
+  asks about the book rather than the open chapter; a pill by the field switches between
+  Chapter, Book and All books (also the commands *Ask about this book* and *Ask across all
+  books*). Claude gets a short map of where the notes and records are and reads only what
+  the question needs, with file tools confined to the book.
+- **Auto or Review for changes.** With Edit on, Auto writes a change at once and offers
+  Undo; Review shows it first. For a book or the shelf the change is made in a copy and
+  written back by StudyBook, never over a note edited meanwhile.
+
 ### Changed
+
+- The toolbar's Ask opens on the whole book, not the chapter in front of you.
 
 - **Sync with Life replaces Sync with Todoist.** The Job tab's box lists Life's own purposes
   and goals (read from `places.json` in Life's folder); pick one, or name a new goal, and a

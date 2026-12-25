@@ -2594,14 +2594,15 @@ export class ReaderView extends ItemView {
     // The bookmarks: the list of what is kept, and any of it shown large where you are.
     const marksBtn = button(lead, 'bookmark', 'Bookmarks', () => this.marks.toggle(marksBtn), 'sb-marks-btn');
     // Ask stands with contents and search, because all three answer a question about the
-    // book; this one asks it of Claude, about the chapter in front of you.
-    this.askBtn = button(lead, '', 'Ask about this chapter', () => {
+    // book; this one asks it of Claude, about the whole book. With nothing selected the
+    // question is about the book, not the one chapter that happens to be open: the panel's
+    // own switch narrows it to the chapter, or widens it to every book.
+    this.askBtn = button(lead, '', 'Ask about this book', () => {
       // Pressing it while it is open folds it back into the bar; pressing it on a folded
       // thread opens that thread again, rather than starting a new one.
       if (this.askbar.open) { this.askbar.collapse(); return; }
       if (this.askbar.resume()) return;
-      const here = this.currentChapter();
-      if (here) this.askbar.askChapter(here.path, here.heading, this.askBtn);
+      this.askbar.askBook('book', this.root, this.askBtn);
     }, 'sb-ask-btn');
     sparkIcon(this.askBtn);
     // The only button on the bar that says its name: asking is the one thing here a

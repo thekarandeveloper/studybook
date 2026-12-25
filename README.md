@@ -48,8 +48,10 @@ Needs Obsidian 1.8.7 or later. It works on desktop and on iPhone and iPad.
   and you answer them.
 - **Mark the page up.** Five highlighters, a pen, arrows, text on the page, sticky notes,
   and bookmarks you can read without leaving the page you are on.
-- **Ask the Claude on your own machine.** About the chapter or a passage you point at, and
-  a whole new book planned chapter by chapter for you to agree with before a file is made.
+- **Ask the Claude on your own machine.** About a passage you point at, the chapter, the
+  whole book or every book, and have it make the change you ask for, at once with Undo or
+  shown first; and a whole new book planned chapter by chapter for you to agree with
+  before a file is made.
 - **Study for the job you want.** The contents' Job tab reads open iOS jobs from about 85
   companies' job boards (Swiggy, Paytm, CRED, Amazon, Atlassian, Airbnb…), remote job boards
   and Hacker News, and interview write-ups from LeetCode, once a day. It stars the topics
