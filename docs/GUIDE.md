@@ -224,6 +224,10 @@ and the pill beside it says how the change lands: **Auto** writes it at once and
 or the shelf Claude edits a copy of the notes outside the vault, and StudyBook writes back
 what changed; a note you changed while it worked is left alone, and Undo puts a note back
 only while it is still as the change left it (a note it made goes to the trash).
+A long request runs in the background: press *Keep reading* under it, or click anywhere
+on the page, and the panel folds into the toolbar while the work goes on. The star on Ask
+breathes while it runs and its dot turns green when it is done; a notice says what came
+back, and a click on it opens the answer. Only the stop button ends a request.
 
 **Job.** The contents' third tab, after *Contents* and *Saved* (your bookmarks
 and every highlight and sticky note, in one list). Turn it on and StudyBook reads open

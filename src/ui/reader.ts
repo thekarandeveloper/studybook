@@ -2895,6 +2895,16 @@ export class ReaderView extends ItemView {
     this.askBtn?.toggleClass('is-kept', kept);
   }
 
+  /** A request running, with the panel open or folded away: the star on the button breathes. */
+  askWorking(on: boolean) {
+    this.askBtn?.toggleClass('is-working', on);
+  }
+
+  /** An answer waiting in a folded panel. */
+  askDone(on: boolean) {
+    this.askBtn?.toggleClass('is-done', on);
+  }
+
   modeChanged() {
     const mode = this.annotator?.mode ?? null;
     const tool = this.inker?.tool ?? null;

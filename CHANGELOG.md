@@ -16,6 +16,10 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   Undo; Review shows it first. For a book or the shelf the change is made in a copy and
   written back by StudyBook, never over a note edited meanwhile.
 
+- **Ask runs in the background.** *Keep reading* (or a click on the page) folds the panel
+  into the toolbar while a request goes on; Ask's star breathes while it runs, turns green
+  when it is done, and a notice opens the answer.
+
 ### Changed
 
 - The toolbar's Ask opens on the whole book, not the chapter in front of you.

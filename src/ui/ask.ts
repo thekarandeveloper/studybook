@@ -634,6 +634,12 @@ export class AskBar {
       new Notice('Turn on “Ask Claude” in StudyBook’s settings first.');
       return;
     }
+    // One request at a time: while one runs in the background, asking again opens it.
+    if (this.working) {
+      new Notice('Claude is still on the last request. Here it is.');
+      if (!this.open) this.show();
+      return;
+    }
     const now = Date.now();
     const existing = this.existingFor(p);
     const ask: Ask = existing || {
@@ -753,6 +759,7 @@ export class AskBar {
     this.el.closest('.sb-root')?.addClass('sb-asking');
     this.rested = false;
     this.view.askRested(false);
+    this.view.askDone(false);
     this.drawThread();
     if (fresh) {
       // Placed over the words with no transition, then let go: the transition does the
@@ -779,8 +786,16 @@ export class AskBar {
   }
 
   close() {
+    // A request still running is never thrown away by a click elsewhere or by Esc: the
+    // panel folds into the toolbar and the work goes on. Stop is the stop button.
+    if (this.busy && this.stopper) { this.collapse(); return; }
     this.rested = false;
     this.hide(true);
+  }
+
+  /** Whether a request is running, panel open or not. */
+  get working(): boolean {
+    return this.busy && !!this.stopper;
   }
 
   /** Pressing Ask on a folded thread: open it again, where it was left. */
@@ -912,6 +927,7 @@ export class AskBar {
     this.threadEl.createDiv({ cls: 'sb-ask-q' }).createSpan({ text: question });
     // Marked before it is written: the answer lands in the column the star is already in.
     this.drawFrom(true);
+    this.drawKeepReading();
     if (this.editing) { this.drawDrafting(); return; }
     const wait = this.threadEl.createDiv({ cls: 'sb-ask-think' });
     const mood = wait.createDiv({ cls: 'sb-ask-mood' });
@@ -932,6 +948,15 @@ export class AskBar {
       void word.offsetWidth;
       word.addClass('is-swap');
     }, 2600);
+  }
+
+  /** A long request need not be watched: this folds the panel into the toolbar and the
+   *  work goes on, with the Ask button saying when it is done. */
+  private drawKeepReading() {
+    const b = this.threadEl.createEl('button', { cls: 'sb-ask-act sb-ask-bg', attr: { type: 'button' } });
+    setIcon(b.createSpan({ cls: 'sb-ask-act-i' }), 'book-open');
+    b.createSpan({ text: 'Keep reading, it runs in the background' });
+    b.onclick = () => this.collapse();
   }
 
   // Waiting for a change is not waiting for an answer, and it should not look like it.
@@ -1203,6 +1228,15 @@ export class AskBar {
     }
   }
 
+  private tellDone(answer: string) {
+    if (!answer) return;
+    this.view.askDone(true);
+    const waiting = this.changes && !this.changes.applied;
+    const line = answer.replace(/[*`_#>-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 110);
+    const n = new Notice(`Claude ${waiting ? 'has changes for you to look at' : 'is done'}: ${line}${line.length >= 110 ? '…' : ''}\nClick to open.`, 10_000);
+    n.messageEl.addEventListener('click', () => { n.hide(); this.resume(); });
+  }
+
   // ── changes that land in the vault ─────────────────────────────────────
 
   /** What a book-wide ask changed: written now (auto), or held for a yes (review). */
@@ -1431,6 +1465,7 @@ export class AskBar {
     this.el.addClass('is-busy');
     const stopper = this.stopper = new AbortController();
     this.running(true);
+    this.view.askWorking(true);
     this.changes = null;
     const kind = this.editing ? 'edit' : this.mode === 'passage' ? 'ask' : 'chapter';
     h.ask.turns.push({ q: q || 'What does this mean here?', a: '', t: Date.now(), files: clips.length ? clips : undefined, kind, model: this.view.plugin.data.settings.ask.model });
@@ -1498,6 +1533,10 @@ export class AskBar {
       this.view.plugin.saveAsk(h.passage.path, h.ask);
       this.drawThread();
       this.view.refreshAsks(h.passage.path);
+      this.view.askWorking(false);
+      // Finished while folded away: the button says so, and a notice says what happened,
+      // with a click on it opening the answer.
+      if (!this.open && this.here === h) this.tellDone(h.ask.turns[h.ask.turns.length - 1]?.a || '');
     }
   }
 }

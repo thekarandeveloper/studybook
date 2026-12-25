@@ -2672,6 +2672,22 @@ button.sb-swatch.is-current { box-shadow: 0 0 0 2px var(--background-primary), 0
   background: var(--sb-accent);
 }
 
+/* Working in the background: the star on the button breathes until the answer lands, and
+   then the dot in its corner turns green and grows a ring until the panel is opened. */
+.sb-root button.sb-bar-btn.sb-ask-btn.is-working .sb-spark { animation: sb-ask-working 1.6s ease-in-out infinite; }
+@keyframes sb-ask-working {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.86); }
+}
+.sb-root button.sb-bar-btn.sb-ask-btn.is-done::after {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sb-root button.sb-bar-btn.sb-ask-btn.is-working .sb-spark { animation: none; opacity: 0.6; }
+}
+.sb-root .sb-ask .sb-ask-act.sb-ask-bg { margin: 2px 0 10px; }
+
 /* Ask is chrome, not a page of the book, so it is dark glass in every theme like the bar
  * it grows out of. Its insides are written in the theme's own names, so rather than write
  * every rule twice the panel lends those names dark values for everything inside it. */
