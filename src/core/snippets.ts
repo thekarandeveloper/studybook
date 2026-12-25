@@ -27,6 +27,8 @@
 // Nothing here touches Obsidian or the DOM: this finds the fences in a note's text, reads
 // and writes the callout, and builds the prompt. ui/snippets.ts draws it.
 
+import { FIGURE_RULES } from './figure.ts';
+
 /** The callout type that pairs with the fence under it. */
 export const STEPS = 'steps';
 
@@ -628,7 +630,9 @@ export const CODE_ASK_SYSTEM = [
   'answer about the code here.',
   'When the reader is practising, never write out the snippet or any part of it that the',
   'steps ask them to write: give a hint, the name of the API at most.',
-].join(' ');
+  'When they say they did not understand, explain it again more simply, with an everyday',
+  'comparison, and add a figure. A figure is not code: the sentence limit is for the words.',
+].join(' ') + `\n\n${FIGURE_RULES}`;
 
 export interface CodeQuestion {
   lang: string;

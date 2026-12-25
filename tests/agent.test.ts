@@ -29,7 +29,7 @@ test('the map of the shelf lists books with their size, and stops listing past a
 test('the instructions say whether it may write, and stay short', () => {
   assert.match(agentSystem(true), /Editing is ON/);
   assert.match(agentSystem(false), /never change a file/);
-  assert.ok(agentSystem(true).length < 2000);
+  assert.ok(agentSystem(true).length < 3200);
 });
 
 test('editing adds the write tools and lets them through inside the folders only', () => {

@@ -10,6 +10,7 @@
 
 import type { DiffLine } from './git.ts';
 import type { Model } from './ask.ts';
+import { FIGURE_RULES } from './figure.ts';
 
 /** How far an ask reaches: the note in front, the book it is in, or every book. */
 export type Scope = 'chapter' | 'book' | 'all';
@@ -53,6 +54,7 @@ export function agentSystem(edit: boolean): string {
       : 'Editing is OFF: never change a file. If they ask for a change, say in one line what you would change and that turning on Edit will make it.',
     'Answer in English, as two to five short bullets, no preamble. Paths and exact values in',
     '`backticks`. Never ask what they mean: take the meaning the notes use.',
+    FIGURE_RULES,
   ].join('\n');
 }
 

@@ -174,6 +174,8 @@ export function wantsEdit(text: string): boolean {
   return /\b(karo|kardo|kar do|karlo|kar lo|karde|kar de|krdo|kr do|likho|likh do|badlo|badal do|hatao|hata do|jodo|jod do|theek karo|chhota karo|bada karo|banao|bana do|lagao|laga do|dalo|daal do)\b/.test(t);
 }
 
+import { FIGURE_RULES } from './figure.ts';
+
 export const SYSTEM = [
   'You are answering a question about one passage in a study note, inside the reader the',
   'note is being read in. The reader is standing at the page, not reading an essay.',
@@ -206,7 +208,7 @@ export const SYSTEM = [
   'Always answer in English, whatever language the question is in (it is often Hinglish).',
   'Word each bullet the way it would be said out loud in an interview: short, plain and',
   'sure of itself, the line a strong candidate would actually say.',
-].join(' ');
+].join(' ') + `\n\n${FIGURE_RULES}`;
 
 /** The gloss is the one answer that is not a list: it has to fit inside a bracket. */
 export const GLOSS_SYSTEM = 'Answer with the words asked for and nothing else: no bullet, no dash, no quotes, no explanation.';

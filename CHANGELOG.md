@@ -20,6 +20,11 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   into the toolbar while a request goes on; Ask's star breathes while it runs, turns green
   when it is done, and a notice opens the answer.
 
+- **Answers come with a picture.** When a picture says it faster, or you ask to be shown,
+  Ask adds a figure in the vault's own style (steps, layers, slots, before and after…),
+  drawn by StudyBook from a small `figure` block, so it looks like the figures in the book.
+  It works in a sticky note or a note too.
+
 ### Changed
 
 - The toolbar's Ask opens on the whole book, not the chapter in front of you.

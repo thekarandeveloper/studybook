@@ -25,6 +25,7 @@ import { mergeLists, mergeMaps, remapMoved } from './core/remap.ts';
 import { CONTENTS_FILE, handleUri, STATUS_FILE, StudyBookApi, type Trouble } from './ui/api.ts';
 import type { Ink, InkColor, InkStore } from './core/ink.ts';
 import { ASK_DEFAULTS, buildPrompt, carryOn, cleanGloss, earlierTurns, cliArgs, contextFor, fingerprint, followUp, GLOSS, GLOSS_SYSTEM, putAsk, readResult, SYSTEM, trailOf, uuid, type Ask, type AskKind, type AskSettings, type Asks } from './core/ask.ts';
+import { FIGURE_RULES, figureSvg, parseFigure, wantsPicture } from './core/figure.ts';
 import { cliPath, copyInto, ensureDir, joinPath, readNotes, runClaude, stageNotes, tempDir, wasStopped } from './core/claude.ts';
 import { agentArgs, agentMap, agentSystem, changesBetween, safeToWrite, type Change } from './core/agent.ts';
 import { spokenPath, voicesOf } from './core/audio.ts';
@@ -325,6 +326,17 @@ export default class StudyBookPlugin extends Plugin {
 
     this.registerView(VIEW_TYPE, leaf => new ReaderView(leaf, this));
     this.registerView(LIBRARY_TYPE, leaf => new LibraryView(leaf, this));
+
+    // A picture in an answer, a sticky note or a note: ```figure holding a small JSON
+    // description, drawn in the vault's figure style (core/figure.ts).
+    let figures = 0;
+    this.registerMarkdownCodeBlockProcessor('figure', (src, el) => {
+      const fig = parseFigure(src);
+      if (!fig) { el.createEl('pre').createEl('code', { text: src }); return; }
+      const svg = new DOMParser().parseFromString(figureSvg(fig, `sbfig${++figures}`), 'image/svg+xml').documentElement;
+      el.addClass('sb-figure');
+      el.appendChild(el.doc.importNode(svg, true));
+    });
 
     this.registerHoverLinkSource(VIEW_TYPE, { display: 'StudyBook', defaultMod: false });
     this.addSettingTab(new StudyBookSettingTab(this.app, this));
@@ -1083,6 +1095,9 @@ export default class StudyBookPlugin extends Plugin {
     const cwd = how?.cwd || this.vaultPath() || '.';
     const run = (fresh: boolean) => {
       const t = send(fresh);
+      // A session begun before figures were taught keeps its old instructions: a follow-up
+      // asking to be shown carries the rules with it.
+      if (!fresh && wantsPicture(t.prompt)) t.prompt += `\n\n${FIGURE_RULES}`;
       return runClaude(cliPath(s.cli), how ? how.args(t, fresh) : cliArgs({
         prompt: t.prompt, model: s.model, session: ask.session, resume: !fresh, withImage: t.withImage, system: t.system,
       }), cwd, stop, how?.timeout);
@@ -1656,7 +1671,7 @@ export default class StudyBookPlugin extends Plugin {
     const s = this.data.settings.ask;
     if (!s.enabled) throw new Error('Ask is off in StudyBook\u2019s settings, so nothing was sent');
     const out = await runClaude(cliPath(s.cli), cliArgs({
-      prompt: resume ? `${q.practising ? '(Still practising: hint, do not show the code.)\n\n' : ''}${askLine(q)}` : codeAskPrompt(q),
+      prompt: resume ? `${q.practising ? '(Still practising: hint, do not show the code.)\n\n' : ''}${askLine(q)}${wantsPicture(q.question) ? `\n\n${FIGURE_RULES}` : ''}` : codeAskPrompt(q),
       model: s.model, session, resume, withImage: false, system: CODE_ASK_SYSTEM,
     }), this.vaultPath() || '.');
     return readResult(out).text;

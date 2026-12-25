@@ -8,6 +8,8 @@
 //
 // Nothing here writes a file or draws anything.
 
+import { FIGURE_RULES } from './figure.ts';
+
 export interface Edit {
   find: string;
   replace: string;
@@ -89,6 +91,9 @@ export const CHAPTER_SYSTEM = [
   'Never mention what you could not open, read or check.',
   '',
   DIAGRAMS,
+  '',
+  'In an answer (not a change to the note), prefer a figure to a mermaid drawing:',
+  FIGURE_RULES,
 ].join('\n');
 
 /** What the reader has already put in front of the request: the words they selected
