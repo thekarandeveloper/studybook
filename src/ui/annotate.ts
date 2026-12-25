@@ -13,7 +13,7 @@
 // What is stored is the words and a little context (core/anchors.ts), in the plugin's
 // data. The note's file is never touched.
 
-import { Notice, setIcon } from 'obsidian';
+import { MarkdownRenderer, Notice, setIcon } from 'obsidian';
 import { COLORS, describe, locate, newId, snapToWords, type Annotation, type Color } from '../core/anchors.ts';
 import { keyPart } from '../core/bookmarks.ts';
 import { drawingsOf, isDrawing } from './flow.ts';
@@ -624,12 +624,13 @@ export class Annotator {
     card.empty();
     card.className = `sb-sticky is-shown sb-c-${a.color}`;
 
-    // A strip of tape holds the note to the page, and the words it is about are shown
-    // as they are in the book: under the highlighter.
-    card.createDiv({ cls: 'sb-sticky-tape' });
+    // The words it is about, small and faint, one line: a reference, not the note.
     const quote = card.createDiv({ cls: 'sb-sticky-quote' });
     quote.createSpan({ cls: 'sb-sticky-quote-text', text: a.quote.replace(/\s+/g, ' ').trim() });
     quote.setAttr('title', a.quote);
+    // The note is read set as markdown (an answer kept from Ask is bullets and code), and
+    // becomes the plain text it is the moment it is clicked to be changed.
+    const body = card.createDiv({ cls: 'sb-sticky-body markdown-rendered' });
     const area = card.createEl('textarea', { cls: 'sb-sticky-text', attr: { placeholder: 'Write a note…', rows: '1' } });
     area.value = a.note;
     const grow = () => {
@@ -638,14 +639,38 @@ export class Annotator {
       area.style.removeProperty('height');
       area.setCssStyles({ height: `${Math.min(260, area.scrollHeight)}px` });
     };
+    const save = () => {
+      this.view.win.clearTimeout(this.saveTimer);
+      this.view.plugin.updateAnnotation(path, id, { note: area.value });
+    };
+    const read = () => {
+      if (!area.value.trim()) { edit(false); return; }
+      body.empty();
+      void MarkdownRenderer.render(this.view.app, area.value.trim(), body, path, this.view);
+      card.removeClass('is-writing');
+    };
+    const edit = (focus = true) => {
+      card.addClass('is-writing');
+      grow();
+      if (focus) { area.focus(); area.setSelectionRange(area.value.length, area.value.length); }
+    };
+    body.addEventListener('click', e => {
+      if ((e.target as HTMLElement).closest('a')) return;
+      edit();
+    });
     area.addEventListener('input', () => {
       grow();
       this.view.win.clearTimeout(this.saveTimer);
       this.saveTimer = this.view.win.setTimeout(() => this.view.plugin.updateAnnotation(path, id, { note: area.value }), 350);
     });
+    area.addEventListener('blur', () => {
+      save();
+      // Not when this card's contents have already given way to another note's.
+      if (body.isConnected && card.hasClass('is-shown') && area.value.trim()) read();
+    });
     area.addEventListener('keydown', e => {
       if (e.key === 'Escape') { e.stopPropagation(); this.closeCard(); }
-      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); this.closeCard(); }
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); area.blur(); }
     });
 
     const voices = card.createDiv({ cls: 'sb-sticky-voices' });
@@ -675,7 +700,7 @@ export class Annotator {
 
     const host = this.view.contentEl.getBoundingClientRect();
     const r = anchor.getBoundingClientRect();
-    const w = Math.min(320, host.width - 24);
+    const w = Math.min(340, host.width - 24);
     card.style.width = `${w}px`;
     // Inside the book's own area: not over a docked contents sidebar.
     const min = this.view.contents.docked ? (this.view.contents as unknown as { el: HTMLElement }).el.getBoundingClientRect().width + 12 : 12;
@@ -683,9 +708,10 @@ export class Annotator {
     card.style.left = `${left}px`;
     const below = r.bottom - host.top + 10;
     card.style.top = `${below}px`;
-    grow();
+    // A new or empty note opens ready to write; one with words in it opens to be read.
+    if (focus || !a.note.trim()) edit(false); else read();
     if (below + card.offsetHeight > host.height - 12) card.style.top = `${Math.max(12, r.top - host.top - card.offsetHeight - 10)}px`;
-    if (focus || !a.note) this.view.win.setTimeout(() => area.focus(), 20);
+    if (focus || !a.note.trim()) this.view.win.setTimeout(() => area.focus(), 20);
   }
 
   // ── saying it instead of writing it ─────────────────────────────────────
