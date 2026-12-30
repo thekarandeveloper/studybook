@@ -3346,6 +3346,8 @@ body.sb-fs .sb-turn-bare { background: #000; }
 .sb-root.sb-font-hand .sb-flow .mermaid:not(#sb-up) svg :is(text, .nodeLabel, .edgeLabel, .label, span, p) {
   font-family: var(--font-mermaid);
 }
+/* A bent edge may lean a hair past the drawing's own frame. */
+.sb-root.sb-font-hand .sb-flow .sb-diagram > svg { overflow: visible; }
 /* Flowchart boxes, a colour each in turn (a box given its own colour in the note keeps it). */
 .sb-root .sb-flow .mermaid:not(#sb-up) g.node:nth-child(6n+1) > :is(rect, polygon, circle, ellipse, path):not([style*='fill']) { fill: var(--sb-d1); stroke: var(--sb-d1s); }
 .sb-root .sb-flow .mermaid:not(#sb-up) g.node:nth-child(6n+2) > :is(rect, polygon, circle, ellipse, path):not([style*='fill']) { fill: var(--sb-d2); stroke: var(--sb-d2s); }
