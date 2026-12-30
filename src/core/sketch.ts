@@ -11,7 +11,7 @@ export interface Line { pts: P[]; closed: boolean }
 /** How far apart the points of a bent line are, in the drawing's units. */
 const STEP = 6;
 /** How far a line strays. */
-const STRAY = 1.1;
+const STRAY = 0.45;
 /** An open line comes back to its true end over this much, so an arrowhead sits right. */
 const TAPER = 14;
 
