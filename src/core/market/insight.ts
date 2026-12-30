@@ -115,6 +115,12 @@ export function skillsOfTopic(text: string, inNote: string[] = []): string[] {
   return out;
 }
 
+/** The skill a note is named for outright: "02 Debugging" is about debugging, loose word or not. */
+function namedFor(title: string): string[] {
+  const t = title.toLowerCase().replace(/^[\d.\s)_-]+/, '').trim();
+  return SKILLS.filter(k => !k.soft && k.label.toLowerCase() === t).map(k => k.id);
+}
+
 /** Every note and heading that teaches each skill. */
 export function topicsBySkill(notes: Note[], done: (path: string, key?: string) => boolean): Map<string, TopicRef[]> {
   const out = new Map<string, TopicRef[]>();
@@ -123,7 +129,7 @@ export function topicsBySkill(notes: Note[], done: (path: string, key?: string) 
   const listing = (t: string) => /\bindex\b|\bcontents\b|\boverview of\b|\broadmap\b/i.test(t);
   for (const n of notes) {
     if (listing(n.title)) continue;
-    const own = skillsOfTopic(`${n.title} ${n.path.split('/').slice(-2, -1)[0] || ''}`);
+    const own = [...new Set([...skillsOfTopic(`${n.title} ${n.path.split('/').slice(-2, -1)[0] || ''}`), ...namedFor(n.title)])];
     for (const id of own) add(id, { path: n.path, text: n.title, done: done(n.path) });
     n.headings.forEach((h, i) => {
       if (listing(h.text)) return;

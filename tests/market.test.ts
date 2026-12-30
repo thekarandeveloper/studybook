@@ -285,3 +285,9 @@ test('a chapter lands after the last note, the way its book keeps them', () => {
   assert.deepEqual(chapterFiles(plan, 'P', 'Git', ['00-Index.md'], ['01-A', '02-B']).map(f => f.path), ['P/03-Git/01-Branches.md', 'P/03-Git/02-Rebase.md']);
   assert.match(chapterFiles(plan, 'P', 'Git', [], [])[0].markdown, /^# Branches\n\n## Merge/);
 });
+
+test('a note named for a skill teaches it, even when the word alone is too loose', () => {
+  const at = (title: string): Note => ({ path: `Production/${title}.md`, title, root: 'Production', headings: [] }) as unknown as Note;
+  const t = topicsBySkill([at('02 Debugging'), at('Debugging a slow build')], () => false);
+  assert.deepEqual(t.get('debugging')?.map(x => x.text), ['02 Debugging']);
+});
