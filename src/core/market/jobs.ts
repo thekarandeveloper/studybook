@@ -46,7 +46,13 @@ export interface Job extends RawJob {
 const IOS = /\bios\b|\bswift(?:ui)?\b|\biphone\b|\bipad\b|\bapple platforms?\b|\bxcode\b/i;
 const MOBILE = /\bmobile\b|\bapp developer\b|\bapps? engineer\b|\breact[- ]native\b|\bflutter\b/i;
 /** Roles that say mobile but are not building apps. */
-const NOT_APPS = /\b(?:qa|quality|test(?:ing)?|sdet|automation|support|sales|marketing|designer|design|product manager|program manager|recruit\w*|security analyst|it systems|client platform|device management|mdm|it admin)\b/i;
+const NOT_APPS = /\b(?:qa|quality|test(?:ing)?|sdet|automation|support|sales|marketing|designer|design|product manager|program manager|recruit\w*|security analyst|it systems|client platform|device management|mdm|it admin|scientist|research(?:er)?|robot\w*|locomotion|loco-manipulation|compliance|legal|counsel|advisory|risk|audit\w*|account(?:ant|ing)|finance|fraud|operations|technician|driver|nurse|editor|writer|data analyst|business analyst|partnerships?|customer)\b/i;
+
+/** A title as a list can show it: one line, with what an advert puts round the job's name left off. */
+export function cleanTitle(title: string): string {
+  const t = title.replace(/\s+/g, ' ').replace(/^(?:hiring|now hiring|we(?:'|\u2019)?re hiring|two roles|roles?)\s*:?\s+/i, '').trim();
+  return t.length <= 90 ? t : `${t.slice(0, 88).replace(/\s+\S*$/, '')}\u2026`;
+}
 
 /** Whether a job builds iOS apps, mobile apps in general, or neither. */
 export function roleOf(title: string, text = ''): Role | null {
@@ -111,6 +117,7 @@ export function classify(raw: RawJob, now: number, before?: Job, match: RoleMatc
   const all = `${raw.title}\n${raw.text}`;
   return {
     ...raw,
+    title: cleanTitle(raw.title),
     role,
     level: levelOf(raw.title, raw.text),
     region: regionOf(raw.place, raw.remote),
@@ -149,7 +156,7 @@ export function plain(html: string): string {
   if (/&lt;\w/.test(t)) t = decode(t);
   t = t
     .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<\s*br\s*\/?>/gi, '\n')
+    .replace(/<\s*br\s*\/?>|<p(?:\s[^>]*)?>/gi, '\n')
     .replace(/<\/(p|div|li|h\d|tr|ul|ol)>/gi, '\n')
     .replace(/<li[^>]*>/gi, '\n• ')
     .replace(/<[^>]+>/g, ' ');

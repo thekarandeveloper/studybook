@@ -4,7 +4,7 @@
 import { TARGET_DEFAULT, type Target } from './insight.ts';
 import type { Keys } from './sources.ts';
 import { LIFE_DEFAULTS, lifeSettings, type LifeSettings } from './life.ts';
-import { IOS_PROFILE, profileById, rolesOf, type RoleProfile } from './roles.ts';
+import { IOS_PROFILE, rolesOf, savedProfile, type RoleProfile } from './roles.ts';
 
 export interface MarketSettings {
   /** Off until turned on: it is the one part of StudyBook that reads the web by itself. */
@@ -36,7 +36,7 @@ export interface MarketSettings {
   /** A folder of the reader's own interview notes, read for their questions. */
   notesFolder: string;
   keys: Keys;
-  /** The jobs for you kept as tasks in a goal of Life's. */
+  /** Whether the job set in Life is the one studied for. */
   life: LifeSettings;
 }
 
@@ -57,7 +57,7 @@ export const MARKET_DEFAULTS: MarketSettings = {
 export function marketSettings(raw: Partial<MarketSettings> | undefined): MarketSettings {
   // Todoist sync was here before Life took its place: what it kept is dropped
   const { todoist: _gone, ...r } = (raw || {}) as Partial<MarketSettings> & { todoist?: unknown };
-  const job = jobOf(r.job);
+  const job = savedProfile(r.job) || IOS_PROFILE;
   const target = { ...TARGET_DEFAULT, ...(r.target || {}) };
   const roles = rolesOf(job);
   target.roles = target.roles.filter(x => roles.includes(x));
@@ -73,13 +73,6 @@ export function marketSettings(raw: Partial<MarketSettings> | undefined): Market
     keys: { ...(r.keys || {}) },
     life: lifeSettings(r.life),
   };
-}
-
-/** A saved job: the hand-made ones as this version writes them, any other as it was kept. */
-function jobOf(j: RoleProfile | undefined): RoleProfile {
-  if (!j || typeof j.id !== 'string' || !Array.isArray(j.titles)) return IOS_PROFILE;
-  if (j.how === 'ios' || j.how === 'built-in') return profileById(j.id) || IOS_PROFILE;
-  return { ...j, skills: Array.isArray(j.skills) ? j.skills : [], queries: Array.isArray(j.queries) && j.queries.length ? j.queries : [j.title], interview: Array.isArray(j.interview) ? j.interview : [] };
 }
 
 /** Whether a run is due: never run, or the last one is twenty hours old. */

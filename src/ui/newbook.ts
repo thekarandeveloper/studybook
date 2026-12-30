@@ -13,6 +13,7 @@ import { Modal, Notice, Platform, setIcon, type App } from 'obsidian';
 import { baseName, canImport, chooseFolder, isFolder, scanFolder, type Scan } from '../core/disk.ts';
 import {
   bookFolder, noteCount, safeName, whyNot, type BookKind, type BookPlan, type BookWish,
+  type Into,
 } from '../core/newbook.ts';
 import type StudyBookPlugin from '../main.ts';
 
@@ -29,6 +30,8 @@ export interface BookSeed {
   wish: Partial<BookWish>;
   /** Why each answer was chosen, by question. */
   why: Partial<Record<'depth' | 'length' | 'style', string>>;
+  /** The book it is a chapter of, when it is one: nothing new is made on the shelf. */
+  into?: Into;
   /** One line over the page: where these answers came from. */
   from: string;
 }
@@ -380,7 +383,8 @@ export class NewBookModal extends Modal {
     const top = el.createDiv({ cls: 'sb-new-seed' });
     setIcon(top.createSpan({ cls: 'sb-new-seed-i' }), 'sparkles');
     top.createSpan({ text: seed.from });
-    this.ask(el, 'Review your book', 'Everything is set from what the jobs ask for. Change anything you like, then make it.');
+    if (seed.into) this.ask(el, `Add to ${seed.into.title}`);
+    else this.ask(el, 'Review your book', 'Everything is set from what the jobs ask for. Change anything you like, then make it.');
 
     const name = el.createEl('input', { cls: 'sb-new-text sb-new-big', attr: { type: 'text', spellcheck: 'false', placeholder: 'Name' } });
     name.value = this.wish.name;
@@ -410,11 +414,16 @@ export class NewBookModal extends Modal {
       if (why) r.createDiv({ cls: 'sb-new-rv-why', text: why });
     };
     row('For', PURPOSES, this.wish.depth, v => { this.wish.depth = v; }, seed.why.depth);
-    row('Size', SIZES, this.wish.length, v => { this.wish.length = v; }, seed.why.length);
+    if (!seed.into) row('Size', SIZES, this.wish.length, v => { this.wish.length = v; }, seed.why.length);
     row('Reads', READS, this.wish.style, v => { this.wish.style = v; }, seed.why.style);
-    row('Look', PAPERS, this.wish.kind, v => { this.wish.kind = v; });
+    if (!seed.into) row('Look', PAPERS, this.wish.kind, v => { this.wish.kind = v; });
     this.switch(el, 'Look it up on the web first', 'So the book is what the jobs ask for now, not what was remembered.', this.wish.web, v => { this.wish.web = v; });
 
+    if (!this.plugin.canAsk() && seed.into) {
+      const { root } = seed.into;
+      el.createDiv({ cls: 'sb-new-hint', text: 'The Claude CLI is not on this machine, so it cannot be written for you.' });
+      return ['Add an empty note', () => { this.close(); void this.plugin.addNote(root); }];
+    }
     if (!this.plugin.canAsk()) {
       el.createDiv({ cls: 'sb-new-hint', text: 'The Claude CLI is not on this machine, so the book cannot be written for you. It can be made empty, with this name, for you to write.' });
       return ['Create empty book', () => void this.makeEmpty()];
@@ -423,7 +432,7 @@ export class NewBookModal extends Modal {
       if (!this.wish.name.trim() || !this.wish.topic.trim()) { new Notice('StudyBook: the book needs a name and what it covers'); return; }
       if (this.allowed()) void this.askForPlan(); else this.go('allow');
     };
-    return ['Create book', go];
+    return [seed.into ? 'Plan the chapter' : 'Create book', go];
   }
 
   // -- notes that already exist ------------------------------------------------
@@ -564,7 +573,7 @@ export class NewBookModal extends Modal {
     this.trail.push('making');
     this.draw();
     try {
-      const plan = await this.plugin.runOutline(this.wish, stop);
+      const plan = await this.plugin.runOutline(this.wish, stop, this.seed?.into);
       this.busy = false;
       if (this.stopped) { this.now = ''; this.draw(); return; }
       if (!plan) {
@@ -604,15 +613,16 @@ export class NewBookModal extends Modal {
       }
     });
 
-    el.createDiv({ cls: 'sb-new-label', text: 'What to call it' });
+    if (!this.seed?.into) el.createDiv({ cls: 'sb-new-label', text: 'What to call it' });
     const name = el.createEl('input', {
       cls: 'sb-new-text',
       attr: { type: 'text', placeholder: plan.title, spellcheck: 'false' },
     });
     name.value = this.wish.name;
+    name.toggle(!this.seed?.into);
     const where = el.createDiv({ cls: 'sb-new-hint' });
     const told = () => {
-      where.setText(`Made in ${bookFolder(plan, this.parent, this.wish.name)}. Nothing you already have is touched.`);
+      where.setText(this.seed?.into ? `New notes at the end of ${this.seed.into.title}. Nothing already in it is changed.` : `Made in ${bookFolder(plan, this.parent, this.wish.name)}. Nothing you already have is touched.`);
     };
     told();
     name.addEventListener('input', () => { this.wish.name = name.value; told(); });
@@ -624,7 +634,7 @@ export class NewBookModal extends Modal {
     } else {
       el.createDiv({ cls: 'sb-new-hint', text: `All ${n} notes are laid out as their headings, for you to fill in.` });
     }
-    return ['Make the book', () => void this.make()];
+    return [this.seed?.into ? 'Add to the book' : 'Make the book', () => void this.make()];
   }
 
   // -- the making --------------------------------------------------------------
@@ -675,8 +685,10 @@ export class NewBookModal extends Modal {
     this.trail.push('making');
     this.draw();
     try {
-      this.madeAt = await this.plugin.createBook(plan, this.parent, this.wish,
-        (text, at, of) => this.said(text, at, of), stop);
+      const into = this.seed?.into;
+      const tell = (text: string, at?: number, of?: number) => this.said(text, at, of);
+      this.madeAt = into ? await this.plugin.addTopic(plan, into.root, this.wish, tell, stop)
+        : await this.plugin.createBook(plan, this.parent, this.wish, tell, stop);
       this.said('');
     } catch (e) {
       if (!this.stopped) this.failed = `It stopped: ${e instanceof Error ? e.message : String(e)}`;
@@ -731,9 +743,9 @@ export class NewBookModal extends Modal {
     if (this.busy) return null;
     if (!this.madeAt) return gaveUp ? ['Close', () => this.close()] : null;
     return ['Open the book', () => {
-      const root = this.madeAt as string;
+      const at = this.madeAt as string, into = this.seed?.into;
       this.close();
-      void this.plugin.openBook(root);
+      void (into ? this.plugin.api.open(into.root, at) : this.plugin.openBook(at));
     }];
   }
 

@@ -81,7 +81,7 @@ export const BOARDS: Board[] = [
   B('greenhouse', 'monzo', 'Monzo'), B('greenhouse', 'n26', 'N26'), B('greenhouse', 'wise', 'Wise'),
   B('greenhouse', 'chime', 'Chime'), B('greenhouse', 'affirm', 'Affirm'), B('greenhouse', 'brex', 'Brex'),
   B('greenhouse', 'toast', 'Toast'), B('greenhouse', 'peloton', 'Peloton'), B('greenhouse', 'roblox', 'Roblox'),
-  B('greenhouse', 'squarespace', 'Squarespace'), B('greenhouse', 'nextdoor', 'Nextdoor'), B('greenhouse', 'coursera', 'Coursera'),
+  B('greenhouse', 'squarespace', 'Squarespace'), B('greenhouse', 'nextdoor', 'Nextdoor'),
   B('greenhouse', 'truecaller', 'Truecaller'), B('greenhouse', 'deliveroo', 'Deliveroo'), B('greenhouse', 'wolt', 'Wolt'),
   B('greenhouse', 'life360', 'Life360'), B('greenhouse', 'oura', 'Oura'), B('greenhouse', 'proton', 'Proton'),
   B('greenhouse', 'block', 'Block'), B('greenhouse', 'okx', 'OKX'), B('greenhouse', 'binance', 'Binance'),
@@ -329,6 +329,9 @@ export function hnThread(body: unknown): Req | null {
   return hit ? { url: `https://hn.algolia.com/api/v1/items/${str(hit.objectID)}` } : null;
 }
 
+/** A piece of an advert's first line that is a role and not its pay, or a sentence about the company. */
+const isRole = (p: string) => p.length <= 80 && !/[$\u20ac\u00a3]|\b(?:is an?|we are|i'm|on a mission)\b/i.test(p);
+
 /** The comments of a "Who is hiring?" thread that hire for iOS or mobile. Each one opens
  *  "Company | Role | Place | Remote", give or take; the role is taken from the line, or
  *  else from the first time the text names one. */
@@ -341,10 +344,10 @@ export function readHn(body: unknown, words?: RegExp): Listed[] {
     const first = text.split('\n')[0];
     const parts = first.split('|').map(p => p.trim()).filter(Boolean);
     let role: string | undefined;
-    if (words) role = parts.find(p => words.test(p)) || text.match(new RegExp(`[^.\\n|]{0,30}(?:${words.source})[^.\\n|,]{0,30}`, 'i'))?.[0]?.trim();
+    if (words) role = parts.slice(1).find(p => isRole(p) && words.test(p)) || text.match(new RegExp(`[^.\\n|]{0,30}(?:${words.source})[^.\\n|,]{0,30}`, 'i'))?.[0]?.trim();
     else {
       const named = text.match(/\b(?:(?:senior|staff|lead|junior|founding|principal)\s+)?(?:ios|mobile|swift)\s+(?:engineer|developer)s?\b/i);
-      role = parts.find(p => /\b(?:ios|mobile|swift)\b/i.test(p) && /\b(?:engineer|developer|dev)\b/i.test(p)) || named?.[0];
+      role = parts.slice(1).find(p => isRole(p) && /\b(?:ios|mobile|swift)\b/i.test(p) && /\b(?:engineer|developer|dev)\b/i.test(p)) || named?.[0];
     }
     if (!role) continue;
     const place = parts.filter(p => p !== parts[0] && p !== role && !/^https?:/i.test(p)).slice(0, 2).join(' · ');

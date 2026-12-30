@@ -154,7 +154,7 @@ export class StudyBookApi {
     const m = this.plugin.market;
     if (!m.on || !m.last) return null;
     const { market, plan } = m.read();
-    const t = this.plugin.data.settings.market.target;
+    const t = m.target;
     const round = (n: number) => Math.round(n * 100) / 100;
     return {
       updated: new Date(m.last).toISOString(),
@@ -246,7 +246,7 @@ export class StudyBookApi {
     return file ? await this.plugin.index.get(file) : [];
   }
 
-  private filesOf(root: string): BookNode[] {
+  filesOf(root: string): BookNode[] {
     const s = this.plugin.data.settings;
     const cfg = this.plugin.book(root);
     const book = buildBook(

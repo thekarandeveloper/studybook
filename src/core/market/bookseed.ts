@@ -22,18 +22,18 @@ const CODE = new Set(['Swift', 'UI', 'Concurrency', 'Networking', 'Testing', 'To
 
 /** The book for a skill the jobs want, for the job studied for. `quotes` are lines from the
  *  jobs that ask for it; `asked` are interview questions that test it. */
-export function seedFor(k: SkillStat, job: string, quotes: string[], asked: string[]): Seed {
+export function seedFor(k: SkillStat, job: string, quotes: string[], asked: string[], also: SkillStat[] = [], into = ''): Seed {
   const pct = Math.round(k.share * 100);
   const depth: BookWish['depth'] = k.asked > 0 ? 'interview' : k.share >= 0.2 ? 'practical' : 'overview';
   const length: BookWish['length'] = k.share >= 0.33 ? 'deep' : k.share >= 0.15 ? 'normal' : 'short';
   const style: BookWish['style'] = DRAWN.has(k.group) ? 'visual' : CODE.has(k.group) ? 'examples' : 'plain';
   const topic = [
-    `${k.label}, as ${job} jobs ask for it.`,
+    also.length ? `${[k, ...also].map(x => x.label).join(', ')}, as ${job} jobs ask for them.` : `${k.label}, as ${job} jobs ask for it.`,
     quotes.length ? `The jobs say: ${quotes.slice(0, 2).map(q => `“${q}”`).join(' ')}` : '',
     asked.length ? `Interviews ask: ${asked.slice(0, 3).join(' · ')}` : '',
   ].filter(Boolean).join('\n');
   return {
-    wish: { name: k.label, topic, depth, length, style, web: true, write: true },
+    wish: { name: also.length ? k.group : k.label, topic, depth, length, style, web: true, write: true },
     why: {
       depth: depth === 'interview' ? `It came up in ${k.asked} interview ${k.asked === 1 ? 'write-up' : 'write-ups'}.`
         : depth === 'practical' ? `${pct}% of the jobs want you to use it.`
@@ -43,6 +43,6 @@ export function seedFor(k: SkillStat, job: string, quotes: string[], asked: stri
         : `${pct}% of the jobs ask for it: a short book will do.`,
       style: style === 'visual' ? 'It is about how parts fit together.' : style === 'examples' ? 'It is learnt by writing it.' : undefined,
     },
-    from: `Recommended for ${job} · asked by ${pct}% of jobs`,
+    from: into ? `For ${into} · asked by ${pct}% of ${job} jobs` : `Recommended for ${job} · asked by ${pct}% of jobs`,
   };
 }

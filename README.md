@@ -87,9 +87,8 @@ things only:
   on your machine is also asked, once a day, to describe the job from real postings, look
   for openings and find interview write-ups; it is told the job, the levels and the places,
   and nothing from your vault.
-- With **Sync with Life** on in the Job tab, StudyBook writes the jobs for you (title,
-  company, place, link) to `.studybook/jobs.json` in the vault, and reads Life's list of
-  purposes and goals from Life's own folder on this Mac. Nothing leaves the machine.
+- With a job set in Life, StudyBook reads it, and the job market Life has read for it, from
+  Life's own folder on this Mac. Nothing leaves the machine.
 
 Nothing from your vault is ever sent.
 

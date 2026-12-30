@@ -142,6 +142,26 @@ export function buildOutlinePrompt(wish: BookWish): string {
   return lines.join('\n');
 }
 
+/** A book already on the shelf that a topic is to be added to. */
+export interface Into { root: string; title: string; notes: string[] }
+
+/** The ask that plans a topic as one chapter of a book that is already there. */
+export function buildChapterPrompt(wish: BookWish, into: Into): string {
+  const lines = [
+    `Plan one new chapter for the study book "${into.title}", about: ${wish.topic.trim()}`,
+    '',
+    'The book already has these notes. Do not plan again what they teach, and write for somebody who has read them:',
+    ...into.notes.slice(0, 120).map(n => `- ${n}`),
+    '',
+    `How much: exactly one chapter, ${wish.length === 'short' ? '1 or 2 notes' : wish.length === 'normal' ? '2 to 4 notes' : '4 to 6 notes'}.`,
+    `What it is for: ${WHAT_FOR[wish.depth]}`,
+    `How it reads: ${HOW_IT_READS[wish.style]}`,
+  ];
+  if (wish.web) lines.push('Look it up on the web before you plan, and plan from what it contains now.');
+  lines.push('', `The JSON's title is "${into.title}" and its chapters hold the one chapter. Answer with the JSON object only.`);
+  return lines.join('\n');
+}
+
 /** The ask that writes one note of a planned book. */
 export function buildNotePrompt(plan: BookPlan, chapter: PlannedChapter, note: PlannedNote, wish: BookWish): string {
   const lines = [
@@ -283,6 +303,24 @@ export function planFiles(plan: BookPlan, parent = '', name = ''): PlannedFile[]
       });
     });
   });
+  return files;
+}
+
+/**
+ * A planned chapter as files of a book that is there, after everything in it. A book whose
+ * notes sit loose in its folder gets loose notes, numbered on as wide as its own; one kept in
+ * chapter folders gets a folder.
+ */
+export function chapterFiles(plan: BookPlan, root: string, name: string, notes: string[], folders: string[]): PlannedFile[] {
+  const loose = notes.length > 0 && notes.length >= folders.length;
+  const dir = loose ? root : `${root}/${numberAfter(folders)}-${safeName(name) || safeName(plan.chapters[0].title)}`;
+  const files: PlannedFile[] = [];
+  const names = loose ? [...notes] : [];
+  plan.chapters.forEach((c, chapter) => c.notes.forEach((n, note) => {
+    const file = `${numberAfter(names)}-${safeName(n.title)}.md`;
+    names.push(file);
+    files.push({ path: `${dir}/${file}`, markdown: skeleton(n), at: { chapter, note } });
+  }));
   return files;
 }
 

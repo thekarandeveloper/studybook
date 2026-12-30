@@ -5,9 +5,7 @@
 // and where all of it came from. What the market says about each topic is not here but
 // on the topic itself, in the Contents tab, and what a book leaves out is at its foot.
 
-import { DropdownComponent, TextComponent, ToggleComponent, setIcon } from 'obsidian';
-import { onDesktop } from '../core/claude.ts';
-import { PER_DAY } from '../core/market/life.ts';
+import { setIcon } from 'obsidian';
 import type { ReaderView } from './reader.ts';
 import { ago, type Job, type Level, type Region } from '../core/market/jobs.ts';
 import { GoalModal, LEVELS, REGIONS, toggle } from './goal.ts';
@@ -47,7 +45,6 @@ export class JobPanel {
     }
     const { market } = m.read();
     const match = (s: string) => !q || s.toLowerCase().includes(q);
-    if (!q) this.lifeBox(el);
 
     // ── jobs
     const jobs = market.jobs.filter(j => match(`${j.company} ${j.title} ${j.place}`));
@@ -250,110 +247,6 @@ export class JobPanel {
     };
     row(LEVELS, t.levels, id => { t.levels = toggle(t.levels, id as Level); });
     row(REGIONS, t.regions, id => { t.regions = toggle(t.regions, id as Region); });
-  }
-
-  /**
-   * Life: the purpose and goal the jobs go to, read from Life's own list, and how many to
-   * apply to a day. With the switch on, Life makes a task for each job, a few a day; off, it
-   * puts them in its bin, and on again they come back. Life does the making: this only says.
-   */
-  private lifeBox(el: HTMLElement) {
-    if (!onDesktop()) return;
-    const life = this.view.plugin.life;
-    const s = life.s;
-    life.loadPlaces();
-    const places = life.places;
-    const box = el.createDiv({ cls: 'sb-life' });
-    const top = box.createDiv({ cls: 'sb-life-top' });
-    const words = top.createDiv({ cls: 'sb-life-words' });
-    words.createDiv({ cls: 'sb-life-t', text: 'Sync with Life' });
-    words.createDiv({ cls: 'sb-life-d', text: 'Each job for you becomes a task in a goal of yours, a few a day.' });
-    const ready = !!s.purpose && !!s.goal.trim();
-    new ToggleComponent(top)
-      .setValue(s.on)
-      .setDisabled(!ready)
-      .setTooltip(ready ? (s.on ? 'Take the job tasks out of Life' : 'Put the jobs in Life') : 'Pick a purpose and a goal first')
-      .onChange(v => void life.set({ on: v }));
-
-    if (!places) {
-      const say = box.createDiv({ cls: 'sb-life-note' });
-      say.setText('Open Life once, so its purposes and goals show here. ');
-      const again = say.createEl('a', { text: 'Look again', href: '#' });
-      again.onclick = e => { e.preventDefault(); this.redraw(); };
-      if (!s.purpose) return;
-    }
-
-    const row = (label: string) => {
-      const r = box.createDiv({ cls: 'sb-life-row' });
-      r.createSpan({ cls: 'sb-life-label', text: label });
-      return r;
-    };
-
-    // the purpose
-    const purposes = places?.purposes || [{ id: s.purpose, name: s.purposeName, group: '', goals: s.goal ? [s.goal] : [] }];
-    const pp = new DropdownComponent(row('Purpose'));
-    pp.selectEl.addClass('sb-life-pick');
-    if (!s.purpose) pp.addOption('', 'Choose a purpose');
-    for (const p of purposes) pp.addOption(p.id, p.name);
-    pp.setValue(s.purpose);
-    pp.onChange(id => {
-      const p = purposes.find(x => x.id === id);
-      if (!p) return;
-      // a goal of the same name there is kept; else the first that sounds like jobs, else a new one
-      const goal = p.goals.includes(s.goal) ? s.goal : p.goals.find(g => /job|career|appl/i.test(g)) || 'Job Applications';
-      void life.set({ purpose: p.id, purposeName: p.name, goal });
-      this.redraw();
-    });
-
-    // the goal: one of the purpose's, or a new one Life makes
-    const p = purposes.find(x => x.id === s.purpose);
-    if (p) {
-      const gr = row('Goal');
-      const NEW = '\u0000new';
-      const goals = [...p.goals];
-      const fresh = !!s.goal && !goals.includes(s.goal);
-      const gp = new DropdownComponent(gr);
-      gp.selectEl.addClass('sb-life-pick');
-      for (const g of goals) gp.addOption(g, g);
-      if (fresh) gp.addOption(s.goal, `${s.goal} (new)`);
-      gp.addOption(NEW, 'New goal…');
-      gp.setValue(s.goal);
-      const name = new TextComponent(gr).setPlaceholder('Goal name').setValue(fresh ? s.goal : '');
-      name.inputEl.addClass('sb-life-name');
-      name.inputEl.toggle(fresh);
-      const keepName = () => {
-        const v = name.getValue().trim();
-        if (v && v !== s.goal) { void life.set({ goal: v }); this.redraw(); }
-      };
-      name.inputEl.onkeydown = e => { if (e.key === 'Enter') keepName(); };
-      name.inputEl.onblur = keepName;
-      gp.onChange(v => {
-        if (v === NEW) { name.setValue(''); name.inputEl.toggle(true); name.inputEl.focus(); return; }
-        void life.set({ goal: v });
-        this.redraw();
-      });
-    }
-
-    // how many a day
-    const dp = new DropdownComponent(row('A day'));
-    dp.selectEl.addClass('sb-life-pick');
-    for (const n of PER_DAY) dp.addOption(String(n), `${n} jobs`);
-    dp.setValue(String(s.perDay));
-    dp.onChange(v => void life.set({ perDay: Number(v) }));
-
-    const foot = box.createDiv({ cls: 'sb-life-foot' });
-    const say = foot.createSpan({ cls: 'sb-life-status' });
-    const j = places?.jobs;
-    say.setText(
-      !ready ? 'Pick the purpose and goal the jobs go to.'
-        : !s.on ? 'Off. Job tasks are out of Life.'
-        : `${j ? `${j.open} to apply, ${j.applied} applied, in ${s.goal}` : `Jobs go to ${s.goal}`}${s.last ? ` · sent ${ago(s.last, Date.now()) === 'today' ? 'today' : `${ago(s.last, Date.now())} ago`}` : ''}`,
-    );
-    if (s.on && ready) {
-      const again = foot.createEl('button', { cls: 'clickable-icon sb-life-sync', attr: { type: 'button', 'aria-label': 'Send again' } });
-      setIcon(again, 'refresh-cw');
-      again.onclick = () => void life.sync();
-    }
   }
 
   /** A section's heading, which folds it; returns its body, or null while it is folded. */

@@ -376,7 +376,7 @@ export class GoalModal extends Modal {
     this.close();
     if (moved) await m.jobChanged();
     if (start || moved || toAi || !m.last) void m.refresh(true);
-    else if (aimed) { m.redraw(); void p.life.sync(); }
+    else if (aimed) m.redraw();
     else m.redraw();
     p.libraries().forEach(l => l.refreshSoon());
   }

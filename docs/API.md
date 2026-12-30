@@ -210,34 +210,31 @@ its headings, the note's top level only. From then on:
 A change to the shape of this file breaks Life. Change both together, and say so in both
 repos' notes.
 
-## 3b. The jobs file
+## 3b. The job in Life
 
-`.studybook/jobs.json`: the jobs for you, for Life to keep as tasks. Written when *Sync with
-Life* is on (after every read of the market, and when the switch, the goal or the number a
-day changes), and once more when it is turned off, with `on: false` and no jobs.
+Karan's planner, Life (`~/Documents/Life`), can connect one of its purposes to a job. It then
+owns the job: it reads the job market with this repo's own engine (`src/core/market`, copied
+there by Life's `npm run sync:market`), files the applying and studying as its tasks, and says
+so in two files in `iCloud Drive/Life`. StudyBook reads both and writes neither.
 
-```json
-{ "version": 1, "written": "…", "on": true,
-  "to": { "purpose": "<Life purpose id>", "goal": "Job Applications" }, "perDay": 5,
-  "jobs": [ { "id": "greenhouse:acme:123", "title": "iOS Engineer", "company": "Acme",
-    "url": "https://…", "note": "Acme · Bengaluru · Mid\nReady for 4 of 6 skills it asks for.\n…" } ] }
-```
-
-`jobs` is newest first, at most 60. `id` is stable across runs. `goal` may be a name the
-purpose does not have yet: Life makes it.
-
-### Life writes `places.json`
-
-The other way, Life writes `iCloud Drive/Life/places.json` (beside its save): every purpose
-with its goals, and how many job tasks are open and applied. StudyBook reads it, never writes it.
+`studying.json`, every purpose with a job:
 
 ```json
-{ "version": 1, "purposes": [ { "id": "…", "name": "Career", "group": "life", "goals": ["30 Lakh+ Job"] } ],
-  "jobs": { "open": 12, "applied": 3 } }
+{ "version": 1, "studying": [ { "purpose": "<id>", "name": "Top iOS Developer",
+    "job": { "id": "ios", "title": "iOS Developer", "how": "ios", "…": "RoleProfile, roles.ts" },
+    "target": { "roles": ["ios"], "levels": ["junior", "mid"], "regions": ["india", "remote"] },
+    "feed": "feed-ios.json", "last": 1798600000000 } ] }
 ```
 
-What Life does with the jobs (a few a day, the bin, what never comes back) is in
-`~/Documents/Life/docs/studybook.md`, "Jobs". Changing either file's shape is a change to both repos.
+`market/<feed>`: a `FeedFile` (`src/core/market/run.ts`): the jobs, the interview write-ups,
+how each source answered, and the history. `last` changes with every new one.
+
+While a job is there it is the one the stars, the day's plan and the recommended books are for:
+the Job tab is gone from the contents, the library says the job is set in Life, and StudyBook
+reads no job board. With no job there, or `market.life.follow` false in the settings, StudyBook
+keeps to its own. More than one: `market.life.purpose` picks, else the first.
+
+A change to either file's shape, or to the engine, is a change to both repos.
 
 ---
 

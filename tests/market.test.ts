@@ -6,7 +6,9 @@ import assert from 'node:assert/strict';
 import { classify, dedupe, levelOf, plain, regionOf, roleOf, yearsOf, type Job, type RawJob } from '../src/core/market/jobs.ts';
 import { evidence, skillsIn } from '../src/core/market/skills.ts';
 import { BOARDS, boardLists, hnThread, readAggregator, readBoard, readDetail, readHn, readRss, workdayPosted } from '../src/core/market/sources.ts';
-import { jobsFile, lifeSettings, LIFE_DEFAULTS, LIFE_MAX, noteFor, readPlaces } from '../src/core/market/life.ts';
+import { aimOf, lifeSettings, readAims, readFeed } from '../src/core/market/life.ts';
+import { IOS_PROFILE, typedProfile } from '../src/core/market/roles.ts';
+import { chapterFiles } from '../src/core/newbook.ts';
 import { companyOf, isWriteUp, questionsIn, readLeetcodeList, readLeetcodePost, readResearch } from '../src/core/market/interviews.ts';
 import { gapsIn, gapsOf, keepHistory, topicKey, planFor, readiness, readMarket, skillsOfTopic, starsOf, tierOf, today, topicsBySkill, TARGET_DEFAULT, weightOf, type Note } from '../src/core/market/insight.ts';
 
@@ -256,34 +258,30 @@ test('history keeps one line a day, and a week of it gives a trend', () => {
 
 // ── Life ───────────────────────────────────────────────────────────────
 
-test('Life is told the jobs and the goal they go to, and nothing when off', () => {
-  const jobs = Array.from({ length: LIFE_MAX + 5 }, (_, i) => job({ id: `j${i}`, title: 'iOS Engineer' }));
-  const s = { ...LIFE_DEFAULTS, on: true, purpose: 'p1', goal: ' Job Hunt ', perDay: 3 };
-  const f = jobsFile(jobs, s, j => `note ${j.id}`, NOW);
-  assert.equal(f.on, true);
-  assert.deepEqual(f.to, { purpose: 'p1', goal: 'Job Hunt' });
-  assert.equal(f.jobs.length, LIFE_MAX);
-  assert.equal(f.jobs[0].note, 'note j0');
-  assert.equal(f.perDay, 3);
-  const off = jobsFile(jobs, { ...s, on: false }, () => '', NOW);
-  assert.equal(off.on, false);
-  assert.equal(off.jobs.length, 0);
-  assert.equal(off.to, undefined);
-  assert.equal(jobsFile(jobs, { ...s, goal: '  ' }, () => '', NOW).on, false, 'no goal, nothing to file');
+const aim = (purpose: string, over: object = {}) => ({ purpose, name: purpose, job: IOS_PROFILE, target: { roles: ['ios'], levels: ['mid'], regions: ['india'] }, feed: 'feed-ios.json', last: 5, ...over });
+
+test('the job set in Life is followed, the chosen purpose first', () => {
+  const aims = readAims(JSON.stringify({ version: 1, studying: [aim('a'), aim('b', { job: typedProfile('Nurse'), feed: 'feed-nurse.json' })] }))!;
+  assert.deepEqual(aims.map(a => a.job.title), ['iOS Developer', 'Nurse']);
+  assert.deepEqual(aims[1].target.roles, ['main'], 'roles that are not the job\u2019s own are put right');
+  assert.equal(aimOf(aims, lifeSettings(undefined))?.purpose, 'a');
+  assert.equal(aimOf(aims, { follow: true, purpose: 'b' })?.purpose, 'b');
+  assert.equal(aimOf(aims, { follow: true, purpose: 'gone' })?.purpose, 'a');
+  assert.equal(aimOf(aims, { follow: false, purpose: 'b' }), null);
+  assert.equal(aimOf([], lifeSettings({})), null);
 });
 
-test("a job task's notes say where, how ready, and what to study", () => {
-  const j = job({ id: 'x', title: 'iOS Engineer', company: 'Swiggy', place: 'Bengaluru · Pune', url: 'https://x.dev/j' });
-  const n = noteFor(j, { ready: 2, of: 3, missing: ['swiftui'] }, id => id.toUpperCase());
-  assert.match(n, /^Swiggy · Bengaluru/);
-  assert.match(n, /Ready for 2 of 3/);
-  assert.match(n, /To study: SWIFTUI\./);
+test('what Life wrote is read with anything odd left out', () => {
+  assert.deepEqual(readAims(JSON.stringify({ studying: [aim('a', { feed: '../../state.json' }), aim('b', { job: {} }), null, aim('c')] }))?.map(a => a.purpose), ['c']);
+  assert.equal(readAims('{half'), null);
+  assert.equal(readAims(null), null);
+  assert.equal(readFeed('{"version":1}'), null);
+  assert.deepEqual(readFeed('{"version":2,"last":3,"jobs":[]}'), { version: 2, last: 3, researched: 0, ran: {}, jobs: [], experiences: [], history: [] });
 });
 
-test("Life's places are read with anything odd left out", () => {
-  const p = readPlaces(JSON.stringify({ version: 1, purposes: [{ id: 'a', name: 'Career', group: 'life', goals: ['Job', 3, ''] }, { id: 7 }], jobs: { open: 4, applied: -1 } }));
-  assert.deepEqual(p, { purposes: [{ id: 'a', name: 'Career', group: 'life', goals: ['Job'] }], jobs: { open: 4, applied: 0 } });
-  assert.equal(readPlaces('{half'), null);
-  assert.equal(readPlaces(null), null);
-  assert.equal(lifeSettings({ perDay: 7 }).perDay, LIFE_DEFAULTS.perDay, 'only the offered numbers');
+test('a chapter lands after the last note, the way its book keeps them', () => {
+  const plan = { title: 'Production', about: '', chapters: [{ title: 'Git', notes: [{ title: 'Branches', headings: ['Merge'] }, { title: 'Rebase', headings: [] }] }] };
+  assert.deepEqual(chapterFiles(plan, 'P', 'Git', ['001-A.md', '704-B.md'], []).map(f => f.path), ['P/705-Branches.md', 'P/706-Rebase.md']);
+  assert.deepEqual(chapterFiles(plan, 'P', 'Git', ['00-Index.md'], ['01-A', '02-B']).map(f => f.path), ['P/03-Git/01-Branches.md', 'P/03-Git/02-Rebase.md']);
+  assert.match(chapterFiles(plan, 'P', 'Git', [], [])[0].markdown, /^# Branches\n\n## Merge/);
 });

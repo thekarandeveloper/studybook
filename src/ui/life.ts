@@ -1,81 +1,50 @@
-// Keeps the jobs for you as tasks in Life: writes .studybook/jobs.json after every read of the
-// market and whenever the switch, the goal or the number a day changes, and reads Life's
-// places.json for the purposes and goals to offer. What goes in the file is decided in
-// core/market/life.ts; Life does the rest.
+// Follows the job set in Life: reads Life's studying.json every few seconds, and the feed it
+// names when that is new. What the files mean is in core/market/life.ts. Desktop only: a
+// phone's vault has no way to Life's folder, and keeps its own job.
 
 import type StudyBookPlugin from '../main.ts';
-import { readiness } from '../core/market/insight.ts';
-import { labelOf } from '../core/market/skills.ts';
-import { jobsFile, noteFor, readPlaces, type LifePlaces, type LifeSettings } from '../core/market/life.ts';
+import { aimOf, readAims, readFeed, type Aim, type LifeSettings } from '../core/market/life.ts';
 
-export const JOBS_FILE = '.studybook/jobs.json';
+const EVERY = 4000;
 
-/** Life's own file: iCloud Drive/Life/places.json, beside its save. Desktop only. */
-function placesText(): string | null {
+/** A file in Life's own folder, iCloud Drive/Life. A test keeps one somewhere else. */
+function lifeText(name: string): string | null {
   const req = (window as unknown as { require?: (m: string) => unknown }).require;
   if (typeof req !== 'function') return null;
   try {
     const fs = req('fs') as { readFileSync(p: string, e: string): string };
     const os = req('os') as { homedir(): string };
-    return fs.readFileSync(`${os.homedir()}/Library/Mobile Documents/com~apple~CloudDocs/Life/places.json`, 'utf8');
+    const at = (req('process') as { env: Record<string, string | undefined> }).env.STUDYBOOK_LIFE;
+    return fs.readFileSync(`${at || `${os.homedir()}/Library/Mobile Documents/com~apple~CloudDocs/Life`}/${name}`, 'utf8');
   } catch {
     return null;
   }
 }
 
-export class LifeSync {
-  /** Life's purposes and goals, as it last said. */
-  places: LifePlaces | null = null;
-  private listeners = new Set<() => void>();
-  private lastBody = '';
+export class LifeLink {
+  aims: Aim[] | null = null;
+  private text: string | null = null;
 
   constructor(private plugin: StudyBookPlugin) {}
 
   get s(): LifeSettings { return this.plugin.data.settings.market.life; }
+  /** The job followed, or null when there is none and StudyBook keeps its own. */
+  get aim(): Aim | null { return aimOf(this.aims, this.s); }
 
-  onChange(f: () => void): () => void {
-    this.listeners.add(f);
-    return () => this.listeners.delete(f);
+  watch() {
+    this.look();
+    this.plugin.registerInterval(window.setInterval(() => { if (this.look()) void this.plugin.market.jobChanged(); }, EVERY));
   }
 
-  private changed() {
-    for (const f of this.listeners) f();
+  /** Reads Life's file; whether it says something new. */
+  private look(): boolean {
+    const text = lifeText('studying.json');
+    // Not there for a moment while iCloud replaces it, or half written: what was read stands.
+    if (text === this.text || (this.aims && !readAims(text))) return false;
+    this.text = text;
+    this.aims = readAims(text);
+    return true;
   }
 
-  loadPlaces() {
-    this.places = readPlaces(placesText());
-    // the purpose was renamed in Life: its new name is the one shown
-    const p = this.places?.purposes.find(x => x.id === this.s.purpose);
-    if (p && p.name !== this.s.purposeName) { this.s.purposeName = p.name; this.plugin.save(); }
-  }
-
-  async set(patch: Partial<LifeSettings>) {
-    Object.assign(this.s, patch);
-    this.plugin.save();
-    await this.sync();
-  }
-
-  /** Writes the file Life reads. With nothing read yet it waits: no list is not "no jobs". */
-  async sync() {
-    const m = this.plugin.market;
-    if (this.s.on && (!m.on || !m.last)) return;
-    // never asked for: no file, nothing in Life to put away
-    if (!this.s.on && !this.s.last) return;
-    try {
-      const market = this.s.on ? m.read().market : null;
-      const f = jobsFile(market?.jobs || [], this.s, j => noteFor(j, readiness(j, market!), labelOf), Date.now());
-      const body = JSON.stringify({ ...f, written: '' });
-      if (body !== this.lastBody) {
-        const a = this.plugin.app.vault.adapter;
-        if (!(await a.exists('.studybook'))) await a.mkdir('.studybook');
-        await a.write(JOBS_FILE, JSON.stringify(f, null, 1));
-        this.lastBody = body;
-      }
-      this.s.last = Date.now();
-      this.plugin.save();
-    } catch (e) {
-      console.warn('StudyBook: could not write .studybook/jobs.json', e);
-    }
-    this.changed();
-  }
+  feed(a: Aim) { return readFeed(lifeText(`market/${a.feed}`)); }
 }

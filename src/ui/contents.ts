@@ -221,7 +221,13 @@ export class Contents {
     // book's name, where the panel wants to get on with the chapters.
     this.headEl.createDiv({ cls: 'sb-contents-meta', text: `${pct}% studied · ${st.done} of ${st.total} topics` });
 
-    this.tabsEl.querySelectorAll<HTMLElement>('.sb-contents-tab').forEach(b => b.toggleClass('is-active', b.dataset.tab === this.tab));
+    // The job is set and followed in Life: its tab is there, not here.
+    const away = !!this.view.plugin.market.aim;
+    if (away && this.tab === 'job') this.tab = 'contents';
+    this.tabsEl.querySelectorAll<HTMLElement>('.sb-contents-tab').forEach(b => {
+      b.toggleClass('is-active', b.dataset.tab === this.tab);
+      b.toggle(b.dataset.tab !== 'job' || !away);
+    });
 
     this.listEl.empty();
     this.job.detach();

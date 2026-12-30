@@ -205,6 +205,13 @@ export class LibraryView extends ItemView {
    */
   private jobsLine(head: HTMLElement, vault: string) {
     const m = this.plugin.market;
+    const aim = m.aim;
+    if (aim) {
+      const line = head.createDiv({ cls: 'sb-lib-jobs' });
+      line.createSpan({ cls: 'sb-lib-jobs-t', text: aim.job.title });
+      line.createSpan({ cls: 'sb-lib-jobs-from', text: 'Set in Life' });
+      return;
+    }
     if (this.plugin.data.settings.goalKind === 'knowledge') return;
     const line = head.createDiv({ cls: 'sb-lib-jobs' });
     const text = line.createSpan({ cls: 'sb-lib-jobs-t' });
@@ -238,12 +245,14 @@ export class LibraryView extends ItemView {
       if (!shown.length) return;
       const ban = el.createDiv({ cls: 'sb-lib-rec', attr: { role: 'button', tabindex: '0', 'aria-label': 'Open recommended books' } });
       const fan = ban.createDiv({ cls: 'sb-lib-rec-fan' });
-      shown.slice(0, 3).forEach((k, i) => fan.createDiv({ cls: `sb-lib-rec-book ${toneOf(k.id)}` }).style.setProperty('--i', String(i)));
+      shown.slice(0, 3).forEach((r, i) => fan.createDiv({ cls: `sb-lib-rec-book ${toneOf(r.k.id)}` }).style.setProperty('--i', String(i)));
       const words = ban.createDiv({ cls: 'sb-lib-rec-w' });
       const top = words.createDiv({ cls: 'sb-lib-rec-t' });
       setIcon(top.createSpan({ cls: 'sb-lib-rec-spark' }), 'sparkles');
       top.createSpan({ text: 'Recommended for you' });
-      words.createDiv({ cls: 'sb-lib-rec-s', text: `${shown.length} ${shown.length === 1 ? 'book' : 'books'} your goal needs` });
+      const adds = shown.filter(r => r.to).length, books = shown.length - adds;
+      const say = [adds ? `${adds} for your books` : '', books ? `${books} new ${books === 1 ? 'book' : 'books'}` : ''];
+      words.createDiv({ cls: 'sb-lib-rec-s', text: say.filter(Boolean).join(' · ') });
       setIcon(ban.createSpan({ cls: 'sb-lib-rec-chev' }), 'chevron-right');
       ban.onclick = open;
       ban.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };

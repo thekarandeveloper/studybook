@@ -238,13 +238,8 @@ opens the goal box, where any job can be picked, as can the library's *Edit*.
 The first search shows as it goes, the boards answering one by one. After that the tab is
 the jobs: the chips at the top narrow them, *Jobs for you* says how ready you are for each
 and what to study for it, *Asked in interviews* has the questions by round.
-*Sync with Life*, at the top of the tab, lists Life's purposes and their goals: pick the
-purpose, then a goal of it or *New goal…* with a name, and how many jobs a day. With its
-switch on, Life makes a task for each job in that goal, its title linking to the posting,
-that many to a day from today and never more than three days ahead; more come as you apply
-or as postings close. Off, Life puts them in its bin; on again, they come back. A task you
-tick in Life counts as applied, and one you delete there is not wanted: neither comes back.
-It is sent after every read of the market, so the list is fresh each morning.
+With a job set on a purpose in Life, all of this follows that job: Life has the jobs, the
+applying and the plan, the Job tab is gone, and the stars and recommendations here are for it.
 What the market says about a topic is on the topic itself. In the contents a topic it wants
 carries a star, one to three by how much, and the share of matching jobs that ask for it;
 *Today* marks the five topics to read today. Click the star to open the lines from the
@@ -252,9 +247,10 @@ jobs, the questions asked in interviews, and the other notes that teach it. The 
 carries the same stars in its margin, and a click there opens the topic in the contents.
 At the foot of the contents, *Not in this book* is what is wanted that no note of the book
 teaches, with where else in the vault it is taught; *Recommended*, the warm banner at the top
-of the library's Books, is what nothing teaches yet: click it and each is a book to write,
-most asked for first. Click one and it opens over the list: its cover, how many jobs ask
-for it, what it is about, what the jobs say and what interviews ask. *Add book* opens the
+of the library's Books, is what the shelf is missing. The books you have are read first: a
+topic whose kind one of them teaches is to add to that book, one only mentioned is to go
+deeper on where it is, and only what no book is near is a new book. Click one and it opens over the list: its cover, how many jobs ask
+for it, what it is about, what the jobs say and what interviews ask. *Add book*, or *Add to* a book you have, opens the
 new-book window on one page with everything already set from that — the name, what it
 covers, and what it is for, how big and how it reads, each with the reason it was chosen
 (asked in interviews: for an interview; a third of the jobs: the whole subject) — to

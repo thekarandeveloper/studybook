@@ -290,6 +290,14 @@ export function wordsOfJob(p: RoleProfile): RegExp | undefined {
   return p.how === 'ios' ? undefined : phrases(p.titles.length ? p.titles : [p.title]) || undefined;
 }
 
+/** A job as it was saved: the hand-made ones as this version writes them, any other as it was
+ *  kept, and null for what is not a job. */
+export function savedProfile(j: RoleProfile | null | undefined): RoleProfile | null {
+  if (!j || typeof j.id !== 'string' || typeof j.title !== 'string' || !Array.isArray(j.titles)) return null;
+  if (j.how === 'ios' || j.how === 'built-in') return profileById(j.id) || null;
+  return { ...j, skills: Array.isArray(j.skills) ? j.skills : [], queries: Array.isArray(j.queries) && j.queries.length ? j.queries : [j.title], interview: Array.isArray(j.interview) ? j.interview : [] };
+}
+
 /** The roles of a profile a target can hold. */
 export function rolesOf(p: RoleProfile): string[] {
   return p.how === 'ios' ? ['ios', 'mobile'] : ['main'];

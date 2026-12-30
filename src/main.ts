@@ -15,7 +15,7 @@ import { AskBar } from './ui/ask.ts';
 import { NewBookModal, type BookSeed } from './ui/newbook.ts';
 import { StudyBookSettingTab } from './ui/settings.ts';
 import { LIBRARY_TYPE, LibraryView } from './ui/library.ts';
-import { buildNotePrompt, buildOutlinePrompt, KIND_LOOK, NOTE_SYSTEM, OUTLINE_SYSTEM, parseOutline, planFiles, safeName, bookFolder, nextNumber, numberAfter, type BookKind, type BookPlan, type BookWish, type Telling } from './core/newbook.ts';
+import { buildChapterPrompt, buildNotePrompt, buildOutlinePrompt, chapterFiles, KIND_LOOK, NOTE_SYSTEM, OUTLINE_SYSTEM, parseOutline, planFiles, safeName, bookFolder, nextNumber, numberAfter, type BookKind, type BookPlan, type BookWish, type Into, type PlannedFile, type Telling } from './core/newbook.ts';
 import { PALETTE } from './ui/colors.ts';
 import { TEXT_SIZES } from './ui/geometry.ts';
 import { RenameModal } from './ui/rename.ts';
@@ -40,7 +40,7 @@ import type { GenerateRequest } from './ui/snippets.ts';
 import { marketSettings, MARKET_DEFAULTS, type MarketSettings } from './core/market/settings.ts';
 import { VersionStore } from './ui/vcs.ts';
 import { MarketService } from './ui/market.ts';
-import { LifeSync } from './ui/life.ts';
+import { LifeLink } from './ui/life.ts';
 import { Knowledge } from './ui/kb.ts';
 
 
@@ -240,7 +240,7 @@ export default class StudyBookPlugin extends Plugin {
   market!: MarketService;
   /** The vault's versions: a commit for every change, and the way back to one. */
   vcs!: VersionStore;
-  life!: LifeSync;
+  life!: LifeLink;
   private statusTimer: number | null = null;
   private saveTimer: number | null = null;
 
@@ -307,12 +307,12 @@ export default class StudyBookPlugin extends Plugin {
       this.libraries().forEach(l => l.refreshSoon());
     });
     this.vcs = new VersionStore(this);
-    this.life = new LifeSync(this);
-    this.life.onChange(() => this.views().forEach(v => v.marketChanged()));
+    this.life = new LifeLink(this);
     this.registerObsidianProtocolHandler('studybook', params => handleUri(this, params));
     await this.load_();
     this.knowledge.moveTo(this.resolveKnowledge());
     this.hideRecords();
+    this.life.watch();
     // The records folder was opened as a book once, before it was left out of the shelf.
     // It is no book, so it is not what Continue reading comes back to; its reading position
     // is left in place, in case it is ever pointed at a folder that is a book after all.
@@ -424,7 +424,7 @@ export default class StudyBookPlugin extends Plugin {
       void this.writeStatus();
       // The job market, once a day while StudyBook is open: a little after it starts, so
       // the book comes up first, and checked again every hour for a vault left open for days.
-      void this.market.load().then(() => this.views().forEach(v => v.marketChanged()));
+      void this.market.jobChanged();
       window.setTimeout(() => void this.market.maybeRefresh(), 20_000);
       this.registerInterval(window.setInterval(() => void this.market.maybeRefresh(), 3_600_000));
       // The history of the vault, set up the first time and then kept up quietly. It
@@ -1420,10 +1420,10 @@ export default class StudyBookPlugin extends Plugin {
   // exists is never written into, and a note that exists is never overwritten.
 
   /** The plan for a book, asked of the CLI. */
-  async runOutline(wish: BookWish, stop?: AbortSignal): Promise<BookPlan | null> {
+  async runOutline(wish: BookWish, stop?: AbortSignal, into?: Into): Promise<BookPlan | null> {
     const s = this.data.settings.ask;
     const out = await runClaude(cliPath(s.cli), cliArgs({
-      prompt: buildOutlinePrompt(wish), model: s.model, session: uuid(), resume: false,
+      prompt: into ? buildChapterPrompt(wish, into) : buildOutlinePrompt(wish), model: s.model, session: uuid(), resume: false,
       withImage: false, system: OUTLINE_SYSTEM, web: wish.web,
     }), this.vaultPath() || '.', stop);
     return parseOutline(readResult(out).text);
@@ -1524,6 +1524,28 @@ export default class StudyBookPlugin extends Plugin {
     step(`${files.length} ${files.length === 1 ? 'note' : 'notes'} laid out.`);
     this.libraries().forEach(l => l.refreshSoon());
 
+    await this.writePlanned(plan, files, wish, step, stop);
+    return root;
+  }
+
+  /** A topic added to a book that is there, as new notes after its last. Nothing in it is changed. */
+  async addTopic(plan: BookPlan, root: string, wish: BookWish, step: Telling, stop?: AbortSignal): Promise<string> {
+    const here = this.app.vault.getFolderByPath(root);
+    if (!here) throw new Error(`${root} is not there any more`);
+    const notes = here.children.filter(c => c instanceof TFile && c.extension === 'md').map(c => c.name);
+    const folders = here.children.filter(c => c instanceof TFolder).map(c => c.name);
+    const files = chapterFiles(plan, root, wish.name, notes, folders);
+    const dir = files[0].path.slice(0, files[0].path.lastIndexOf('/'));
+    if (!this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir);
+    for (const f of files) await this.app.vault.create(f.path, f.markdown);
+    step(`${files.length} ${files.length === 1 ? 'note' : 'notes'} added.`);
+    this.libraries().forEach(l => l.refreshSoon());
+    await this.writePlanned(plan, files, wish, step, stop);
+    return files[0].path;
+  }
+
+  /** The planned notes written out, when that was asked for and agreed to. */
+  private async writePlanned(plan: BookPlan, files: PlannedFile[], wish: BookWish, step: Telling, stop?: AbortSignal) {
     // The notes, one run of the CLI each. Stopping gives up between notes as well as
     // during one: what is already written stays, and the rest keep their headings.
     if (wish.write && this.canWriteBooks()) {
@@ -1552,7 +1574,6 @@ export default class StudyBookPlugin extends Plugin {
       else step('Written.');
     }
     this.libraries().forEach(l => l.refreshSoon());
-    return root;
   }
 
   /** The notes in the same folder as this one, in the order its book reads them. */
