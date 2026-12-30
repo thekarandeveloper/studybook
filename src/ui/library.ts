@@ -17,7 +17,7 @@ import { ColorModal } from './colors.ts';
 import type StudyBookPlugin from '../main.ts';
 import { buildBook, filesUnder, type BookNode } from '../core/book.ts';
 import { addStats, fileStats, type Stats } from '../core/progress.ts';
-import { RecommendModal, recommendations, toneOf } from './recommend.ts';
+import { RecommendModal, recommendations } from './recommend.ts';
 import { GoalModal } from './goal.ts';
 
 export const LIBRARY_TYPE = 'studybook-library';
@@ -233,8 +233,8 @@ export class LibraryView extends ItemView {
   }
 
   /**
-   * The books recommended for the goal. While any are left, a banner at the top of Books:
-   * three covers fanned, how many, and a click opens them in their own window. Once every
+   * The books recommended for the goal. While any are left, a row at the top of Books, set
+   * like the books under it: how many, and a click opens them in their own window. Once every
    * one is put away, the same door folds down to a line at the foot of the shelf, over
    * Archived, quiet like it.
    */
@@ -244,15 +244,12 @@ export class LibraryView extends ItemView {
     if (where === 'top') {
       if (!shown.length) return;
       const ban = el.createDiv({ cls: 'sb-lib-rec', attr: { role: 'button', tabindex: '0', 'aria-label': 'Open recommended books' } });
-      const fan = ban.createDiv({ cls: 'sb-lib-rec-fan' });
-      shown.slice(0, 3).forEach((r, i) => fan.createDiv({ cls: `sb-lib-rec-book ${toneOf(r.k.id)}` }).style.setProperty('--i', String(i)));
-      const words = ban.createDiv({ cls: 'sb-lib-rec-w' });
-      const top = words.createDiv({ cls: 'sb-lib-rec-t' });
-      setIcon(top.createSpan({ cls: 'sb-lib-rec-spark' }), 'sparkles');
-      top.createSpan({ text: 'Recommended for you' });
+      setIcon(ban.createDiv({ cls: 'sb-lib-rec-i' }), 'book-plus');
+      const words = ban.createDiv({ cls: 'sb-lib-info' });
+      words.createDiv({ cls: 'sb-lib-title', text: 'Recommended' });
       const adds = shown.filter(r => r.to).length, books = shown.length - adds;
-      const say = [adds ? `${adds} for your books` : '', books ? `${books} new ${books === 1 ? 'book' : 'books'}` : ''];
-      words.createDiv({ cls: 'sb-lib-rec-s', text: say.filter(Boolean).join(' · ') });
+      const say = [adds ? `${adds} ${adds === 1 ? 'topic' : 'topics'}` : '', books ? `${books} new ${books === 1 ? 'book' : 'books'}` : ''];
+      words.createDiv({ cls: 'sb-lib-rec-s', text: say.filter(Boolean).join(', ') });
       setIcon(ban.createSpan({ cls: 'sb-lib-rec-chev' }), 'chevron-right');
       ban.onclick = open;
       ban.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };

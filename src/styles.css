@@ -6962,30 +6962,36 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 .sb-root button.sb-job-pick-b { height: auto; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--text-accent); font-size: var(--font-ui-small); cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .sb-lib-jobs-btn.is-running .svg-icon { animation: none; } }
 
-/* Recommended books. In the library, a banner at the top of Books in the accent's purple,
-   three covers fanned; once all are put away, a quiet line over Archived. A click on
+/* Recommended books. In the library, a row at the top of Books set like a book's own;
+   once all are put away, a quiet line over Archived. A click on
    either opens the window. */
 .sb-lib-rec {
-  --sb-warm: var(--interactive-accent);
-  --sb-warm-2: var(--interactive-accent);
-  position: relative;
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin: 0 0 8px;
-  padding: 12px 14px 12px 12px;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--sb-warm) 22%, transparent);
-  border-radius: 14px;
-  background:
-    radial-gradient(120% 160% at 0% 0%, color-mix(in srgb, var(--sb-warm) 18%, transparent) 0%, transparent 60%),
-    linear-gradient(135deg, color-mix(in srgb, var(--sb-warm) 9%, var(--background-primary)), var(--background-primary));
+  gap: 12px;
+  padding: 8px 10px 8px 8px;
+  border-radius: 10px;
   cursor: pointer;
-  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+  transition: background-color 120ms ease;
 }
-.sb-lib-rec:hover { border-color: color-mix(in srgb, var(--sb-warm-2) 55%, transparent); box-shadow: 0 8px 20px -12px color-mix(in srgb, var(--sb-warm-2) 80%, transparent); transform: translateY(-1px); }
-.sb-lib-rec:focus-visible { outline: 2px solid var(--sb-warm-2); outline-offset: 2px; }
-.sb-lib-rec-fan { position: relative; flex: none; width: 46px; height: 44px; }
+.sb-lib-rec:hover { background: var(--background-modifier-hover); }
+.sb-lib-rec:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
+/* The size of a cover, so its words line up with the books'. */
+.sb-lib-rec-i {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 46px;
+  border-radius: 4px 8px 8px 4px;
+  background: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
+  color: var(--interactive-accent);
+}
+.sb-lib-rec-i .svg-icon { width: 17px; height: 17px; }
+.sb-lib-rec-s { overflow: hidden; color: var(--text-muted); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.sb-lib-rec-chev { flex: none; display: flex; color: var(--text-faint); }
+.sb-lib-rec-chev .svg-icon { width: 16px; height: 16px; }
 .sb-lib-rec-book {
   position: absolute;
   bottom: 0;
@@ -7001,15 +7007,6 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
   transform-origin: bottom center;
   transition: transform 200ms ease;
 }
-.sb-lib-rec:hover .sb-lib-rec-book { transform: rotate(calc(-14deg + var(--i) * 14deg)) translateY(-2px); }
-.sb-lib-rec-w { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.sb-lib-rec-t { display: flex; align-items: center; gap: 6px; color: var(--text-normal); font-size: 13.5px; font-weight: 650; letter-spacing: -0.01em; }
-.sb-lib-rec-spark { display: flex; color: var(--sb-warm-2); }
-.sb-lib-rec-spark .svg-icon { width: 14px; height: 14px; }
-.sb-lib-rec-s { color: var(--text-muted); font-size: 11.5px; }
-.sb-lib-rec-chev { flex: none; display: flex; color: color-mix(in srgb, var(--sb-warm-2) 70%, var(--text-faint)); transition: transform 160ms ease; }
-.sb-lib-rec-chev .svg-icon { width: 16px; height: 16px; }
-.sb-lib-rec:hover .sb-lib-rec-chev { transform: translateX(2px); }
 .sb-lib-rec-foot .sb-lib-twist { color: var(--interactive-accent); }
 
 /* A recommended book's cover: the shelf's own, with a shine sweeping across now and then. */
