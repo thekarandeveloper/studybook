@@ -7,6 +7,7 @@
 // each heading fell, and throws the layout away. That is what lets the corner say
 // "343 of 842" without the whole book having been drawn.
 
+import { outline, sketch } from '../core/sketch.ts';
 import { Platform, ItemView, Keymap, MarkdownRenderer, Menu, Notice, Scope, TFile, setIcon, type MenuItem, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import type StudyBookPlugin from '../main.ts';
 import { toMarkdown, type Color } from '../core/anchors.ts';
@@ -200,29 +201,6 @@ export class ReaderView extends ItemView {
     const c = this.contentEl;
     c.empty();
     c.addClass('sb-root');
-    // The pencil: a faint wobble laid on the lines of diagrams in the handwriting face.
-    if (!c.doc.getElementById('sb-sketch')) {
-      const NS = 'http://www.w3.org/2000/svg';
-      const svg = c.doc.createElementNS(NS, 'svg');
-      svg.setAttribute('width', '0');
-      svg.setAttribute('height', '0');
-      svg.setAttribute('aria-hidden', 'true');
-      svg.classList.add('sb-defs');
-      // Built element by element rather than written as markup: a plugin has no business
-      // setting innerHTML, even on a string of its own.
-      const el = (name: string, attrs: Record<string, string>) => {
-        const node = c.doc.createElementNS(NS, name);
-        for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
-        return node;
-      };
-      const filter = el('filter', { id: 'sb-sketch', filterUnits: 'userSpaceOnUse', x: '-10000', y: '-10000', width: '20000', height: '20000' });
-      filter.appendChild(el('feTurbulence', { type: 'fractalNoise', baseFrequency: '0.04', numOctaves: '2', seed: '7', result: 'n' }));
-      filter.appendChild(el('feDisplacementMap', { in: 'SourceGraphic', in2: 'n', scale: '3', xChannelSelector: 'R', yChannelSelector: 'G' }));
-      svg.appendChild(filter);
-      c.doc.body.appendChild(svg);
-      this.register(() => svg.remove());
-    }
-
     this.deskEl = c.createDiv({ cls: 'sb-desk' });
     // The lens: a magnifying glass over the laid-out book. Pinching or double-tapping on a
     // phone moves it, and nothing under it is laid out again, so every line stays exactly
@@ -1145,6 +1123,7 @@ export class ReaderView extends ItemView {
     // changes. Sized here, it would be resized there, and come out tiny. So the page
     // shows a copy of the finished drawing, sized for the page and left alone; the live
     // one is kept, hidden, for Obsidian.
+    const hand = this.contentEl.hasClass('sb-font-hand'), drawn: SVGSVGElement[] = [];
     const place = (p: (typeof plans)[number], k: number) => {
       const { el, svg, size } = p;
       const copy = detachedCopy(svg, `sb${p.i}`);
@@ -1160,6 +1139,7 @@ export class ReaderView extends ItemView {
       el.removeClass('sb-may-break');
       const holder = el.createDiv({ cls: 'sb-diagram' });
       holder.appendChild(copy);
+      if (hand) drawn.push(copy);
       return { holder, copy, w, h };
     };
     // A diagram with clean places to cut (between its rows) may run on from one page to
@@ -1172,6 +1152,7 @@ export class ReaderView extends ItemView {
       const tall = p.size.h * full > g.colH * 0.3;
       return { p, full, tall, placed: place(p, tall ? full : p.scale) };
     });
+    pencil(drawn.splice(0));
     const strips = laid.map(x => (x.tall ? stripsOf(x.placed.copy, x.placed.h, Math.round(g.colH * 0.12)) : null));
     laid.forEach((x, n) => {
       const cuts = strips[n];
@@ -1181,6 +1162,7 @@ export class ReaderView extends ItemView {
         place(x.p, x.p.scale);
       }
     });
+    pencil(drawn);
     hideZoomControls(f.el);
     this.applyFoldsTo(f);
     this.remeasure(f);
@@ -4729,6 +4711,42 @@ function stripsOf(svg: SVGSVGElement, h: number, least: number): Array<[number, 
   return strips;
 }
 
+// Drawings in the handwriting face, their boxes and lines redrawn as a hand would. A box
+// becomes a path, which the drawing's own styles may not reach as they reached the box, so
+// what it looked like is read before and put on it where it came out otherwise; all read
+// together, then all changed, so the page is laid out once and not once a box.
+const LOOK = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray'];
+function pencil(svgs: SVGSVGElement[]) {
+  const shapes = svgs.flatMap(svg => Array.from(svg.querySelectorAll<SVGElement>('path, rect, polygon, polyline, line, circle, ellipse'))
+    .filter(e => !e.closest('marker, defs, clipPath, mask, pattern, symbol, foreignObject')));
+  const look = (e: Element) => { const cs = getComputedStyle(e); return LOOK.map(k => cs.getPropertyValue(k)); };
+  const made: Array<{ el: SVGElement; was: string[] }> = [];
+  const swaps: Array<[SVGElement, SVGElement]> = [];
+  // One seed for all of a box: some are drawn twice, a fill and an edge, and both bend as one.
+  const seeds = new Map<Element, number>();
+  shapes.forEach(e => {
+    const of = e.closest('g.node') ?? e;
+    const i = seeds.get(of) ?? seeds.size;
+    seeds.set(of, i);
+    const d = outline(e.localName, a => e.getAttribute(a));
+    const bent = d && sketch(d, i);
+    if (!bent) return;
+    if (e.localName === 'path') { swaps.push([e, e]); e.setAttribute('data-sb-d', bent); return; }
+    const path = e.doc.createElementNS(e.namespaceURI, 'path') as SVGElement;
+    for (const a of Array.from(e.attributes)) if (!/^(?:x|y|width|height|rx|ry|cx|cy|r|points|x1|y1|x2|y2)$/.test(a.name)) path.setAttribute(a.name, a.value);
+    path.setAttribute('d', bent);
+    made.push({ el: path, was: look(e) });
+    swaps.push([e, path]);
+  });
+  for (const [e, to] of swaps) {
+    if (e !== to) { e.replaceWith(to); continue; }
+    e.setAttribute('d', e.getAttribute('data-sb-d')!);
+    e.removeAttribute('data-sb-d');
+  }
+  const now = made.map(m => look(m.el));
+  made.forEach((m, i) => LOOK.forEach((k, n) => { if (now[i][n] !== m.was[n]) m.el.style.setProperty(k, m.was[n], 'important'); }));
+}
+
 // The drawing as strips, one under the other, each a window onto its own part of it: the
 // page may end between any two, and the drawing goes on at the top of the next.
 function sliceInto(el: HTMLElement, holder: HTMLElement, svg: SVGSVGElement, w: number, strips: Array<[number, number]>) {
@@ -4750,7 +4768,7 @@ function sliceInto(el: HTMLElement, holder: HTMLElement, svg: SVGSVGElement, w: 
 const BAKED = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-opacity',
   'stroke-linecap', 'stroke-linejoin', 'opacity', 'filter', 'font-family', 'font-size', 'font-weight',
   'font-style', 'letter-spacing', 'color', 'background-color', 'line-height', 'white-space', 'text-anchor',
-  'dominant-baseline', 'visibility', 'overflow', 'paint-order'];
+  'dominant-baseline', 'visibility', 'overflow', 'paint-order', 'display', 'text-align', 'max-width'];
 function bakedCopy(svg: SVGSVGElement, tag: string): SVGSVGElement {
   const copy = detachedCopy(svg, tag);
   const from = [svg, ...Array.from(svg.querySelectorAll<Element>('*'))];

@@ -17,7 +17,7 @@ import { ColorModal } from './colors.ts';
 import type StudyBookPlugin from '../main.ts';
 import { buildBook, filesUnder, type BookNode } from '../core/book.ts';
 import { addStats, fileStats, type Stats } from '../core/progress.ts';
-import { RecommendModal, recommendations } from './recommend.ts';
+import { RecommendModal, recommendations, toneOf } from './recommend.ts';
 import { GoalModal } from './goal.ts';
 
 export const LIBRARY_TYPE = 'studybook-library';
@@ -233,8 +233,8 @@ export class LibraryView extends ItemView {
   }
 
   /**
-   * The books recommended for the goal. While any are left, a row at the top of Books, set
-   * like the books under it: how many, and a click opens them in their own window. Once every
+   * The books recommended for the goal. While any are left, a banner at the top of Books:
+   * how many, and a click opens them in their own window. Once every
    * one is put away, the same door folds down to a line at the foot of the shelf, over
    * Archived, quiet like it.
    */
@@ -244,9 +244,10 @@ export class LibraryView extends ItemView {
     if (where === 'top') {
       if (!shown.length) return;
       const ban = el.createDiv({ cls: 'sb-lib-rec', attr: { role: 'button', tabindex: '0', 'aria-label': 'Open recommended books' } });
-      setIcon(ban.createDiv({ cls: 'sb-lib-rec-i' }), 'book-plus');
+      const row = ban.createDiv({ cls: 'sb-lib-rec-row' });
+      for (const r of shown.slice(0, 3)) row.createSpan({ cls: toneOf(r.k.id) });
       const words = ban.createDiv({ cls: 'sb-lib-info' });
-      words.createDiv({ cls: 'sb-lib-title', text: 'Recommended' });
+      words.createDiv({ cls: 'sb-lib-title', text: 'Recommended for you' });
       const adds = shown.filter(r => r.to).length, books = shown.length - adds;
       const say = [adds ? `${adds} ${adds === 1 ? 'topic' : 'topics'}` : '', books ? `${books} new ${books === 1 ? 'book' : 'books'}` : ''];
       words.createDiv({ cls: 'sb-lib-rec-s', text: say.filter(Boolean).join(', ') });

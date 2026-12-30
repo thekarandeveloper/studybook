@@ -3329,7 +3329,7 @@ body.sb-fs .sb-turn-bare { background: #000; }
 
 /* ── the handwriting face, all the way through ───────────────────────────
  * Code blocks are written by hand too; inline code stays a chip in the code face. Diagrams are
- * drawn in pencil: every line and box given a slight wobble, their words in the hand, and
+ * drawn in pencil: every line and box bent a little (core/sketch.ts), their words in the hand, and
  * their boxes in soft colours, a different one for each. */
 
 .sb-root { --sb-d1: #dbeafe; --sb-d1s: #3b82f6; --sb-d2: #dcfce7; --sb-d2s: #22a35a; --sb-d3: #fef3c7; --sb-d3s: #d98a06;
@@ -3340,7 +3340,6 @@ body.sb-fs .sb-turn-bare { background: #000; }
 
 .sb-root.sb-font-hand .sb-flow { --font-mermaid: 'StudyBook Kalam', 'Kalam', 'Bradley Hand', cursive; }
 .sb-root.sb-font-hand .sb-flow .mermaid svg :is(rect, polygon, circle, ellipse, path, line, polyline) {
-  filter: url(#sb-sketch);
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -3375,21 +3374,12 @@ body.sb-fs .sb-turn-bare { background: #000; }
 .sb-root .sb-flow .mermaid:not(#sb-up) path.section-edge-4, .sb-root .sb-flow .mermaid:not(#sb-up) path.section-edge-10 { stroke: var(--sb-d5s); }
 .sb-root .sb-flow .mermaid:not(#sb-up) path.section-edge-5, .sb-root .sb-flow .mermaid:not(#sb-up) path.section-edge-11 { stroke: var(--sb-d6s); }
 
-/* The book's own maps of a chapter, in pencil too: the card's edge and the lines. */
-.sb-root.sb-font-hand .sb-map-card { border-color: transparent; }
-.sb-root.sb-font-hand .sb-map-card::before {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border: 1.4px solid color-mix(in srgb, var(--card, var(--sb-ink-3)) 80%, transparent);
-  border-radius: inherit;
-  filter: url(#sb-sketch);
-  pointer-events: none;
-}
-.sb-root.sb-font-hand .sb-map svg path { filter: url(#sb-sketch); }
+/* The book's own maps of a chapter: a card's corners no two alike, as a hand leaves them. */
+.sb-root.sb-font-hand .sb-map-card { border-radius: 9px 5px 11px 6px / 6px 10px 5px 9px; }
 /* Mermaid sizes its boxes for its own type before the hand is put in; the hand runs a
    little wider, so its words are set a touch smaller and never cut off at the box edge. */
 .sb-root.sb-font-hand .sb-flow .mermaid svg foreignObject { overflow: visible; }
+.sb-root.sb-font-hand .sb-flow .mermaid:not(#sb-up) g.node foreignObject:not(.members-group *, .methods-group *) > div:not(#sb-up) { display: block !important; max-width: none !important; text-align: center; }
 .sb-root.sb-font-hand .sb-flow .mermaid :is(.nodeLabel, .edgeLabel) { font-size: 0.9em; white-space: nowrap; }
 /* Mind maps: no bar under each box, and branches drawn with a pencil, not a marker. */
 .sb-root.sb-font-hand .sb-flow .mermaid .mindmap-node line { display: none; }
@@ -6962,35 +6952,29 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 .sb-root button.sb-job-pick-b { height: auto; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--text-accent); font-size: var(--font-ui-small); cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .sb-lib-jobs-btn.is-running .svg-icon { animation: none; } }
 
-/* Recommended books. In the library, a row at the top of Books set like a book's own;
+/* Recommended books. In the library, a plain banner at the top of Books;
    once all are put away, a quiet line over Archived. A click on
    either opens the window. */
 .sb-lib-rec {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 10px 8px 8px;
-  border-radius: 10px;
+  margin: 2px 0 8px;
+  padding: 12px 10px 12px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--interactive-accent) 10%, var(--background-primary));
   cursor: pointer;
   transition: background-color 120ms ease;
 }
-.sb-lib-rec:hover { background: var(--background-modifier-hover); }
-.sb-lib-rec:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
-/* The size of a cover, so its words line up with the books'. */
-.sb-lib-rec-i {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 46px;
-  border-radius: 4px 8px 8px 4px;
-  background: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
-  color: var(--interactive-accent);
-}
-.sb-lib-rec-i .svg-icon { width: 17px; height: 17px; }
+.sb-lib-rec:hover { background: color-mix(in srgb, var(--interactive-accent) 15%, var(--background-primary)); }
+.sb-lib-rec:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
+/* Three books standing on a shelf, straight. */
+.sb-lib-rec-row { flex: none; display: flex; align-items: flex-end; gap: 2px; }
+.sb-lib-rec-row span { width: 10px; height: 30px; border-radius: 2px; background: var(--sb-a-light); }
+.sb-lib-rec-row span:nth-child(2) { height: 35px; }
+.sb-lib-rec-row span:nth-child(3) { height: 27px; }
 .sb-lib-rec-s { overflow: hidden; color: var(--text-muted); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
-.sb-lib-rec-chev { flex: none; display: flex; color: var(--text-faint); }
+.sb-lib-rec-chev { flex: none; display: flex; color: var(--interactive-accent); }
 .sb-lib-rec-chev .svg-icon { width: 16px; height: 16px; }
 .sb-lib-rec-book {
   position: absolute;
