@@ -50,7 +50,7 @@ const NOT_APPS = /\b(?:qa|quality|test(?:ing)?|sdet|automation|support|sales|mar
 
 /** A title as a list can show it: one line, with what an advert puts round the job's name left off. */
 export function cleanTitle(title: string): string {
-  const t = title.replace(/\s+/g, ' ').replace(/^(?:hiring|now hiring|we(?:'|\u2019)?re hiring|two roles|roles?)\s*:?\s+/i, '').trim();
+  const t = title.replace(/\s+/g, ' ').replace(/^(?:hiring|now hiring|we(?:'|\u2019)?re hiring|two roles|roles?)\s*:?\s+/i, '').replace(/\b(?:IOS|Ios)\b/g, 'iOS').trim();
   return t.length <= 90 ? t : `${t.slice(0, 88).replace(/\s+\S*$/, '')}\u2026`;
 }
 
@@ -142,7 +142,7 @@ export function dedupe(jobs: Job[]): Job[] {
     if (!have) { by.set(key, { ...j }); continue; }
     const better = rank[j.region] < rank[have.region];
     if (better) { have.region = j.region; have.url = j.url; }
-    if (!have.place.includes(j.place)) have.place = (better ? `${j.place} · ${have.place}` : `${have.place} · ${j.place}`).slice(0, 300);
+    if (j.place && !have.place.includes(j.place)) have.place = (better ? `${j.place} · ${have.place}` : `${have.place} · ${j.place}`).slice(0, 300);
     have.posted = Math.max(have.posted, j.posted);
     have.seen = Math.min(have.seen, j.seen);
   }

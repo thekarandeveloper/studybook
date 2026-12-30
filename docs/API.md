@@ -128,6 +128,7 @@ and no URL that used them ever worked.
 | `revise` | optional `on` | revise mode on, off, or toggled |
 | `turn` | optional `by` (default 1) | turns pages |
 | `market` | optional `refresh` | opens the Job tab of the contents, or reads the market again |
+| `recommend` | optional `skill` | opens the recommended books, at the one for a skill |
 | `status` | nothing | rewrites `.studybook/status.json` |
 
 A URL cannot hand anything back, so **every action rewrites `.studybook/status.json`**.

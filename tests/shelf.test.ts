@@ -67,7 +67,8 @@ test('titles that only mention mobile are not the job', () => {
 test('an advert is not a title', () => {
   const hn = (text: string) => readHn({ children: [{ id: 1, text, created_at_i: 1 }] })[0];
   assert.equal(hn('WorkWhile | $185K (SF) + Equity I\u2019m an EM, we are hiring a mobile engineer | Remote<p>Senior Mobile Engineer wanted')?.title, 'Mobile Engineer');
-  assert.equal(hn('Acme | iOS Engineer | Remote')?.title, 'IOS Engineer');
+  assert.equal(hn('Acme | iOS Engineer | Remote')?.title, 'IOS Engineer')
+  assert.equal(cleanTitle('IOS  Developer'), 'iOS Developer');
   assert.ok(cleanTitle('x '.repeat(100)).length <= 90);
   assert.equal(cleanTitle('Two roles: Senior Mobile Engineer'), 'Senior Mobile Engineer');
 });

@@ -13,6 +13,7 @@
 // something says so in its name, and goes through the same undo history a person's own
 // clicks do.
 
+import { RecommendModal } from './recommend.ts';
 import { gapsOf } from '../core/market/insight.ts';
 import { Notice, type App } from 'obsidian';
 import type StudyBookPlugin from '../main.ts';
@@ -324,6 +325,10 @@ export function handleUri(plugin: StudyBookPlugin, params: Record<string, string
     case 'market':
       if (bool(params.refresh, false)) void api.refreshMarket().then(after);
       else void plugin.showJob().then(after);
+      return;
+    case 'recommend':
+      new RecommendModal(plugin, params.skill).open();
+      after();
       return;
     case 'status':
       after();

@@ -57,8 +57,10 @@ export class RecommendModal extends Modal {
   /** Which way the last move went, so the page slides in from the side it came from. */
   private dir: 'in' | 'out' | '' = '';
 
-  constructor(private plugin: StudyBookPlugin) {
+  constructor(private plugin: StudyBookPlugin, skill?: string) {
     super(plugin.app);
+    // One asked for by name opens at it; in a new book with others, at the book.
+    if (skill) this.view = recommendations(plugin).shown.find(r => r.k.id === skill || r.also.some(k => k.id === skill))?.k.id ?? null;
   }
 
   onOpen() {
