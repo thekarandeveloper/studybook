@@ -207,17 +207,20 @@ export class LibraryView extends ItemView {
         archived.forEach(n => this.book(box, n, 0, archived, true));
       }
     }
-    this.askRow(el);
+    this.footRows(el);
   }
 
-  /** Ask, at the foot of the shelf wherever it is scrolled to: the panel beside the book. */
-  private askRow(el: HTMLElement) {
-    if (!AskBar.possible()) return;
+  /** Revise and Ask, at the foot of the shelf wherever it is scrolled to. */
+  private footRows(el: HTMLElement) {
     const foot = el.createDiv({ cls: 'sb-lib-foot' });
-    const b = foot.createEl('button', { cls: 'sb-lib-ask', attr: { type: 'button' } });
-    setIcon(b.createSpan({ cls: 'sb-lib-ask-i' }), 'sparkles');
-    b.createSpan({ text: 'Ask' });
-    b.onclick = () => void this.plugin.toggleChat();
+    const row = (cls: string, icon: string, text: string, run: () => void) => {
+      const b = foot.createEl('button', { cls: `sb-lib-act ${cls}`, attr: { type: 'button' } });
+      setIcon(b.createSpan({ cls: 'sb-lib-act-i' }), icon);
+      b.createSpan({ text });
+      b.onclick = run;
+    };
+    row('sb-lib-revise', 'list-checks', 'Revise', () => void this.plugin.revise.open());
+    if (AskBar.possible()) row('sb-lib-ask', 'sparkles', 'Ask', () => void this.plugin.toggleChat());
   }
 
   /**

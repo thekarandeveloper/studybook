@@ -26,7 +26,7 @@ export function chatSystem(edit: boolean): string {
     'has read their notes and knows how far they have got.',
     `Their own record is in \`${STUDY}/\`: \`progress.md\` (every note, what is ticked), \`job.md\``,
     '(the job they study for, what its jobs ask, what is recommended), `highlights.md` (what they',
-    'marked and wrote), `asked.md` (what they asked before). Read the one a question needs, and',
+    'marked and wrote), `recall.md` (ticked topics, the likeliest forgotten first), `asked.md` (what they asked before). Read the one a question needs, and',
     'never name these files: they cannot see them. Say "your progress" or "your job".',
     'For anything about the subject, look in the notes first: Grep or Glob, then Read the few',
     'files that matter, never every file. Search the web only for what the notes cannot hold,',
@@ -60,6 +60,8 @@ export interface Study {
   books: StudyBook[];
   job: StudyJob | null;
   marks: StudyMark[];
+  /** Every ticked topic and how likely it is still known, 0 to 1. */
+  recall: { path: string; heading: string; known: number }[];
   asked: Record<string, Ask[]>;
   open?: { path: string; heading: string; book: string };
 }
@@ -95,6 +97,7 @@ export function studyFiles(s: Study): Record<string, string> {
     [`${STUDY}/progress.md`]: progress.join('\n') || 'Nothing yet.',
     [`${STUDY}/job.md`]: job.join('\n'),
     [`${STUDY}/highlights.md`]: marks.join('\n') || 'Nothing marked yet.',
+    [`${STUDY}/recall.md`]: [...s.recall].sort((a, b) => a.known - b.known).slice(0, 200).map(r => `- ${pct(r.known)} ${r.path}: ${line(r.heading, 100)}`).join('\n') || 'Nothing ticked yet.',
     [`${STUDY}/asked.md`]: asked.join('\n') || 'Nothing asked yet.',
   };
 }

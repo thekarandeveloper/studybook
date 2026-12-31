@@ -14,7 +14,14 @@
 import { descendants, keyOf, type KeyedHeading } from './headings.ts';
 import { basename } from './names.ts';
 
-export interface Mark { t: number; o: number }
+export interface Mark {
+  t: number;
+  o: number;
+  /** When it was gone over again, and when its page was opened to look it up: what
+   *  core/revise.ts reads how well it is known from. Absent until either happens. */
+  r?: number[];
+  l?: number[];
+}
 export type FileProgress = Record<string, Mark>;
 export type Progress = Record<string, FileProgress>;
 
@@ -26,7 +33,9 @@ export function isDone(progress: Progress, path: string, key: string): boolean {
 
 function put(progress: Progress, path: string, key: string, ordinal: number, done: boolean, now: number) {
   if (done) {
-    (progress[path] ||= {})[key] = { t: now, o: ordinal };
+    // Ticked already, by itself or under a heading ticked now: it was learnt when it was.
+    const fp = progress[path] ||= {};
+    fp[key] = { ...fp[key], t: fp[key]?.t ?? now, o: ordinal };
   } else if (progress[path]) {
     delete progress[path][key];
     if (Object.keys(progress[path]).length === 0) delete progress[path];

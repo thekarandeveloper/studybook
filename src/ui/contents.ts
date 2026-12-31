@@ -13,6 +13,7 @@
 // moves over for it. In full screen or a narrow pane it slides over the book instead and
 // goes away when it has been used.
 
+import { isTwice } from '../core/revise.ts';
 import { Menu, setIcon } from 'obsidian';
 import { moveInOrder, resetOrder, type BookNode } from '../core/book.ts';
 import { ancestors, headingState, titleEcho, type KeyedHeading } from '../core/headings.ts';
@@ -482,6 +483,7 @@ export class Contents {
           this.view.paintAccent(hr, n);
           this.star(hr, `${n.path}#${i}`);
           this.setState(hr, this.headingState(n.path, headings, i), () => this.view.toggleHeading(n.path, i));
+          hr.toggleClass('is-twice', isTwice(this.view.plugin.data.progress[n.path]?.[headings[i].key]));
           const p = this.view.pageNumberOf(n.path, i);
           hr.querySelector('.sb-toc-page')!.setText(p ? String(p) : '');
           hr.onclick = () => void this.view.goToHeading(n.path, i);
@@ -525,6 +527,7 @@ export class Contents {
         this.view.paintAccent(hr, n);
         this.star(hr, `${n.path}#${i}`);
         this.setState(hr, this.headingState(n.path, headings, i), () => this.view.toggleHeading(n.path, i));
+        hr.toggleClass('is-twice', isTwice(this.view.plugin.data.progress[n.path]?.[headings[i].key]));
         hr.onclick = () => void this.view.goToHeading(n.path, i);
         hr.oncontextmenu = e => this.topicMenu(e, n.path, i);
         shown++;

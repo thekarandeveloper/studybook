@@ -13,6 +13,7 @@ const STUDY: Study = {
     { path: 'Swift/02 Actors.md', done: 1, topics: [{ heading: 'Actors', done: true }] },
   ] }],
   job: { title: 'iOS Developer', skills: [{ label: 'SwiftUI', share: 0.62, studied: 0.1 }, { label: 'Git', share: 0.3, studied: 0.9 }], plan: [{ path: 'Swift/01 Basics.md', topic: 'Optionals' }], recommended: [{ title: 'Testing' }] },
+  recall: [{ path: 'Swift/02 Actors.md', heading: 'Actors', known: 0.8 }, { path: 'Swift/01 Basics.md', heading: 'Types', known: 0.31 }],
   marks: [{ path: 'Swift/01 Basics.md', quote: 'a value\nor nothing', note: 'ask why' }],
   asked: { 'Swift/01 Basics.md': [ask([turn('older', 'yes', 1), turn('newer', 'no', 2)])], [CHAT]: [ask([turn('this chat', 'x', 3)])] },
 };
@@ -23,11 +24,12 @@ test('the record of a reader is what they ticked, marked, asked and study for', 
   assert.match(f['.study/progress.md'], /- \[ \] Swift\/01 Basics\.md \(1\/2\)\n {2}- \[x\] Types\n {2}- \[ \] Optionals/);
   assert.match(f['.study/progress.md'], /- \[x\] Swift\/02 Actors\.md \(1\/1\)/);
   assert.match(f['.study/job.md'], /SwiftUI: asked by 62%, studied 10%/);
+  assert.match(f['.study/recall.md'], /^- 31% Swift\/01 Basics\.md: Types\n- 80%/);
   assert.match(f['.study/highlights.md'], /"a value or nothing" \(wrote: ask why\)/);
   assert.ok(f['.study/asked.md'].indexOf('newer') < f['.study/asked.md'].indexOf('older'));
   assert.doesNotMatch(f['.study/asked.md'], /this chat/);
   // Nothing set and nothing done still leaves a file to read, not a missing one.
-  const none = studyFiles({ ...STUDY, books: [], job: null, marks: [], asked: {} });
+  const none = studyFiles({ ...STUDY, books: [], job: null, recall: [], marks: [], asked: {} });
   assert.ok(Object.values(none).every(t => t.length > 0));
 });
 

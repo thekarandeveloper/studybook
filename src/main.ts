@@ -13,6 +13,8 @@ import { ReaderView, VIEW_TYPE, type Anchor } from './ui/reader.ts';
 import { corner, FLOAT_SIZE } from './ui/float.ts';
 import { AskBar } from './ui/ask.ts';
 import { CHAT_TYPE, Chat, ChatView } from './ui/chat.ts';
+import { Revise } from './ui/revise.ts';
+import { toRevise } from './core/revise.ts';
 import { chatSystem, follow, resultLine, studyBrief, studyFiles, whereLine, type Live, type Study } from './core/chat.ts';
 import { recommendations } from './ui/recommend.ts';
 import { NewBookModal, type BookSeed } from './ui/newbook.ts';
@@ -348,8 +350,9 @@ export default class StudyBookPlugin extends Plugin {
     this.addRibbonIcon('book-open', 'StudyBook library', () => void this.openLibrary());
 
     this.addCommand({ id: 'new-book', name: 'Make a new book…', callback: () => this.newBook() });
-    this.registerEvent(this.app.workspace.on('layout-change', () => { if (!this.app.workspace.getLeavesOfType(CHAT_TYPE).length) this.twoBesideAsk = false; }));
+    this.registerEvent(this.app.workspace.on('layout-change', () => { if (!this.revise.beside && !this.app.workspace.getLeavesOfType(CHAT_TYPE).length) this.twoBesideAsk = false; }));
     this.addCommand({ id: 'ask-panel', name: 'Ask beside the book', checkCallback: checking => { if (!AskBar.possible()) return false; if (!checking) void this.toggleChat(); return true; } });
+    this.addCommand({ id: 'revise-list', name: 'Revise what I ticked', callback: () => void this.revise.open() });
     this.addCommand({ id: 'open-library', name: 'Open the library', callback: () => void this.openLibrary() });
     this.addCommand({ id: 'continue-reading', name: 'Continue reading', callback: () => this.continueReading() });
     this.addCommand({ id: 'open-book', name: 'Open a folder as a book…', callback: () => new BookPicker(this.app, this).open() });
@@ -460,6 +463,7 @@ export default class StudyBookPlugin extends Plugin {
 
   onunload() {
     this.unloading = true;
+    this.revise.close();
     // Every open book keeps the page it is on, even one turned a moment ago.
     for (const v of this.views()) v.savePosition();
     void this.vcs?.flush();
@@ -768,6 +772,7 @@ export default class StudyBookPlugin extends Plugin {
   }
 
   progressChanged() {
+    void this.revise.refresh();
     this.statusSoon();
     this.save();
     this.market.ticksChanged();
@@ -860,12 +865,28 @@ export default class StudyBookPlugin extends Plugin {
   /** Two pages asked for while the panel is open: kept until it is closed. */
   twoBesideAsk = false;
 
-  /** Whether the panel is in sight, so a book beside it shows one page. The reader's own
+  /** Whether the panel, or the revise list, is in sight, so a book beside it shows one page. The reader's own
    *  setting is left as it is, and is what the book goes back to. */
   besideAsk(): boolean {
     const ws = this.app.workspace;
-    return !this.twoBesideAsk && !ws.rightSplit?.collapsed
-      && ws.getLeavesOfType(CHAT_TYPE).some(l => l.view.containerEl.isShown());
+    if (this.twoBesideAsk) return false;
+    return this.revise.beside || (!ws.rightSplit?.collapsed
+      && ws.getLeavesOfType(CHAT_TYPE).some(l => l.view.containerEl.isShown()));
+  }
+
+  /** What was ticked lately, to go over again. */
+  revise = new Revise(this);
+
+  async closeChat() {
+    if (!this.app.workspace.rightSplit.collapsed && this.app.workspace.getLeavesOfType(CHAT_TYPE).length) await this.toggleChat();
+  }
+
+  /** A book at a heading. One already open turns to it, rather than being opened again. */
+  async openAt(root: string, path: string, heading?: number) {
+    const leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE).find(l => l.view instanceof ReaderView && l.view.root === root);
+    if (!leaf || heading === undefined) { await this.api.open(root, path, heading); return; }
+    this.app.workspace.setActiveLeaf(leaf, { focus: true });
+    await (leaf.view as ReaderView).goToHeading(path, heading);
   }
 
   /** The Ask panel down the right side: opened, or put away with the sidebar it opened. */
@@ -879,6 +900,7 @@ export default class StudyBookPlugin extends Plugin {
       this.views().forEach(v => v.relayout());
       return;
     }
+    this.revise.close();
     this.foldAfterChat = ws.rightSplit.collapsed;
     const leaf = have ?? ws.getRightLeaf(false);
     if (!leaf) return;
@@ -1348,6 +1370,8 @@ export default class StudyBookPlugin extends Plugin {
         skills: m?.skills ?? [], plan: m?.plan ?? [],
         recommended: recommendations(this).shown.map(r => ({ title: r.title, into: r.to?.book.title })),
       } : null,
+      recall: toRevise(this.data.progress, Object.keys(this.data.progress).map(path => ({ path, headings: this.index.peek(path) ?? [] })), 'all')
+        .flatMap(g => g.topics.map(t => ({ path: g.path, heading: t.text, known: t.known }))),
       marks: Object.entries(this.data.annotations).flatMap(([path, list]) => list.map(a => ({ path, quote: a.quote, note: a.note }))),
       asked: this.data.asks,
       open: at && { ...at, book: this.activeReader()?.root ?? '' },

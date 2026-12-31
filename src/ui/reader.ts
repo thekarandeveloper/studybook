@@ -44,6 +44,7 @@ import { voicesOf } from '../core/audio.ts';
 import { Inker, inkIcon } from './ink.ts';
 import { ColorModal } from './colors.ts';
 import { INK_COLORS } from '../core/ink.ts';
+import { isTwice } from '../core/revise.ts';
 import { foldTag, isFolded, newFolds, reachOf, setRevise, toggleFold, type Folds, type ReviseScope } from '../core/folds.ts';
 import type { Hit } from '../core/find.ts';
 
@@ -1938,6 +1939,7 @@ export class ReaderView extends ItemView {
       if (!h) return;
       const done = h.hasClass('sb-lead') ? st.total > 0 && st.done >= st.total : isDone(p, f.path!, f.headings[i]?.key ?? '');
       h.toggleClass('is-done', done);
+      h.toggleClass('is-twice', done && isTwice(p[f.path!]?.[f.headings[i]?.key ?? '']));
       h.querySelector('.sb-check')?.setAttr('aria-pressed', String(done));
     });
   }
