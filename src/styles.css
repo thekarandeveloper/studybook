@@ -59,6 +59,7 @@ button.sb-viewer-segbtn,
 .sb-root textarea.sb-new-topic,
 .sb-root input.sb-new-text,
 .sb-root button.sb-new-pick,
+.sb-root button.sb-new-rv-opt,
 .sb-root button.sb-new-btn,
 .sb-root button.sb-lib-new,
 .sb-root button.sb-lib-rename,
@@ -6165,22 +6166,38 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 /* The window is a head, a page and a foot. The close button and the foot keep their
    places and only the page between them scrolls, so the way on is always where it was
    and a long plan never pushes it off the bottom. */
-.sb-new-modal { width: min(540px, 92vw); }
+/* The window has no padding of its own: the page and the foot carry it, so the page's
+   scrollbar and the foot's line both reach the window's edge and nothing scrolls sideways. */
+.sb-new-modal { --sb-new-pad: 24px; width: min(540px, 92vw); padding: 0; overflow: hidden; }
+.sb-new-modal .modal-header { display: none; }
+.sb-new-modal .modal-close-button { top: 15px; right: 16px; }
 .sb-new-modal .modal-close-button { z-index: 2; }
 .sb-new {
   display: flex;
   flex-direction: column;
-  max-height: min(640px, 76vh);
+  /* One size on every step, so nothing jumps as the pages turn. */
+  height: min(460px, 80vh);
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
   font-family: var(--sb-face);
+}
+.sb-new-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 56px;
+  padding: 0 52px 0 var(--sb-new-pad);
+  border-bottom: 1px solid color-mix(in srgb, var(--text-normal) 8%, transparent);
 }
 .sb-new-page {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden auto;
   overscroll-behavior: contain;
-  /* Room for the scrollbar, so nothing sits under it, and for the close button. */
-  padding: 2px 14px 2px 0;
-  margin-right: -10px;
+  padding: 20px var(--sb-new-pad);
 }
 /* Thin everywhere it scrolls: a bar as wide as a finger belongs on a page, not in a form. */
 .sb-new-page, .sb-new-list {
@@ -6205,9 +6222,9 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
   align-items: center;
   flex-wrap: nowrap;
   gap: 12px;
-  min-height: 38px;
-  padding-top: 14px;
-  margin-top: 2px;
+  box-sizing: border-box;
+  height: 60px;
+  padding: 0 var(--sb-new-pad);
   border-top: 1px solid color-mix(in srgb, var(--text-normal) 8%, transparent);
 }
 .sb-root button.sb-new-back {
@@ -6246,22 +6263,30 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 /* Nothing in a page is squeezed to make the page fit: it scrolls instead. */
 .sb-new-page > * { flex: 0 0 auto; }
 .sb-new-page.is-in { opacity: 1; transform: none; }
-.sb-new-q { font-size: 20px; font-weight: 680; letter-spacing: -0.02em; line-height: 1.25; }
-.sb-new-hint { margin-top: -8px; font-size: 12.5px; line-height: 1.5; color: var(--text-muted); }
-/* A recommended book, reviewed on one page: where it came from, then each answer with why. */
-.sb-new-seed { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--interactive-accent) 12%, transparent); color: var(--text-accent); font-size: 11.5px; font-weight: 600; }
-.sb-new-seed-i { display: flex; }
-.sb-new-seed-i .svg-icon { width: 13px; height: 13px; }
-.sb-new-rv { display: flex; flex-direction: column; gap: 6px; }
-.sb-new-rv-h { display: flex; align-items: baseline; gap: 10px; }
-.sb-new-rv-l { color: var(--text-muted); font-size: 11.5px; font-weight: 600; }
-.sb-new-rv-d { min-width: 0; overflow: hidden; color: var(--text-faint); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
-.sb-new-rv-opts { display: flex; flex-wrap: wrap; gap: 6px; }
-.sb-root button.sb-new-rv-opt { height: auto; padding: 5px 11px; border: 1px solid var(--background-modifier-border); border-radius: 999px; background: transparent; box-shadow: none; color: var(--text-muted); font-size: 12.5px; cursor: pointer; }
-.sb-root button.sb-new-rv-opt:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
-.sb-root button.sb-new-rv-opt.is-on { border-color: var(--interactive-accent); background: color-mix(in srgb, var(--interactive-accent) 12%, transparent); color: var(--text-normal); }
-.sb-new-rv-why { display: flex; align-items: center; gap: 5px; color: var(--text-accent); font-size: 11.5px; }
-.sb-new-rv-why::before { content: '✦'; font-size: 9px; }
+.sb-new-page.is-still { transition: none; }
+.sb-new-q { min-width: 0; overflow: hidden; font-size: 16px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.sb-new-hint { font-size: 12.5px; line-height: 1.5; color: var(--text-muted); }
+/* A recommended book, reviewed on one page: every label in one column, every answer in the
+   other, and each question one segmented row of the same width. */
+.sb-new-rvf, .sb-new-rv { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 12px; }
+.sb-new-rvf:has(textarea) { align-items: start; }
+.sb-new-rvf:has(textarea) .sb-new-rv-l { padding-top: 9px; }
+.sb-new-rv-l { color: var(--text-muted); font-size: 13px; }
+.sb-root .sb-new-rvf textarea.sb-new-topic { padding: 8px 12px; border-radius: 9px; font-size: 13.5px; line-height: 1.45; field-sizing: content; max-height: 120px; }
+.sb-root .sb-new-rvf input.sb-new-text { padding: 8px 12px; border-radius: 9px; font-size: 13.5px; }
+.sb-new-rvs { display: flex; flex-direction: column; gap: 14px; }
+.sb-new-rv-opts { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: color-mix(in srgb, var(--text-normal) 6%, transparent); }
+.sb-root button.sb-new-rv-opt { box-sizing: border-box; flex: 1 1 0; min-width: 0; height: 28px; padding: 0 6px; border: 0; border-radius: 7px; background: transparent; box-shadow: none; color: var(--text-muted); font-family: inherit; font-size: 12.5px; font-weight: 500; text-align: center; cursor: pointer; }
+.sb-root button.sb-new-rv-opt:hover { color: var(--text-normal); }
+.sb-root button.sb-new-rv-opt.is-on { background: var(--background-primary); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14); color: var(--text-normal); font-weight: 600; }
+.theme-dark .sb-root button.sb-new-rv-opt.is-on { background: color-mix(in srgb, var(--text-normal) 18%, transparent); }
+/* What agreeing means: three plain lines, not three cards. */
+.sb-new-says { display: flex; flex-direction: column; gap: 16px; padding: 4px 0 2px; }
+.sb-new-say { display: flex; align-items: flex-start; gap: 13px; }
+.sb-new-say-i { display: grid; place-items: center; flex: 0 0 auto; margin-top: 1px; color: var(--text-muted); }
+.sb-new-say-i .svg-icon { width: 18px; height: 18px; }
+.sb-new-say-t { font-size: 13.5px; font-weight: 600; line-height: 1.4; }
+.sb-new-say-h { font-size: 12.5px; line-height: 1.45; color: var(--text-muted); }
 /* The two ways to make a book from nothing, side by side. */
 .sb-new-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .sb-root button.sb-new-way {
@@ -6371,7 +6396,7 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 .sb-new-opt-c .svg-icon { width: 13px; height: 13px; }
 .sb-new-opt.is-wide .sb-new-opt-c { display: none; }
 /* What the book is read on, which is a smaller question than the rest. */
-.sb-new-label { font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-faint); margin-bottom: -7px; }
+.sb-new-label { font-size: 13px; color: var(--text-muted); margin-bottom: -7px; }
 .sb-new-seg { display: flex; gap: 6px; flex-wrap: wrap; }
 .sb-root button.sb-new-segbtn {
   box-sizing: border-box;
@@ -6444,45 +6469,23 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 .sb-new-pick-i { display: grid; place-items: center; color: var(--sb-accent); }
 .sb-new-pick .svg-icon { width: 17px; height: 17px; }
 /* One thing that is on or off. */
-.sb-new-check {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  padding: 10px 12px;
-  border-radius: 11px;
-  border: 1px solid color-mix(in srgb, var(--text-normal) 11%, transparent);
-  cursor: pointer;
-}
-.sb-new-check:hover { background: var(--background-modifier-hover); }
-.sb-new-check.is-on { border-color: color-mix(in srgb, var(--sb-accent) 50%, transparent); }
-.sb-new-box {
-  flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
-  display: grid;
-  place-items: center;
-  border-radius: 6px;
-  border: 1.5px solid color-mix(in srgb, var(--text-normal) 24%, transparent);
-  color: transparent;
-}
-.sb-new-check.is-on .sb-new-box { background: var(--sb-accent); border-color: var(--sb-accent); color: #fff; }
-.sb-new-box .svg-icon { width: 13px; height: 13px; }
-.sb-new-check-t { font-size: 13px; font-weight: 620; }
-.sb-new-check-h { font-size: 11.5px; line-height: 1.4; color: var(--text-faint); }
+.sb-new-check { display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; }
+.sb-new-check-t { font-size: 13px; font-weight: 500; }
+.sb-new-check-h { margin-top: 1px; font-size: 12px; line-height: 1.4; color: var(--text-muted); }
+.sb-new-knob { position: relative; flex: 0 0 auto; width: 34px; height: 20px; border-radius: 10px; background: color-mix(in srgb, var(--text-normal) 18%, transparent); transition: background-color 140ms ease; }
+.sb-new-knob::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); transition: transform 140ms ease; }
+.sb-new-check.is-on .sb-new-knob { background: var(--sb-accent); }
+.sb-new-check.is-on .sb-new-knob::after { transform: translateX(14px); }
 /* The plan, before a single file is made. */
 .sb-new-list {
-  padding: 10px 12px;
-  border-radius: 13px;
-  background: var(--background-secondary);
+  padding: 0;
 }
-.sb-new-ch { display: flex; gap: 8px; align-items: baseline; margin: 10px 0 4px; }
+.sb-new-ch { display: flex; gap: 8px; align-items: baseline; margin: 14px 0 3px; }
 .sb-new-ch:first-child { margin-top: 0; }
-.sb-new-ch-n { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--sb-accent); font-weight: 680; }
+.sb-new-ch-n { min-width: 16px; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--sb-accent); font-weight: 680; }
 .sb-new-ch-t { font-size: 13.5px; font-weight: 650; }
-.sb-new-note-row { display: flex; gap: 10px; align-items: baseline; padding: 2px 0 2px 19px; }
-.sb-new-note-t { flex: 1; min-width: 0; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sb-new-note-h { flex: 0 0 auto; font-size: 11px; color: var(--text-faint); }
+.sb-new-note-row { display: flex; gap: 10px; align-items: baseline; padding: 2px 0 2px 24px; }
+.sb-new-row-t { flex: 1; min-width: 0; color: var(--text-muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* While it is being made: how far along, what is happening, and what is behind it. */
 .sb-new-bar {
   height: 4px;
@@ -6505,7 +6508,7 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
   0% { transform: translateX(-110%); }
   100% { transform: translateX(330%); }
 }
-.sb-new-now { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.sb-new-now { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-muted); }
 .sb-new-now-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-new-now-n { flex: 0 0 auto; font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-faint); }
 .sb-new-steps { display: flex; flex-direction: column; gap: 5px; }
@@ -6529,10 +6532,10 @@ body.sb-fs .sb-find :is(.sb-find-where, .sb-find-empty) { color: #a1a1a6; }
 .sb-new-acts { display: flex; flex: 0 0 auto; gap: 8px; justify-content: flex-end; margin-left: auto; }
 .sb-root button.sb-new-btn {
   box-sizing: border-box;
-  padding: 10px 16px;
-  border-radius: 11px;
+  padding: 8px 15px;
+  border-radius: 9px;
   border: 1px solid color-mix(in srgb, var(--text-normal) 14%, transparent);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 620;
   white-space: nowrap;
   cursor: pointer;

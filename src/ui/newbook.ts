@@ -73,10 +73,16 @@ const PAPERS: Array<Choice<BookKind>> = [
   ['plain', 'Plain', 'The app’s own type'],
 ];
 
+/** The same answers in a word each, for the one page that shows them all together. */
+const SHORT: Record<string, string> = {
+  overview: 'Overview', theory: 'Theory', interview: 'Interview', practical: 'Practical',
+  short: 'Small', normal: 'Normal', deep: 'Full', plain: 'Plain', examples: 'Examples', visual: 'Diagrams',
+};
+
 /** The two ways to make a book from nothing. Bringing notes in is its own row, below. */
 const WAYS: Array<[Way, string, string, string]> = [
-  ['guided', 'Make one for me', 'Say what you want to learn and StudyBook writes the chapters, the notes and the headings in them.', 'sparkles'],
-  ['blank', 'Start empty', 'A book with nothing in it yet. You write every note yourself.', 'file-plus'],
+  ['guided', 'Make one for me', 'Say what you want to learn and it is written for you.', 'sparkles'],
+  ['blank', 'Start empty', 'You write every note yourself.', 'file-plus'],
 ];
 
 export class NewBookModal extends Modal {
@@ -104,6 +110,12 @@ export class NewBookModal extends Modal {
   private from = '';
   private scan: Scan | null = null;
   private typing = false;
+  /** A recommended book's subject, and the lines from the jobs that go to Claude with it. */
+  private subject = '';
+  private evidence = '';
+  /** The page last drawn: the same page drawn again is an update, and does not slide in. */
+  private drawn: Step | null = null;
+  private head: HTMLElement | null = null;
 
   constructor(app: App, private plugin: StudyBookPlugin, parent = '', private seed?: BookSeed) {
     super(app);
@@ -112,6 +124,9 @@ export class NewBookModal extends Modal {
       this.way = 'guided';
       this.wish = { ...this.wish, ...seed.wish };
       this.trail = ['review'];
+      const [first = '', ...rest] = this.wish.topic.split('\n');
+      this.subject = first;
+      this.evidence = rest.join('\n');
     }
   }
 
@@ -174,6 +189,9 @@ export class NewBookModal extends Modal {
   private draw() {
     const el = this.contentEl;
     el.empty();
+    // A head, a page and a foot, in a window that is one size on every step: the title and
+    // the buttons never move, and only what is between them changes.
+    this.head = el.createDiv({ cls: 'sb-new-head' });
     const page = el.createDiv({ cls: 'sb-new-page' });
 
     // Each page says what the button under it does, so the row below is the same row on
@@ -194,16 +212,16 @@ export class NewBookModal extends Modal {
         on = this.pageTopic(page);
         break;
       case 'purpose':
-        on = this.pageChoice(page, 'What do you need it for?', 'This changes what the notes talk about.', PURPOSES, this.wish.depth, v => { this.wish.depth = v; }, 'size');
+        on = this.pageChoice(page, 'What do you need it for?', '', PURPOSES, this.wish.depth, v => { this.wish.depth = v; }, 'size');
         break;
       case 'size':
-        on = this.pageChoice(page, 'How much do you want?', 'You can always make another book later.', SIZES, this.wish.length, v => { this.wish.length = v; }, 'reads');
+        on = this.pageChoice(page, 'How much do you want?', '', SIZES, this.wish.length, v => { this.wish.length = v; }, 'reads');
         break;
       case 'reads':
-        on = this.pageChoice(page, 'How should the notes read?', 'Short paragraphs or worked examples: the notes are written that way throughout.', READS, this.wish.style, v => { this.wish.style = v; }, 'look');
+        on = this.pageChoice(page, 'How should the notes read?', '', READS, this.wish.style, v => { this.wish.style = v; }, 'look');
         break;
       case 'look':
-        on = this.pageChoice(page, 'What should it look like?', 'Last question. Only this book, and you can change it later.', PAPERS, this.wish.kind, v => { this.wish.kind = v; }, 'plan');
+        on = this.pageChoice(page, 'What should it look like?', '', PAPERS, this.wish.kind, v => { this.wish.kind = v; }, 'plan');
         break;
       case 'folder':
         on = this.pageFolder(page);
@@ -224,7 +242,9 @@ export class NewBookModal extends Modal {
     }
     this.footRow(el, on, also);
     // The page arrives rather than appears: it is the same window, one question on.
-    window.requestAnimationFrame(() => page.addClass('is-in'));
+    if (this.drawn === this.step) page.addClass('is-in', 'is-still');
+    else window.requestAnimationFrame(() => page.addClass('is-in'));
+    this.drawn = this.step;
   }
 
   /** Back, how far along, and on with it. The same row under every page. */
@@ -238,7 +258,7 @@ export class NewBookModal extends Modal {
     }
     const walk = this.walk();
     const at = walk.indexOf(this.step);
-    if (at >= 0 && walk.length > 2) {
+    if (at >= 0 && walk.length > 2 && !this.seed) {
       const marks = row.createDiv({ cls: 'sb-new-marks' });
       walk.forEach((_, i) => marks.createDiv({ cls: 'sb-new-mark' + (i <= at ? ' is-done' : '') }));
     }
@@ -248,7 +268,7 @@ export class NewBookModal extends Modal {
   }
 
   private ask(el: HTMLElement, title: string, hint?: string) {
-    el.createDiv({ cls: 'sb-new-q', text: title });
+    this.head?.createDiv({ cls: 'sb-new-q', text: title });
     if (hint) el.createDiv({ cls: 'sb-new-hint', text: hint });
   }
 
@@ -280,7 +300,7 @@ export class NewBookModal extends Modal {
   }
 
   private pageStart(el: HTMLElement): Act | null {
-    this.ask(el, 'A new book', 'A book is a folder of notes, read two pages at a time.');
+    this.ask(el, 'New book');
     const can = this.plugin.canAsk();
 
     // The two ways to make one from nothing, side by side; bringing in notes you already
@@ -330,20 +350,20 @@ export class NewBookModal extends Modal {
    * rather than in a settings toggle somebody ticked months ago.
    */
   private pageAllow(el: HTMLElement): Act {
-    this.ask(el, 'May Claude write it?', 'The plan and every note are written by the Claude Code on this computer, the one you are already signed in to.');
+    this.ask(el, 'Let Claude write it?');
     const says: Array<[string, string, string]> = [
-      ['terminal', 'It runs here, not in StudyBook', 'The same claude command a terminal would run. StudyBook has no account and no key of its own.'],
-      ['wallet', 'It spends that account', 'One run for the plan, then one for each note. A book of 27 notes on Haiku is small money; Opus is not.'],
-      ['lock', 'Only what you asked goes out', 'The subject you typed and the headings being written. Your notes and your vault are not sent.'],
+      ['terminal', 'Runs on this computer', 'Through the Claude Code you are signed in to.'],
+      ['wallet', 'Uses your Claude account', 'One run for the plan, then one for each note.'],
+      ['lock', 'Your notes stay here', 'Only the subject, lines from the jobs, note titles and headings are sent.'],
     ];
+    const list = el.createDiv({ cls: 'sb-new-says' });
     for (const [icon, name, line] of says) {
-      const row = el.createDiv({ cls: 'sb-new-note' });
-      setIcon(row.createSpan({ cls: 'sb-new-note-i' }), icon);
-      const words = row.createDiv({ cls: 'sb-new-note-w' });
-      words.createDiv({ cls: 'sb-new-note-t', text: name });
-      words.createDiv({ cls: 'sb-new-note-h', text: line });
+      const row = list.createDiv({ cls: 'sb-new-say' });
+      setIcon(row.createSpan({ cls: 'sb-new-say-i' }), icon);
+      const words = row.createDiv({ cls: 'sb-new-say-w' });
+      words.createDiv({ cls: 'sb-new-say-t', text: name });
+      words.createDiv({ cls: 'sb-new-say-h', text: line });
     }
-    el.createDiv({ cls: 'sb-new-hint', text: 'Asked once. Settings can take it back, and “Start empty” never asks anything of Claude.' });
     return ['Allow', () => {
       this.plugin.data.settings.ask.writeBooks = true;
       this.plugin.save();
@@ -352,7 +372,7 @@ export class NewBookModal extends Modal {
   }
 
   private pageTopic(el: HTMLElement): Act {
-    this.ask(el, 'What do you want to study?', 'Write it the way you would say it out loud: a subject, a course, or the thing you have to be ready for.');
+    this.ask(el, 'What do you want to study?');
     const field = el.createDiv({ cls: 'sb-new-field' });
     const topic = field.createEl('textarea', {
       cls: 'sb-new-topic',
@@ -369,7 +389,7 @@ export class NewBookModal extends Modal {
     });
     window.setTimeout(() => topic.focus(), 20);
 
-    this.switch(el, 'Look it up on the web first', 'So the plan is what the subject contains now, not what was remembered about it.', this.wish.web, v => { this.wish.web = v; });
+    this.switch(el, 'Look it up on the web first', '', this.wish.web, v => { this.wish.web = v; });
     return ['Next', next];
   }
 
@@ -380,44 +400,45 @@ export class NewBookModal extends Modal {
    */
   private pageReview(el: HTMLElement): Act {
     const seed = this.seed!;
-    const top = el.createDiv({ cls: 'sb-new-seed' });
-    setIcon(top.createSpan({ cls: 'sb-new-seed-i' }), 'sparkles');
-    top.createSpan({ text: seed.from });
-    if (seed.into) this.ask(el, `Add to ${seed.into.title}`);
-    else this.ask(el, 'Review your book', 'Everything is set from what the jobs ask for. Change anything you like, then make it.');
+    this.ask(el, seed.into ? `Add to ${seed.into.title}` : 'New book');
 
-    const name = el.createEl('input', { cls: 'sb-new-text sb-new-big', attr: { type: 'text', spellcheck: 'false', placeholder: 'Name' } });
+    const field = (label: string) => {
+      const f = el.createEl('label', { cls: 'sb-new-rvf' });
+      f.createSpan({ cls: 'sb-new-rv-l', text: label });
+      return f;
+    };
+    const name = field('Name').createEl('input', { cls: 'sb-new-text', attr: { type: 'text', spellcheck: 'false' } });
     name.value = this.wish.name;
     name.addEventListener('input', () => { this.wish.name = name.value; });
 
-    const about = el.createDiv({ cls: 'sb-new-field' });
-    about.createDiv({ cls: 'sb-new-rv-l', text: 'What it covers' });
-    const topic = about.createEl('textarea', { cls: 'sb-new-topic', attr: { rows: '3' } });
-    topic.value = this.wish.topic;
-    topic.addEventListener('input', () => { this.wish.topic = topic.value; });
-
+    const topic = field('Covers').createEl('textarea', { cls: 'sb-new-topic', attr: { rows: '2' } });
+    topic.value = this.subject;
+    // The jobs' own lines go to Claude with it, so they can be read by resting on it.
+    if (this.evidence) topic.title = this.evidence;
+    topic.addEventListener('input', () => {
+      this.subject = topic.value;
+      this.wish.topic = this.subject.trim() ? [this.subject, this.evidence].filter(Boolean).join('\n') : '';
+    });
+    const rows = el.createDiv({ cls: 'sb-new-rvs' });
     const row = <T extends string>(label: string, items: Array<Choice<T>>, now: T, set: (v: T) => void, why?: string) => {
-      const r = el.createDiv({ cls: 'sb-new-rv' });
-      const head = r.createDiv({ cls: 'sb-new-rv-h' });
-      head.createDiv({ cls: 'sb-new-rv-l', text: label });
-      const say = head.createDiv({ cls: 'sb-new-rv-d' });
-      const chips = r.createDiv({ cls: 'sb-new-rv-opts' });
-      const show = (v: T) => {
-        const it = items.find(i => i[0] === v);
-        say.setText(it ? it[2] : '');
-      };
-      for (const [value, text] of items) {
-        const b = chips.createEl('button', { cls: 'sb-new-rv-opt' + (value === now ? ' is-on' : ''), text, attr: { type: 'button' } });
-        b.onclick = () => { set(value); chips.findAll('.sb-new-rv-opt').forEach(x => x.toggleClass('is-on', x === b)); show(value); };
+      const r = rows.createDiv({ cls: 'sb-new-rv' });
+      r.createDiv({ cls: 'sb-new-rv-l', text: label, attr: why ? { title: why } : {} });
+      const seg = r.createDiv({ cls: 'sb-new-rv-opts', attr: { role: 'group', 'aria-label': label } });
+      for (const [value, text, says] of items) {
+        const b = seg.createEl('button', {
+          cls: 'sb-new-rv-opt' + (value === now ? ' is-on' : ''), text: SHORT[value] ?? text,
+          attr: { type: 'button', title: says, 'aria-pressed': String(value === now) },
+        });
+        b.onclick = () => {
+          set(value);
+          seg.findAll('.sb-new-rv-opt').forEach(x => { x.toggleClass('is-on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
+        };
       }
-      show(now);
-      if (why) r.createDiv({ cls: 'sb-new-rv-why', text: why });
     };
     row('For', PURPOSES, this.wish.depth, v => { this.wish.depth = v; }, seed.why.depth);
     if (!seed.into) row('Size', SIZES, this.wish.length, v => { this.wish.length = v; }, seed.why.length);
-    row('Reads', READS, this.wish.style, v => { this.wish.style = v; }, seed.why.style);
+    row('Style', READS, this.wish.style, v => { this.wish.style = v; }, seed.why.style);
     if (!seed.into) row('Look', PAPERS, this.wish.kind, v => { this.wish.kind = v; });
-    this.switch(el, 'Look it up on the web first', 'So the book is what the jobs ask for now, not what was remembered.', this.wish.web, v => { this.wish.web = v; });
 
     if (!this.plugin.canAsk() && seed.into) {
       const { root } = seed.into;
@@ -442,7 +463,7 @@ export class NewBookModal extends Modal {
   }
 
   private pageFolder(el: HTMLElement): Act | null {
-    this.ask(el, 'Which folder?', 'Every Markdown note in it becomes a page of the book, and the folders inside it become chapters.');
+    this.ask(el, 'Which folder?', 'Its notes become the pages, and the folders in it the chapters.');
 
     const choose = el.createEl('button', { cls: 'sb-new-pick', attr: { type: 'button' } });
     setIcon(choose.createSpan({ cls: 'sb-new-pick-i' }), 'folder-open');
@@ -509,7 +530,7 @@ export class NewBookModal extends Modal {
 
   /** What the book is read on. Kept with this book, not with the app. */
   private paper(el: HTMLElement) {
-    el.createDiv({ cls: 'sb-new-label', text: 'What it looks like' });
+    el.createDiv({ cls: 'sb-new-label', text: 'Look' });
     const seg = el.createDiv({ cls: 'sb-new-seg' });
     for (const [value, name, says] of PAPERS) {
       const b = seg.createEl('button', {
@@ -523,18 +544,19 @@ export class NewBookModal extends Modal {
         seg.findAll('.sb-new-segbtn').forEach(x => x.toggleClass('is-on', x === b));
       };
     }
-    el.createDiv({ cls: 'sb-new-hint', text: 'Only this book. You can change it later from the book’s own menu.' });
   }
 
   private switch(el: HTMLElement, label: string, hint: string, now: boolean, set: (v: boolean) => void) {
     const row = el.createDiv({ cls: 'sb-new-check' + (now ? ' is-on' : '') });
-    const box = row.createDiv({ cls: 'sb-new-box' });
-    setIcon(box, 'check');
     const words = row.createDiv({ cls: 'sb-new-words' });
     words.createDiv({ cls: 'sb-new-check-t', text: label });
-    words.createDiv({ cls: 'sb-new-check-h', text: hint });
+    if (hint) words.createDiv({ cls: 'sb-new-check-h', text: hint });
+    row.createDiv({ cls: 'sb-new-knob' });
+    row.setAttrs({ role: 'switch', tabindex: '0', 'aria-checked': String(now) });
     let on = now;
-    row.onclick = () => { on = !on; set(on); row.toggleClass('is-on', on); };
+    const flip = () => { on = !on; set(on); row.toggleClass('is-on', on); row.setAttribute('aria-checked', String(on)); };
+    row.onclick = flip;
+    row.onkeydown = e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); } };
   }
 
   private button(parent: HTMLElement, text: string, primary: boolean, fn: () => void) {
@@ -599,7 +621,7 @@ export class NewBookModal extends Modal {
     const plan = this.plan;
     if (!plan) return null;
     const n = noteCount(plan);
-    this.ask(el, 'Here is the plan', `${plan.chapters.length} chapters, ${n} ${n === 1 ? 'note' : 'notes'}. Nothing is written until you say so.`);
+    this.ask(el, 'Here is the plan', `${plan.chapters.length} chapters, ${n} ${n === 1 ? 'note' : 'notes'}`);
 
     const list = el.createDiv({ cls: 'sb-new-list' });
     plan.chapters.forEach((c, i) => {
@@ -608,12 +630,11 @@ export class NewBookModal extends Modal {
       ch.createSpan({ cls: 'sb-new-ch-t', text: c.title });
       for (const note of c.notes) {
         const row = list.createDiv({ cls: 'sb-new-note-row' });
-        row.createSpan({ cls: 'sb-new-note-t', text: note.title });
-        row.createSpan({ cls: 'sb-new-note-h', text: `${note.headings.length} ${note.headings.length === 1 ? 'heading' : 'headings'}` });
+        row.createSpan({ cls: 'sb-new-row-t', text: note.title });
       }
     });
 
-    if (!this.seed?.into) el.createDiv({ cls: 'sb-new-label', text: 'What to call it' });
+    if (!this.seed?.into) el.createDiv({ cls: 'sb-new-label', text: 'Name' });
     const name = el.createEl('input', {
       cls: 'sb-new-text',
       attr: { type: 'text', placeholder: plan.title, spellcheck: 'false' },
@@ -630,7 +651,7 @@ export class NewBookModal extends Modal {
     // The one thing left to decide. Without the CLI there is nothing to decide: the book
     // is laid out either way, and the page says so rather than offering a dead switch.
     if (this.plugin.canWriteBooks()) {
-      this.switch(el, 'Write the notes too', `All ${n} notes drafted now, the way you chose. Off, each one is laid out as its headings for you to fill in.`, this.wish.write, v => { this.wish.write = v; });
+      this.switch(el, 'Write the notes too', 'Off, each one is only its headings.', this.wish.write, v => { this.wish.write = v; });
     } else {
       el.createDiv({ cls: 'sb-new-hint', text: `All ${n} notes are laid out as their headings, for you to fill in.` });
     }
@@ -710,7 +731,13 @@ export class NewBookModal extends Modal {
     this.ask(el, this.bookName(), gaveUp
       ? (this.madeAt ? 'Stopped. What was made is yours to keep; the rest keep their headings.' : 'Stopped. Nothing was made.')
       : this.madeAt ? 'Made. It is in your library.'
-      : this.plan ? 'Nothing you already have is touched.' : 'This takes a few seconds.');
+      : undefined);
+
+    if (this.now) {
+      const line = el.createDiv({ cls: 'sb-new-now' });
+      line.createSpan({ cls: 'sb-new-now-t', text: this.now });
+      if (this.of) line.createSpan({ cls: 'sb-new-now-n', text: `${this.at} of ${this.of}` });
+    }
 
     // How far along, as a bar: filling where the work can be counted, and sweeping while
     // the CLI is thinking, which cannot be.
@@ -718,16 +745,6 @@ export class NewBookModal extends Modal {
     const run = bar.createDiv({ cls: 'sb-new-bar-run' });
     const through = this.madeAt && !gaveUp ? 1 : this.of ? this.at / this.of : 0;
     if (!this.busy || this.of) run.style.setProperty('--sb-through', `${Math.round(through * 100)}%`);
-
-    if (this.now) {
-      const line = el.createDiv({ cls: 'sb-new-now' });
-      line.createSpan({ cls: 'sb-new-now-t', text: this.now });
-      if (this.of) line.createSpan({ cls: 'sb-new-now-n', text: `${this.at} of ${this.of}` });
-      else {
-        const dots = line.createSpan({ cls: 'sb-ask-dots' });
-        dots.createSpan(); dots.createSpan(); dots.createSpan();
-      }
-    }
 
     // What is already done, newest first, so the thing just finished is under the line
     // that says what is happening.

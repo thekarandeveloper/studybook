@@ -198,7 +198,7 @@ test('a recommended book is set from how wanted it is', () => {
   assert.match(a.wish.topic!, /Experience with Objective-C/);
   assert.match(a.wish.topic!, /Explain ARC/);
   assert.match(a.why.depth!, /2 interview write-ups/);
-  assert.match(a.from, /33% of jobs/);
+  assert.equal(a.from, 'Asked by 33% of iOS Developer jobs');
   const b = seedFor(stat({ share: 0.22, group: 'Tooling' }), 'iOS Developer', [], []);
   assert.equal(b.wish.depth, 'practical');
   assert.equal(b.wish.length, 'normal');

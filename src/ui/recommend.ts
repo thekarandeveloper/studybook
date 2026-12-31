@@ -256,7 +256,7 @@ export class RecommendModal extends Modal {
     setIcon(add.createSpan({ cls: 'sb-rec-add-i' }), 'book-plus');
     add.createSpan({ text: to ? `Add to ${to.book.title}` : 'Add book' });
     add.onclick = () => {
-      const seed = seedFor(k, job, quotes.map(x => x.line), asked.map(a => a.q), r.also, to?.book.title);
+      const seed = seedFor(k, job, quotes.map(x => x.line), asked.map(a => a.q), r.also);
       this.close();
       this.plugin.newBook('', to ? { ...seed, into: { root: to.book.root, title: to.book.title, notes: to.book.notes.map(n => n.title) } } : seed);
     };
