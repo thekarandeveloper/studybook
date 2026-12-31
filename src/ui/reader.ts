@@ -2161,7 +2161,8 @@ export class ReaderView extends ItemView {
     const away = (r: DOMRect) => (r.width === 0 && r.height === 0)
       || r.right <= box.left + 1 || r.left >= box.right - 1 || r.bottom <= box.top || r.top >= box.bottom;
     const kids = Array.from(body.children) as HTMLElement[];
-    const seen = kids.map(el => !away(el.getBoundingClientRect()));
+    const at = kids.map(el => el.getBoundingClientRect());
+    const seen = at.map(b => !away(b));
     const copy = body.cloneNode(false) as HTMLElement;
     const from = seen.indexOf(true);
     // A few blocks past the last one: one that will not be parted from what is before it
@@ -2178,7 +2179,35 @@ export class ReaderView extends ItemView {
       if (gone.includes(true)) Array.from(c.querySelectorAll('svg')).forEach((el, n) => { if (gone[n]) el.replaceChildren(); });
       copy.appendChild(c);
     }
+    // Open on both pages: where each page's own blocks begin and end, for `oneSide`.
+    if (Number(vp.dataset.pages) === 2) {
+      const middle = (box.left + box.right) / 2;
+      let left = from, right = -1;
+      for (let i = from; i <= to; i++) {
+        if (!seen[i]) continue;
+        if (at[i].left < middle - 1) left = i;
+        if (right < 0 && at[i].right > middle + 1) right = i;
+      }
+      if (right < 0) right = to;
+      const tall = right > 0 ? this.heightBefore(flow, body, kids[right]) : 0;
+      copy.dataset.sbSides = [Math.min(to, left + 3) - from, right - from, tall].join(' ');
+    }
     return copy;
+  }
+
+  /** Leaves a copy of the open pages with the blocks of one of them, each where it was. */
+  private oneSide(copy: HTMLElement, side: number) {
+    for (const body of Array.from(copy.querySelectorAll<HTMLElement>('.sb-body[data-sb-sides]'))) {
+      const [left, right, tall] = (body.dataset.sbSides || '').split(' ').map(Number);
+      let before = body.querySelector<HTMLElement>(':scope > .sb-snap-before');
+      const kids = Array.from(body.children).filter(k => k !== before);
+      if (side === 0) kids.slice(left + 1).forEach(k => k.remove());
+      else if (right > 0) {
+        kids.slice(0, right).forEach(k => k.remove());
+        if (!before) { before = createDiv({ cls: 'sb-snap-before' }); body.prepend(before); }
+        before.style.height = `${tall}px`;
+      }
+    }
   }
 
   /** How much column there is between the start of a note's body and one of its blocks. */
@@ -2216,6 +2245,7 @@ export class ReaderView extends ItemView {
     h.style.width = `${g.pageW}px`;
     h.style.height = `${g.pageH}px`;
     const inner = snap.cloneNode(true) as HTMLElement;
+    if (g.double) this.oneSide(inner, side);
     inner.className = 'sb-snap';
     inner.removeAttribute('style');
     inner.style.left = `${-side * g.pageW}px`;
@@ -2308,6 +2338,7 @@ export class ReaderView extends ItemView {
         }
         out.appendChild(child.cloneNode(true));
       }
+      if (double) this.oneSide(out, side);
       onlySide.set(key, out);
       return out;
     };
@@ -2344,21 +2375,25 @@ export class ReaderView extends ItemView {
     }
 
     /**
-     * The other side of the turning page, put on once the pages it shows have been drawn.
-     * Which side shows is the back face turning away, which the compositor does on its
-     * own: setting visibility per frame only made every frame recalculate styles.
+     * The other side of the turning page, a strip at a time once the pages it shows have
+     * been drawn: all of them in one frame is a dropped frame just as the paper sets off,
+     * and none can be seen until its strip has passed upright. The free edge gets there
+     * first, so it goes first. Which side shows is the back face turning away, which the
+     * compositor does on its own: setting visibility per frame only made every frame
+     * recalculate styles.
      */
-    const backs = () => {
-      if (!double || !after) return;
-      strips.forEach((s, i) => {
-        // On the back page a strip lands the same distance from the spine, other side.
-        const backX = hingeLeft ? g.pageW - (i + 1) * sw : i * sw;
-        const back = face(after as HTMLElement, backSide, backX, 'is-back');
-        s.el.appendChild(back);
-        s.back = back;
-        s.backShade = back.createDiv({ cls: 'sb-strip-shade' });
-      });
+    const addBack = (i: number) => {
+      const s = strips[i];
+      if (!double || !after || s.back) return;
+      // On the back page a strip lands the same distance from the spine, other side.
+      const backX = hingeLeft ? g.pageW - (i + 1) * sw : i * sw;
+      const back = face(after, backSide, backX, 'is-back');
+      s.el.appendChild(back);
+      s.back = back;
+      s.backShade = back.createDiv({ cls: 'sb-strip-shade' });
+      was[i * 3 + 2] = NaN;
     };
+    let due = N - 1;
 
     // A page flicks over: it leaves quickly and settles, rather than easing out of rest.
     // Three quarters of a second is how long a page takes to turn in a film; in the hand
@@ -2397,10 +2432,8 @@ export class ReaderView extends ItemView {
       }
       // The paper is moving: now draw what is under it, and put it on the back of the
       // page before any strip has turned far enough to show it.
-      if (this.layPending) {
-        this.layNow();
-        backs();
-      }
+      if (this.layPending) this.layNow();
+      else for (let n = 0; n < 2 && due >= 0; n++) addBack(due--);
       // A frame's clock can read a hair before the turn began; it starts at zero.
       const raw = Math.max(0, Math.min(1, (now - start) / ms));
       const t = ease(reverse ? 1 - raw : raw);
@@ -2413,6 +2446,8 @@ export class ReaderView extends ItemView {
         const a = Math.max(0, Math.min(endAngle, theta + lead * (along - 0.35)));
         const turned = sign * (a - prev);
         prev = a;
+        // Nearly upright and still bare: a slow machine, and it cannot wait its turn.
+        if (a > 70) addBack(i);
         put(i * 3, turned, v => { s.el.style.transform = `rotateY(${v}deg)`; });
         // Paper turning away from the light darkens gently, most as it stands on edge.
         const tilt = Math.sin((a * Math.PI) / 180);
