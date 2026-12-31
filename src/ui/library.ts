@@ -210,8 +210,9 @@ export class LibraryView extends ItemView {
     this.footRows(el);
   }
 
-  /** Revise and Ask, at the foot of the shelf wherever it is scrolled to. */
+  /** Ask, at the foot of the shelf wherever it is scrolled to. */
   private footRows(el: HTMLElement) {
+    if (!AskBar.possible()) return;
     const foot = el.createDiv({ cls: 'sb-lib-foot' });
     const row = (cls: string, icon: string, text: string, run: () => void) => {
       const b = foot.createEl('button', { cls: `sb-lib-act ${cls}`, attr: { type: 'button' } });
@@ -219,8 +220,7 @@ export class LibraryView extends ItemView {
       b.createSpan({ text });
       b.onclick = run;
     };
-    row('sb-lib-revise', 'list-checks', 'Revise', () => void this.plugin.revise.open());
-    if (AskBar.possible()) row('sb-lib-ask', 'sparkles', 'Ask', () => void this.plugin.toggleChat());
+    row('sb-lib-ask', 'sparkles', 'Ask', () => void this.plugin.toggleChat());
   }
 
   /**

@@ -7,10 +7,10 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
-- **Revise.** Revise in the library lists what was ticked in the last two sessions, week or
+- **Revise.** The command *Revise what I ticked* lists what was ticked in the last two sessions, week or
   month, for every book or one, in full screen. The arrow opens the book at the heading with
   the list beside it, where each topic says how likely it is still known, and lowers that; marking a topic revised
-  raises it and gives it a second tick in the book (also the command *Revise what I ticked*).
+  raises it and gives it a second tick in the book. Life's Revise task is the everyday way in.
   Life, the planner, shows the same list from the contents file, which now says when each
   topic was ticked and revised, and sends back `do=revised` and `do=lookup`.
 - **Ask, beside the book.** Ask at the foot of the library opens a chat down the right side

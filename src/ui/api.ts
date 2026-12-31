@@ -226,12 +226,11 @@ export class StudyBookApi {
     else this.plugin.setHeading(path, headings, heading, done);
   }
 
-  /** The second tick: one ticked heading, or a note with none, gone over again. */
-  async revised(path: string, on: boolean, heading?: number): Promise<void> {
+  /** The second tick: ticked headings gone over again, all in one step, or a note with none. */
+  async revised(path: string, on: boolean, at: number[] = []): Promise<void> {
     const headings = await this.headingsNow(path);
-    const key = heading === undefined ? WHOLE : headings[heading]?.key;
-    if (key === undefined) return;
-    this.plugin.trackProgress([path], () => revise(this.plugin.data.progress, path, headings, key, on));
+    const keys = at.length ? at.flatMap(i => headings[i]?.key ?? []) : [WHOLE];
+    this.plugin.trackProgress([path], () => { for (const k of keys) revise(this.plugin.data.progress, path, headings, k, on); });
   }
 
   /** The book at a heading, to look it up, with the revise list down the side. */
@@ -311,7 +310,7 @@ export class StudyBookApi {
  *   open    &root=2.%20DSA[&note=…][&heading=3]
  *   mark    &note=…&done=true|false[&heading=3]
  *   revise  [&on=true|false]
- *   revised &note=…[&heading=3][&on=true|false]
+ *   revised &note=…[&heading=3,4][&on=true|false]
  *   lookup  &note=…[&heading=3][&span=sessions|week|month|all]
  *   turn    [&by=1]
  *   market  [&refresh=true]
@@ -342,7 +341,7 @@ export function handleUri(plugin: StudyBookPlugin, params: Record<string, string
       return;
     case 'revised':
       if (!note) return say('revised needs a note');
-      void api.revised(note, bool(params.on, true), num(params.heading)).then(after);
+      void api.revised(note, bool(params.on, true), params.heading ? params.heading.split(',').map(Number) : []).then(after);
       return;
     case 'lookup':
       if (!note) return say('lookup needs a note');
