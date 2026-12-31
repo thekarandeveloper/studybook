@@ -348,6 +348,7 @@ export default class StudyBookPlugin extends Plugin {
     this.addRibbonIcon('book-open', 'StudyBook library', () => void this.openLibrary());
 
     this.addCommand({ id: 'new-book', name: 'Make a new book…', callback: () => this.newBook() });
+    this.registerEvent(this.app.workspace.on('layout-change', () => { if (!this.app.workspace.getLeavesOfType(CHAT_TYPE).length) this.twoBesideAsk = false; }));
     this.addCommand({ id: 'ask-panel', name: 'Ask beside the book', checkCallback: checking => { if (!AskBar.possible()) return false; if (!checking) void this.toggleChat(); return true; } });
     this.addCommand({ id: 'open-library', name: 'Open the library', callback: () => void this.openLibrary() });
     this.addCommand({ id: 'continue-reading', name: 'Continue reading', callback: () => this.continueReading() });
@@ -738,6 +739,7 @@ export default class StudyBookPlugin extends Plugin {
   // A different typeface sets the text again, so the book is counted again for it; the
   // binding only changes the look.
   setLook(patch: Partial<Pick<Settings, 'font' | 'binding' | 'layout' | 'textSize'>>) {
+    if (patch.layout) this.twoBesideAsk = patch.layout !== 'single';
     Object.assign(this.data.settings, patch);
     this.save();
     this.views().forEach(v => v.relayout());
@@ -855,6 +857,16 @@ export default class StudyBookPlugin extends Plugin {
   /** The conversation in the Ask panel, which goes on whether or not the panel is open. */
   chat = new Chat(this);
   private foldAfterChat = false;
+  /** Two pages asked for while the panel is open: kept until it is closed. */
+  twoBesideAsk = false;
+
+  /** Whether the panel is in sight, so a book beside it shows one page. The reader's own
+   *  setting is left as it is, and is what the book goes back to. */
+  besideAsk(): boolean {
+    const ws = this.app.workspace;
+    return !this.twoBesideAsk && !ws.rightSplit?.collapsed
+      && ws.getLeavesOfType(CHAT_TYPE).some(l => l.view.containerEl.isShown());
+  }
 
   /** The Ask panel down the right side: opened, or put away with the sidebar it opened. */
   async toggleChat() {
@@ -863,6 +875,8 @@ export default class StudyBookPlugin extends Plugin {
     if (have && !ws.rightSplit.collapsed) {
       have.detach();
       if (this.foldAfterChat) ws.rightSplit.collapse();
+      this.twoBesideAsk = false;
+      this.views().forEach(v => v.relayout());
       return;
     }
     this.foldAfterChat = ws.rightSplit.collapsed;
@@ -870,6 +884,7 @@ export default class StudyBookPlugin extends Plugin {
     if (!leaf) return;
     if (!have) await leaf.setViewState({ type: CHAT_TYPE, active: false });
     await ws.revealLeaf(leaf);
+    this.views().forEach(v => v.relayout());
     if (leaf.view instanceof ChatView) leaf.view.focus();
   }
 

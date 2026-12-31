@@ -692,7 +692,8 @@ export class ReaderView extends ItemView {
     // spread laid out whole, looked at a page at a time (see `upright`), so the notebook
     // moves across to its other page and the spiral goes with it, rather than a single
     // page pretending to be a book.
-    const layout = this.presenting || this.undoFloat ? 'double' : st.layout;
+    // Beside the Ask panel a book is one page, read large, and two again when it is closed.
+    const layout = this.presenting || this.undoFloat ? 'double' : this.plugin.besideAsk() ? 'single' : st.layout;
     return computeGeometry(r.width, r.height, { layout, justify: st.justify, zoom: st.zoom ?? 1, text: st.textSize ?? 18, phone: st.phone ?? 'book', onPhone: onPhone(), reserve: this.navBarCover() });
   }
 
@@ -3646,6 +3647,7 @@ export class ReaderView extends ItemView {
   toggleLayout() {
     const s = this.plugin.data.settings;
     s.layout = this.geo?.double ? 'single' : 'double';
+    this.plugin.twoBesideAsk = s.layout === 'double';
     this.plugin.save();
     this.relayout();
     if (s.layout === 'double' && !this.geo?.double) new Notice('This pane is too narrow for two pages.');
@@ -3817,7 +3819,7 @@ export class ReaderView extends ItemView {
       i.setTitle('Layout').setIcon('book-open');
       const sub = (i as MenuItem & { setSubmenu(): Menu }).setSubmenu();
       const lay = (title: string, icon: string, value: 'double' | 'single' | 'auto') =>
-        sub.addItem((x: MenuItem) => x.setTitle(title).setIcon(icon).setChecked(st.layout === value).onClick(() => this.plugin.setLook({ layout: value })));
+        sub.addItem((x: MenuItem) => x.setTitle(title).setIcon(icon).setChecked((this.plugin.besideAsk() ? 'single' : st.layout) === value).onClick(() => this.plugin.setLook({ layout: value })));
       lay('Two pages', 'book-open', 'double');
       lay('One page', 'file', 'single');
       lay('Fit the pane', 'maximize', 'auto');

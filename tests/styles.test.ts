@@ -104,7 +104,7 @@ test('a reader moved into a window of its own becomes a floating book', () => {
   assert.match(src, /relayout\(\) \{\s*this\.checkWindow\(\);/);
   // Read a page at a time the way a phone reads it, the notebook moving across with its
   // spiral, not laid out as a lone single page.
-  assert.match(src, /this\.presenting \|\| this\.undoFloat \? 'double' : st\.layout/);
+  assert.match(src, /this\.presenting \|\| this\.undoFloat \? 'double' : this\.plugin\.besideAsk\(\) \? 'single' : st\.layout/);
   assert.match(src, /if \(!g\?\.double \|\| !\(onPhone\(\) \|\| this\.undoFloat\)\) return false;/);
 });
 
