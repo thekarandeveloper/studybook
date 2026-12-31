@@ -12,6 +12,9 @@ import { locate, newId, renameAnnotations, type Annotation, type Annotations, ty
 import { ReaderView, VIEW_TYPE, type Anchor } from './ui/reader.ts';
 import { corner, FLOAT_SIZE } from './ui/float.ts';
 import { AskBar } from './ui/ask.ts';
+import { CHAT_TYPE, Chat, ChatView } from './ui/chat.ts';
+import { chatSystem, follow, resultLine, studyBrief, studyFiles, whereLine, type Live, type Study } from './core/chat.ts';
+import { recommendations } from './ui/recommend.ts';
 import { NewBookModal, type BookSeed } from './ui/newbook.ts';
 import { StudyBookSettingTab } from './ui/settings.ts';
 import { LIBRARY_TYPE, LibraryView } from './ui/library.ts';
@@ -326,6 +329,7 @@ export default class StudyBookPlugin extends Plugin {
 
     this.registerView(VIEW_TYPE, leaf => new ReaderView(leaf, this));
     this.registerView(LIBRARY_TYPE, leaf => new LibraryView(leaf, this));
+    this.registerView(CHAT_TYPE, leaf => new ChatView(leaf, this));
 
     // A picture in an answer, a sticky note or a note: ```figure holding a small JSON
     // description, drawn in the vault's figure style (core/figure.ts).
@@ -344,6 +348,7 @@ export default class StudyBookPlugin extends Plugin {
     this.addRibbonIcon('book-open', 'StudyBook library', () => void this.openLibrary());
 
     this.addCommand({ id: 'new-book', name: 'Make a new book…', callback: () => this.newBook() });
+    this.addCommand({ id: 'ask-panel', name: 'Ask beside the book', checkCallback: checking => { if (!AskBar.possible()) return false; if (!checking) void this.toggleChat(); return true; } });
     this.addCommand({ id: 'open-library', name: 'Open the library', callback: () => void this.openLibrary() });
     this.addCommand({ id: 'continue-reading', name: 'Continue reading', callback: () => this.continueReading() });
     this.addCommand({ id: 'open-book', name: 'Open a folder as a book…', callback: () => new BookPicker(this.app, this).open() });
@@ -847,6 +852,27 @@ export default class StudyBookPlugin extends Plugin {
     await this.app.workspace.revealLeaf(leaf);
   }
 
+  /** The conversation in the Ask panel, which goes on whether or not the panel is open. */
+  chat = new Chat(this);
+  private foldAfterChat = false;
+
+  /** The Ask panel down the right side: opened, or put away with the sidebar it opened. */
+  async toggleChat() {
+    const ws = this.app.workspace;
+    const have = ws.getLeavesOfType(CHAT_TYPE)[0];
+    if (have && !ws.rightSplit.collapsed) {
+      have.detach();
+      if (this.foldAfterChat) ws.rightSplit.collapse();
+      return;
+    }
+    this.foldAfterChat = ws.rightSplit.collapsed;
+    const leaf = have ?? ws.getRightLeaf(false);
+    if (!leaf) return;
+    if (!have) await leaf.setViewState({ type: CHAT_TYPE, active: false });
+    await ws.revealLeaf(leaf);
+    if (leaf.view instanceof ChatView) leaf.view.focus();
+  }
+
   // ── highlights and sticky notes ─────────────────────────────────────────
 
   // ── undo and redo ───────────────────────────────────────────────────────
@@ -1090,17 +1116,18 @@ export default class StudyBookPlugin extends Plugin {
   /** Runs a turn in the thread's session, carried on when it has one. The CLI clears old
    *  sessions out: a thread whose session is gone starts a new one, sent everything again
    *  and what was said before, rather than refusing to answer. */
-  private async turnIn(ask: Ask, carry: boolean, send: (fresh: boolean) => { prompt: string; withImage: boolean; system: string }, stop?: AbortSignal, how?: { cwd: string; args: (t: { prompt: string; system: string }, fresh: boolean) => string[]; timeout?: number }): Promise<string> {
+  private async turnIn(ask: Ask, carry: boolean, send: (fresh: boolean) => { prompt: string; withImage: boolean; system: string }, stop?: AbortSignal, how?: { cwd: string; args: (t: { prompt: string; system: string }, fresh: boolean) => string[]; timeout?: number; live?: (l: Live) => void }): Promise<string> {
     const s = this.data.settings.ask;
     const cwd = how?.cwd || this.vaultPath() || '.';
-    const run = (fresh: boolean) => {
+    const run = async (fresh: boolean) => {
       const t = send(fresh);
       // A session begun before figures were taught keeps its old instructions: a follow-up
       // asking to be shown carries the rules with it.
       if (!fresh && wantsPicture(t.prompt)) t.prompt += `\n\n${FIGURE_RULES}`;
-      return runClaude(cliPath(s.cli), how ? how.args(t, fresh) : cliArgs({
+      const out = await runClaude(cliPath(s.cli), how ? how.args(t, fresh) : cliArgs({
         prompt: t.prompt, model: s.model, session: ask.session, resume: !fresh, withImage: t.withImage, system: t.system,
-      }), cwd, stop, how?.timeout);
+      }), cwd, stop, how?.timeout, how?.live && follow(how.live));
+      return how?.live ? resultLine(out) : out;
     };
     // An id is a session's for ever once the CLI has been given it, even when that turn
     // failed or was stopped: the CLI answers "Session ID … is already in use" and the
@@ -1222,7 +1249,7 @@ export default class StudyBookPlugin extends Plugin {
    * on a copy of the notes outside the vault, kept per thread so the session can be
    * resumed there; what it changed comes back as changes for the reader to land.
    */
-  async runBook(scope: 'book' | 'all', root: string, ask: Ask, request: string, files: string[], edit: boolean, open: { path: string; heading: string } | undefined, stop?: AbortSignal): Promise<{ text: string; changes: Change[] }> {
+  async runBook(scope: 'book' | 'all', root: string, ask: Ask, request: string, files: string[], edit: boolean, open: { path: string; heading: string } | undefined, stop?: AbortSignal, panel?: { study: Study; live: (l: Live) => void }): Promise<{ text: string; changes: Change[] }> {
     const vault = this.vaultPath();
     const tmp = tempDir();
     if (!vault || !tmp) throw new Error('asking about a whole book needs the desktop app and a vault on disk');
@@ -1235,7 +1262,7 @@ export default class StudyBookPlugin extends Plugin {
     const before: Record<string, string> = {};
     for (const f of take) before[f.path] = await this.app.vault.cachedRead(f);
     const stage = joinPath(tmp, 'studybook-ask', ask.id);
-    if (!stageNotes(stage, before)) throw new Error('could not copy the notes to work on');
+    if (!stageNotes(stage, panel ? { ...before, ...studyFiles(panel.study) } : before)) throw new Error('could not copy the notes to work on');
     const cwd = scope === 'book' && root ? joinPath(stage, root) : stage;
     ensureDir(cwd);
     // The records, when they are outside the book, as a second folder it may use.
@@ -1261,12 +1288,13 @@ export default class StudyBookPlugin extends Plugin {
       books: [...counts].map(([path, notes]) => ({ path, notes })),
       open,
     });
-    const system = agentSystem(edit);
+    const system = panel ? chatSystem(edit) : agentSystem(edit);
     const carry = this.beginTurn(ask, edit ? 'edit' : 'chapter');
     const text = await this.turnIn(ask, carry, fresh => {
       const out: string[] = [];
       if (fresh) {
         out.push(map);
+        if (panel) out.push(studyBrief(panel.study));
         const earlier = earlierTurns(ask.turns);
         if (earlier) out.push(`What was said before:\n${earlier}`);
       } else {
@@ -1274,18 +1302,41 @@ export default class StudyBookPlugin extends Plugin {
         out.push(`The notes were copied again from the vault just now: read a file again before changing it. ${edit ? 'Editing: ON.' : 'Editing: OFF (read only).'}`);
         if (open?.path) out.push(`Open in front of them: \`${open.path}\`${open.heading ? ` › ${open.heading}` : ''}.`);
       }
+      if (panel && !open) out.push(whereLine(undefined));
       if (attached.length) out.push(`They attached ${attached.length === 1 ? 'this file' : 'these files'}, read ${attached.length === 1 ? 'it' : 'them'}:\n${attached.join('\n')}`);
       out.push(`Request: ${request}`);
       return { prompt: out.join('\n\n'), withImage: false, system };
     }, stop, {
       cwd,
       timeout: 600_000,
-      args: (t, fresh) => agentArgs({ prompt: t.prompt, model: s.model, session: ask.session, resume: !fresh, system: t.system, edit, dirs }),
+      live: panel?.live,
+      args: (t, fresh) => agentArgs({ prompt: t.prompt, model: s.model, session: ask.session, resume: !fresh, system: t.system, edit, dirs, web: !!panel, stream: !!panel }),
     });
     if (!edit) return { text, changes: [] };
     const changes = changesBetween(before, readNotes(stage))
       .filter(c => safeToWrite(c.path) && (inBook(c.path) || inKb(c.path)));
     return { text, changes };
+  }
+
+  /** What the reader has done and is studying for, for the Ask panel to know. */
+  async study(): Promise<Study> {
+    const m = this.api.market();
+    const at = this.activeReader()?.currentChapter() ?? undefined;
+    return {
+      today: new Date().toDateString(),
+      books: (await this.api.contents()).books.filter(b => !b.archived).map(b => ({
+        root: b.root, title: b.title,
+        notes: b.notes.map(n => ({ path: n.path, done: n.topics.filter(t => t.done).length, topics: n.topics })),
+      })),
+      job: this.market.on ? {
+        title: this.market.profile.title,
+        skills: m?.skills ?? [], plan: m?.plan ?? [],
+        recommended: recommendations(this).shown.map(r => ({ title: r.title, into: r.to?.book.title })),
+      } : null,
+      marks: Object.entries(this.data.annotations).flatMap(([path, list]) => list.map(a => ({ path, quote: a.quote, note: a.note }))),
+      asked: this.data.asks,
+      open: at && { ...at, book: this.activeReader()?.root ?? '' },
+    };
   }
 
   /**

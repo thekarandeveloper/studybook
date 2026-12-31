@@ -19,6 +19,7 @@ import { buildBook, filesUnder, type BookNode } from '../core/book.ts';
 import { addStats, fileStats, type Stats } from '../core/progress.ts';
 import { RecommendModal, recommendations, toneOf } from './recommend.ts';
 import { GoalModal } from './goal.ts';
+import { AskBar } from './ask.ts';
 
 export const LIBRARY_TYPE = 'studybook-library';
 
@@ -206,6 +207,17 @@ export class LibraryView extends ItemView {
         archived.forEach(n => this.book(box, n, 0, archived, true));
       }
     }
+    this.askRow(el);
+  }
+
+  /** Ask, at the foot of the shelf wherever it is scrolled to: the panel beside the book. */
+  private askRow(el: HTMLElement) {
+    if (!AskBar.possible()) return;
+    const foot = el.createDiv({ cls: 'sb-lib-foot' });
+    const b = foot.createEl('button', { cls: 'sb-lib-ask', attr: { type: 'button' } });
+    setIcon(b.createSpan({ cls: 'sb-lib-ask-i' }), 'sparkles');
+    b.createSpan({ text: 'Ask' });
+    b.onclick = () => void this.plugin.toggleChat();
   }
 
   /**

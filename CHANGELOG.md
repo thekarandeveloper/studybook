@@ -7,6 +7,10 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- **Ask, beside the book.** Ask at the foot of the library opens a chat down the right side
+  that stays open while pages turn. It knows the notes, what is ticked, the job being
+  studied for, highlights and earlier questions; names notes you can press to open; and
+  changes a note only with Edit on, with Undo (also the command *Ask beside the book*).
 - **Ask about the whole book, or every book.** Ask on the toolbar, with nothing selected,
   asks about the book rather than the open chapter; a pill by the field switches between
   Chapter, Book and All books (also the commands *Ask about this book* and *Ask across all

@@ -118,6 +118,10 @@ export interface AgentRun {
   /** Folders outside the working one it may also read (and, editing, write): the
    *  knowledge records, for a book. */
   dirs?: string[];
+  /** It may search the web too: the Ask panel, where what is current is part of studying. */
+  web?: boolean;
+  /** The answer is printed as it is written, a line of JSON at a time. */
+  stream?: boolean;
 }
 
 /**
@@ -130,15 +134,17 @@ export function agentArgs(o: AgentRun): string[] {
   const args = [
     '-p', o.prompt,
     '--model', o.model,
-    '--output-format', 'json',
+    '--output-format', o.stream ? 'stream-json' : 'json',
     '--strict-mcp-config',
     '--setting-sources', '',
     '--system-prompt', o.system,
     o.resume ? '--resume' : '--session-id', o.session,
     '--restricted',
-    '--tools', o.edit ? 'Read,Glob,Grep,Edit,Write' : 'Read,Glob,Grep',
+    '--tools', `${o.edit ? 'Read,Glob,Grep,Edit,Write' : 'Read,Glob,Grep'}${o.web ? ',WebSearch' : ''}`,
     '--permission-prompts', 'none',
   ];
+  if (o.stream) args.push('--verbose', '--include-partial-messages');
+  if (o.web) args.push('--allowed-tools', 'WebSearch');
   if (o.edit) args.push('--permission-mode', 'acceptEdits');
   for (const d of o.dirs || []) args.push('--add-dir', d);
   return args;

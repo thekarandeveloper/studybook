@@ -7,7 +7,7 @@
 const TIMEOUT = 180_000;
 
 type Spawn = (cmd: string, args: string[], opts: Record<string, unknown>) => {
-  stdout: { on(e: 'data', f: (b: unknown) => void): void };
+  stdout: { on(e: 'data', f: (b: unknown) => void): void; setEncoding?(e: string): void };
   stderr: { on(e: 'data', f: (b: unknown) => void): void };
   on(e: 'error' | 'close', f: (a: unknown) => void): void;
   kill(): void;
@@ -79,7 +79,7 @@ export function wasStopped(e: unknown): boolean {
  * the process: a book being written is a run every few seconds for several minutes, and
  * somebody who closes the window means that one too, not only the ones after it.
  */
-export function runClaude(cmd: string, args: string[], cwd: string, stop?: AbortSignal, timeout = TIMEOUT): Promise<string> {
+export function runClaude(cmd: string, args: string[], cwd: string, stop?: AbortSignal, timeout = TIMEOUT, heard?: (chunk: string) => void): Promise<string> {
   const spawn = node<{ spawn: Spawn }>('child_process')?.spawn;
   if (!spawn) return Promise.reject(new ClaudeError('this only works in the desktop app'));
   if (stop?.aborted) return Promise.reject(new ClaudeError(STOPPED));
@@ -104,7 +104,9 @@ export function runClaude(cmd: string, args: string[], cwd: string, stop?: Abort
     const halt = () => over(STOPPED);
     const timer = window.setTimeout(() => over('the CLI took too long to answer'), timeout);
     stop?.addEventListener('abort', halt);
-    child.stdout.on('data', b => { out += String(b); });
+    // Decoded by the stream, so a letter cut in two between chunks is still one letter.
+    child.stdout.setEncoding?.('utf8');
+    child.stdout.on('data', b => { out += String(b); if (!done) heard?.(String(b)); });
     child.stderr.on('data', b => { err += String(b); });
     child.on('error', e => {
       const m = (e as Error).message || String(e);
