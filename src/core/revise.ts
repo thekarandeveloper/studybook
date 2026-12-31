@@ -145,7 +145,3 @@ export function toRevise(progress: Progress, notes: { path: string; headings: Ke
     };
   }).filter(g => g.topics.length);
 }
-
-export function average(topics: Topic[]): number {
-  return topics.length ? topics.reduce((a, t) => a + t.known, 0) / topics.length : 0;
-}

@@ -1,35 +1,25 @@
 // Revise: what was ticked lately, as one list to go through.
 //
-// It opens in full screen, as nothing but the list. The arrow beside a topic moves it to the
-// right and opens the book there, so the list stays beside the page it sent the reader to,
-// and only there is it said how much is likely still known (core/revise.ts).
-// The second tick is given in either.
-//
-// It is a panel over the workspace rather than a leaf of it, because it is one thing that
-// moves: a leaf cannot stand in the middle of the window.
+// It is the whole screen and nothing but the list. The arrow beside a topic puts it away and
+// opens the book there. It is a panel over the workspace rather than a leaf of it, so the book
+// behind is left as it was.
 
 import { Menu, Scope, setIcon } from 'obsidian';
 import type StudyBookPlugin from '../main.ts';
 import { parseName } from '../core/names.ts';
-import { average, look, revise, SPANS, toRevise, type Group, type Span, type Topic } from '../core/revise.ts';
+import { look, revise, SPANS, toRevise, type Group, type Span, type Topic } from '../core/revise.ts';
 import type { KeyedHeading } from '../core/headings.ts';
-import { WHOLE } from '../core/progress.ts';
-import { stillness } from './win.ts';
 
-const pct = (n: number) => Math.round(n * 100);
 const titleOf = (path: string) => parseName(path.split('/').pop() || path).title || path;
 const idOf = (path: string, key: string) => `${path}\n${key}`;
 
 export class Revise {
-  /** Where it is: away, over the whole screen, or down the right side with the book beside it. */
-  at: 'off' | 'full' | 'side' = 'off';
+  private shown = false;
   private span: Span = 'sessions';
   private book = '';
   private groups: Group[] = [];
   private notes = new Map<string, KeyedHeading[]>();
   private shut = new Set<string>();
-  /** The topic last gone to. */
-  private here = '';
   /** Whether the full screen is one it asked for, and so has to give back. */
   private screen = false;
   private el!: HTMLElement;
@@ -40,34 +30,19 @@ export class Revise {
 
   constructor(private plugin: StudyBookPlugin) {}
 
-  get beside() { return this.at === 'side'; }
-
   async open() {
-    if (this.at === 'full') return;
-    if (this.at === 'side') { this.move('full'); this.fill(); return; }
+    if (this.shown) return;
     // Asked for first: the window gives the whole screen only to a press just made.
     this.fill();
     await this.plugin.closeChat();
     this.make();
-    this.move('full');
+    this.shown = true;
+    this.keys(true);
     await this.refresh();
-  }
-
-  /** Straight to a topic, with the list at the side: how another app's list sends the reader here. */
-  async lookUp(path: string, heading?: number, span?: Span) {
-    if (span) this.span = span;
-    const file = this.plugin.app.vault.getFileByPath(path);
-    if (!file) return;
-    const headings = await this.plugin.index.get(file);
-    const key = heading === undefined ? WHOLE : headings[heading]?.key;
-    if (key === undefined) return;
-    if (this.at === 'off') { await this.plugin.closeChat(); this.make(); this.move('side'); }
-    await this.go(path, { key, index: heading ?? -1 });
   }
 
   private make() {
     const body = this.doc.body;
-    this.here = '';
     this.el = body.createDiv({ cls: 'sb-root sb-revise', attr: { role: 'dialog', 'aria-label': 'Revise' } });
     this.headEl = this.el.createDiv({ cls: 'sb-revise-head' });
     this.listEl = this.el.createDiv({ cls: 'sb-revise-list' });
@@ -82,44 +57,24 @@ export class Revise {
     doc.documentElement.requestFullscreen().catch(() => { this.screen = false; });
   }
 
-  /** The screen was given back by the system: Escape, or the window's own button. Over the
-   *  whole screen that puts the list away; beside the book it stays. */
+  /** The screen was given back by the system: Escape, or the window's own button. The list
+   *  goes with it. */
   left() {
     if (!this.screen || this.doc.fullscreenElement) return;
     this.screen = false;
-    if (this.at === 'full') this.close();
+    this.close();
   }
 
   close() {
-    if (this.at === 'off') return;
-    const beside = this.beside;
-    this.at = 'off';
+    if (!this.shown) return;
+    this.shown = false;
     this.turn++;
     this.keys(false);
-    this.el.ownerDocument.body.removeClass('sb-revising');
     this.el.remove();
     if (this.screen) { this.screen = false; if (this.doc.fullscreenElement) void this.doc.exitFullscreen(); }
-    this.plugin.twoBesideAsk = false;
-    if (beside) this.plugin.views().forEach(v => v.relayout());
   }
 
-  /** To the whole screen or the side: laid out there at once, and slid in from where it was, so
-   *  the list is never set again on the way. */
-  private move(to: 'full' | 'side') {
-    const from = this.at === 'off' ? null : this.el.getBoundingClientRect();
-    this.at = to;
-    this.el.toggleClass('is-side', to === 'side');
-    this.el.ownerDocument.body.toggleClass('sb-revising', to === 'side');
-    this.keys(to === 'full');
-    if (from && !stillness(this.el)) {
-      const now = this.el.getBoundingClientRect();
-      this.el.animate([{ transform: `translateX(${from.left - now.left}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
-    }
-    this.plugin.views().forEach(v => v.relayout());
-    if (from) this.draw();
-  }
-
-  // Over the whole screen the keys are its own: Escape closes it, and none of them turn the page
+  // The keys are its own: Escape closes it, and none of them turn the page
   // behind it.
   private keys(on: boolean) {
     const map = this.plugin.app.keymap;
@@ -132,7 +87,7 @@ export class Revise {
 
   /** Reads the ticks again. Called whenever one changes, so the list is never behind. */
   async refresh() {
-    if (this.at === 'off') return;
+    if (!this.shown) return;
     const turn = ++this.turn;
     const { progress } = this.plugin.data;
     const paths = this.shelf().flatMap(b => this.plugin.api.filesOf(b.root).map(f => f.path)).filter(p => progress[p]);
@@ -186,7 +141,6 @@ export class Revise {
     h.empty();
     const top = h.createDiv({ cls: 'sb-revise-top' });
     top.createDiv({ cls: 'sb-revise-title', text: 'Revise' });
-    if (this.beside) this.button(top, 'maximize-2', 'Full screen', () => void this.open(), 'sb-revise-ib');
     this.button(top, 'x', 'Close', () => this.close(), 'sb-revise-ib');
 
     const picks = h.createDiv({ cls: 'sb-revise-picks' });
@@ -202,7 +156,6 @@ export class Revise {
     if (topics.length) {
       const sum = h.createDiv({ cls: 'sb-revise-sum' });
       sum.createSpan({ text: `${done} of ${topics.length} revised` });
-      if (this.beside) sum.createSpan({ cls: 'sb-revise-avg', text: `${pct(average(topics))}% known` });
       h.createDiv({ cls: 'sb-revise-bar' }).createDiv().style.width = `${done / topics.length * 100}%`;
     }
 
@@ -241,7 +194,6 @@ export class Revise {
     const row = rows.createDiv({ cls: 'sb-revise-row' });
     row.dataset.id = id;
     row.toggleClass('is-fresh', t.fresh);
-    row.toggleClass('is-here', this.here === id);
     // The star a heading ends with, for what is asked most, is drawn small and red as in the book.
     const said = t.text || titleOf(path);
     const name = said.replace(/\s*[★⭐]\uFE0F?\s*$/u, '');
@@ -249,8 +201,6 @@ export class Revise {
     tick.setAttr('aria-pressed', String(t.fresh));
     const text = row.createSpan({ cls: 'sb-revise-text', text: name });
     if (name !== said) text.createSpan({ cls: 'sb-revise-star', text: '★' });
-    const p = pct(t.known);
-    if (this.beside) row.createSpan({ cls: `sb-revise-pct ${p < 40 ? 'is-low' : p < 70 ? 'is-mid' : 'is-high'}`, text: `${p}%` });
     this.button(row, 'arrow-right', `Open ${name}`, () => void this.go(path, t), 'sb-revise-go');
   }
 
@@ -260,16 +210,12 @@ export class Revise {
     this.plugin.trackProgress([path], () => revise(this.plugin.data.progress, path, this.notes.get(path) || [], t.key, !t.fresh));
   }
 
-  /** The book, at that heading, with the list beside it. Having to look costs the topic
+  /** The book, at that heading. Having to look costs the topic
    *  some of what was thought known. */
   private async go(path: string, t: Pick<Topic, 'key' | 'index'>) {
     look(this.plugin.data.progress, path, t.key);
-    this.here = idOf(path, t.key);
     this.plugin.save();
-    // Too narrow for both: the book alone.
-    if (this.el.ownerDocument.body.clientWidth < 760) this.close();
-    else if (!this.beside) this.move('side');
-    void this.refresh();
+    this.close();
     await this.plugin.openAt(this.bookOf(path)?.root ?? '', path, t.index < 0 ? undefined : t.index);
   }
 }

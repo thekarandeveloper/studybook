@@ -1034,7 +1034,7 @@ export class ReaderView extends ItemView {
         markState(flow.el, this.markedIn(file.path));
         this.inker.apply(flow.el, file.path);
         this.watch(flow);
-        void this.fitDiagrams(flow, text);
+        flow.fitted = this.fitDiagrams(flow, text);
       } else {
         this.buildPage(e, flow);
         flow.rendered = true;
@@ -3156,9 +3156,10 @@ export class ReaderView extends ItemView {
       const hi = file ? findHeading(await this.plugin.index.get(file), subpath) : -1;
       const entry = hi >= 0 ? this.entryOfHeading(path, hi) ?? i : i;
       const f = await this.ensureFlow(entry);
-      if (hi >= 0) local = this.headPage(path, hi) ?? 0;
+      if (hi >= 0) { await this.roomFor(f); local = this.headPage(path, hi) ?? 0; }
       const h = hi >= 0 ? f?.headingEls[hi] : null;
       await go({ entry, local });
+      if (hi >= 0) this.stayOn(path, hi, f);
       if (h) this.blink([h]);
       return true;
     }
@@ -3170,9 +3171,28 @@ export class ReaderView extends ItemView {
     const i = this.entryOfHeading(path, index);
     if (i === undefined) return;
     const f = await this.ensureFlow(i);
+    await this.roomFor(f);
     await this.travel({ entry: i, local: this.headPage(path, index) ?? 0 });
+    this.stayOn(path, index, f);
     const h = f?.headingEls[index];
     if (h) this.blink([h]);
+  }
+
+  /** A diagram takes its room a moment after the words, and moves every heading under it to
+   *  another page. That moment is waited for before a page is turned to, but not for long. */
+  private async roomFor(f: Flow | null) {
+    if (f) await Promise.race([f.fitted, new Promise<void>(r => this.win.setTimeout(r, 1200))]);
+  }
+
+  /** Where a slower diagram moved the heading after the book was turned to it, the book
+   *  follows, unless the reader has gone somewhere since. */
+  private stayOn(path: string, index: number, f: Flow | null) {
+    const token = this.travelToken, { entry, local } = this.pos;
+    void f?.fitted.then(() => {
+      const now = this.headPage(path, index);
+      if (now === undefined || now === local || token !== this.travelToken || this.pos.entry !== entry || this.pos.local !== local) return;
+      this.show({ entry, local: now });
+    });
   }
 
   // A search result: the page the words are on, and then the words themselves pulsing.

@@ -219,8 +219,7 @@ Life shows the Revise list too, from the times above, worked out with this repo'
 `src/core/revise.ts` (copied there by Life's `npm run sync:market`). The record stays here:
 
 - marked revised in Life: `do=revised&note=…[&heading=<position>,<position>…]&on=true|false`, one or several at once;
-- the arrow in Life: `do=lookup&note=…[&heading=<position>][&span=sessions|week|month|all]`, which
-  opens the book there with the list down the side, and counts as having looked it up.
+- a topic pressed in Life: `do=open&root=…&note=…&heading=<position>`, the book at that page and nothing beside it.
 
 ## 3b. The job in Life
 

@@ -20,7 +20,7 @@ import type StudyBookPlugin from '../main.ts';
 import { ReaderView } from './reader.ts';
 import { buildBook, filesUnder, type BookNode } from '../core/book.ts';
 import { addStats, fileStats, isDone, WHOLE, type Mark, type Stats } from '../core/progress.ts';
-import { revise, SPANS, type Span } from '../core/revise.ts';
+import { revise } from '../core/revise.ts';
 
 export const API_VERSION = 1;
 export const STATUS_FILE = '.studybook/status.json';
@@ -214,9 +214,9 @@ export class StudyBookApi {
 
   /** Open a book, at a note and even at one of its headings. */
   async open(root: string, path?: string, heading?: number): Promise<void> {
-    await this.plugin.openBook(root, path);
-    if (heading === undefined || !path) return;
-    await this.reader()?.goToHeading(path, heading);
+    this.plugin.revise.close();
+    if (path) await this.plugin.openAt(root, path, heading);
+    else await this.plugin.openBook(root);
   }
 
   /** Tick or untick one heading, or the whole note when no heading is given. */
@@ -231,11 +231,6 @@ export class StudyBookApi {
     const headings = await this.headingsNow(path);
     const keys = at.length ? at.flatMap(i => headings[i]?.key ?? []) : [WHOLE];
     this.plugin.trackProgress([path], () => { for (const k of keys) revise(this.plugin.data.progress, path, headings, k, on); });
-  }
-
-  /** The book at a heading, to look it up, with the revise list down the side. */
-  async lookUp(path: string, heading?: number, span?: Span): Promise<void> {
-    await this.plugin.revise.lookUp(path, heading, span);
   }
 
   /** Revise mode in the open book. Returns whether it is on now. */
@@ -311,7 +306,6 @@ export class StudyBookApi {
  *   mark    &note=…&done=true|false[&heading=3]
  *   revise  [&on=true|false]
  *   revised &note=…[&heading=3,4][&on=true|false]
- *   lookup  &note=…[&heading=3][&span=sessions|week|month|all]
  *   turn    [&by=1]
  *   market  [&refresh=true]
  *   status
@@ -342,10 +336,6 @@ export function handleUri(plugin: StudyBookPlugin, params: Record<string, string
     case 'revised':
       if (!note) return say('revised needs a note');
       void api.revised(note, bool(params.on, true), params.heading ? params.heading.split(',').map(Number) : []).then(after);
-      return;
-    case 'lookup':
-      if (!note) return say('lookup needs a note');
-      void api.lookUp(note, num(params.heading), SPANS.find(s => s.id === params.span)?.id).then(after);
       return;
     case 'turn':
       api.turn(num(params.by) ?? 1);

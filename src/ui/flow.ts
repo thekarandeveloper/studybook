@@ -32,6 +32,8 @@ export interface Flow {
    *  flow (another part of the note, or not drawn). */
   headingEls: Array<HTMLElement | null>;
   ready: Promise<void>;
+  /** Done when its diagrams have taken their room: until then what is under them moves. */
+  fitted: Promise<void>;
   rendered: boolean;
   /** The animated diagrams on this page, so they can be stopped when it is thrown away. */
   players?: { stop(): void }[];
@@ -42,7 +44,7 @@ export function newFlow(host: HTMLElement, id: string, version: string, cls: str
   el.dataset.id = id;
   const component = new Component();
   component.load();
-  return { id, el, component, version, headings: [], headingEls: [], ready: Promise.resolve(), rendered: false };
+  return { id, el, component, version, headings: [], headingEls: [], ready: Promise.resolve(), fitted: Promise.resolve(), rendered: false };
 }
 
 export function destroyFlow(flow: Flow) {

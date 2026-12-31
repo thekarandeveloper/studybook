@@ -350,7 +350,7 @@ export default class StudyBookPlugin extends Plugin {
     this.addRibbonIcon('book-open', 'StudyBook library', () => void this.openLibrary());
 
     this.addCommand({ id: 'new-book', name: 'Make a new book…', callback: () => this.newBook() });
-    this.registerEvent(this.app.workspace.on('layout-change', () => { if (!this.revise.beside && !this.app.workspace.getLeavesOfType(CHAT_TYPE).length) this.twoBesideAsk = false; }));
+    this.registerEvent(this.app.workspace.on('layout-change', () => { if (!this.app.workspace.getLeavesOfType(CHAT_TYPE).length) this.twoBesideAsk = false; }));
     this.addCommand({ id: 'ask-panel', name: 'Ask beside the book', checkCallback: checking => { if (!AskBar.possible()) return false; if (!checking) void this.toggleChat(); return true; } });
     this.registerDomEvent(this.app.workspace.containerEl.ownerDocument, 'fullscreenchange', () => this.revise.left());
     this.addCommand({ id: 'revise-list', name: 'Revise what I ticked', callback: () => void this.revise.open() });
@@ -866,13 +866,13 @@ export default class StudyBookPlugin extends Plugin {
   /** Two pages asked for while the panel is open: kept until it is closed. */
   twoBesideAsk = false;
 
-  /** Whether the panel, or the revise list, is in sight, so a book beside it shows one page. The reader's own
+  /** Whether the panel is in sight, so a book beside it shows one page. The reader's own
    *  setting is left as it is, and is what the book goes back to. */
   besideAsk(): boolean {
     const ws = this.app.workspace;
     if (this.twoBesideAsk) return false;
-    return this.revise.beside || (!ws.rightSplit?.collapsed
-      && ws.getLeavesOfType(CHAT_TYPE).some(l => l.view.containerEl.isShown()));
+    return !ws.rightSplit?.collapsed
+      && ws.getLeavesOfType(CHAT_TYPE).some(l => l.view.containerEl.isShown());
   }
 
   /** What was ticked lately, to go over again. */
@@ -884,10 +884,11 @@ export default class StudyBookPlugin extends Plugin {
 
   /** A book at a heading. One already open turns to it, rather than being opened again. */
   async openAt(root: string, path: string, heading?: number) {
-    const leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE).find(l => l.view instanceof ReaderView && l.view.root === root);
-    if (!leaf || heading === undefined) { await this.api.open(root, path, heading); return; }
-    this.app.workspace.setActiveLeaf(leaf, { focus: true });
-    await (leaf.view as ReaderView).goToHeading(path, heading);
+    const open = () => this.views().find(v => v.root === root);
+    const had = heading === undefined ? undefined : open();
+    if (had) this.app.workspace.setActiveLeaf(had.leaf, { focus: true });
+    else await this.openBook(root, path);
+    if (heading !== undefined) await open()?.goToHeading(path, heading);
   }
 
   /** The Ask panel down the right side: opened, or put away with the sidebar it opened. */

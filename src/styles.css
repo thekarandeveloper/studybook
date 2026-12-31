@@ -7724,9 +7724,6 @@ body.sb-fs .sb-contents .sb-job-head { background: rgba(255, 255, 255, 0.08); }
 }
 .sb-root .is-twice > button.sb-toc-check.is-done::after { left: 1.4px; }
 
-body.sb-revising .workspace { margin-right: 384px; }
-body.sb-revising :is(.workspace-split.mod-left-split, .workspace-ribbon.mod-left, .workspace-leaf-resize-handle) { display: none; }
-
 .sb-root.sb-revise {
   position: fixed;
   inset: 0;
@@ -7739,18 +7736,11 @@ body.sb-revising :is(.workspace-split.mod-left-split, .workspace-ribbon.mod-left
   font-family: var(--sb-face);
   overflow: hidden;
 }
-.sb-root.sb-revise.is-side {
-  left: auto;
-  width: 384px;
-  border-left: 1px solid var(--background-modifier-border);
-}
 /* Over the whole screen it is one column, wide enough to read and no wider. */
 .sb-revise { --sb-revise-in: max(24px, calc((100vw - 820px) / 2)); }
 .sb-revise-head { flex: none; padding: 44px var(--sb-revise-in) 16px; border-bottom: 1px solid var(--background-modifier-border); }
-.sb-revise.is-side .sb-revise-head { padding: 14px 14px 12px 16px; }
 .sb-revise-top { display: flex; align-items: center; gap: 4px; }
 .sb-revise-title { flex: 1; font-size: 24px; font-weight: 700; letter-spacing: -0.015em; }
-.sb-revise.is-side .sb-revise-title { font-size: 14px; font-weight: 650; letter-spacing: 0; }
 .sb-root.sb-revise button.sb-revise-ib {
   display: grid;
   place-items: center;
@@ -7780,12 +7770,10 @@ body.sb-revising :is(.workspace-split.mod-left-split, .workspace-ribbon.mod-left
 .sb-revise-chev { display: grid; flex: none; color: var(--text-muted); }
 .sb-revise-chev .svg-icon { width: 14px; height: 14px; }
 .sb-revise-sum { display: flex; justify-content: space-between; margin-top: 14px; color: var(--text-muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.sb-revise-avg { color: var(--text-normal); font-weight: 600; }
 .sb-revise-bar { height: 4px; margin-top: 7px; border-radius: 2px; background: var(--background-modifier-border); overflow: hidden; }
 .sb-revise-bar > div { height: 100%; border-radius: 2px; background: var(--interactive-accent); }
 
 .sb-revise-list { flex: 1; min-height: 0; padding: 10px calc(var(--sb-revise-in) - 8px) 0; overflow-y: auto; scrollbar-width: thin; }
-.sb-revise.is-side .sb-revise-list { padding: 4px 8px 0; }
 .sb-revise-group { padding-bottom: 8px; content-visibility: auto; contain-intrinsic-size: auto 160px; }
 .sb-root.sb-revise button.sb-revise-note {
   display: flex;
@@ -7809,7 +7797,6 @@ body.sb-revising :is(.workspace-split.mod-left-split, .workspace-ribbon.mod-left
 .sb-revise-row { position: relative; display: flex; align-items: center; gap: 11px; min-height: 46px; padding: 6px 6px 6px 8px; border-radius: 9px; }
 .sb-revise-row + .sb-revise-row::before { content: ''; position: absolute; top: 0; right: 8px; left: 41px; height: 1px; background: var(--background-modifier-border); }
 .sb-revise-row:hover { background: var(--background-modifier-hover); }
-.sb-revise-row.is-here { background: color-mix(in srgb, var(--interactive-accent) 11%, transparent); }
 .sb-root.sb-revise button.sb-revise-tick {
   display: grid;
   flex: none;
@@ -7828,10 +7815,6 @@ body.sb-revising :is(.workspace-split.mod-left-split, .workspace-ribbon.mod-left
 .sb-revise-text { flex: 1; min-width: 0; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
 .sb-revise-star { margin-left: 4px; color: var(--color-red); font-size: 11px; vertical-align: 2px; }
 .is-fresh > .sb-revise-text { color: var(--text-muted); }
-.sb-revise-pct { flex: none; width: 38px; font-size: 12.5px; font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; }
-.sb-revise-pct.is-low { color: var(--color-red); }
-.sb-revise-pct.is-mid { color: var(--color-orange); }
-.sb-revise-pct.is-high { color: var(--color-green); }
 .sb-root.sb-revise button.sb-revise-go {
   display: grid;
   flex: none;

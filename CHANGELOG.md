@@ -8,11 +8,10 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Added
 
 - **Revise.** The command *Revise what I ticked* lists what was ticked in the last two sessions, week or
-  month, for every book or one, in full screen. The arrow opens the book at the heading with
-  the list beside it, where each topic says how likely it is still known, and lowers that; marking a topic revised
-  raises it and gives it a second tick in the book. Life's Revise task is the everyday way in.
+  month, for every book or one, in full screen. The arrow opens the book at the heading;
+  marking a topic revised gives it a second tick in the book. Life's Revise task is the everyday way in.
   Life, the planner, shows the same list from the contents file, which now says when each
-  topic was ticked and revised, and sends back `do=revised` and `do=lookup`.
+  topic was ticked and revised, and sends back `do=revised`.
 - **Ask, beside the book.** Ask at the foot of the library opens a chat down the right side
   that stays open while pages turn, with the book as one page until it is closed. It knows the notes, what is ticked, the job being
   studied for, highlights and earlier questions; names notes you can press to open; and
@@ -88,6 +87,9 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- **A heading under a diagram opens on its own page.** A link, the contents or Life asked for
+  the page before the diagrams above it had taken their room, and the book stopped a page or
+  two early. It waits for them now, and follows the heading if one is slow.
 - **A change asked for across the whole note.** A long note was sent a chapter at a time,
   so "rename it in every chapter" was answered out of the one chapter in front of you and
   came back saying the words were not in the note. A request about the whole note now
