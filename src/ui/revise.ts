@@ -1,9 +1,9 @@
 // Revise: what was ticked lately, as one list to go through.
 //
-// It opens over the whole window, in the middle. The arrow beside a topic moves it to the
-// right and opens the book there, so the list stays beside the page it sent the reader to.
-// The second tick is given here; how much is likely still known is said beside each topic
-// (core/revise.ts).
+// It opens in full screen, as nothing but the list. The arrow beside a topic moves it to the
+// right and opens the book there, so the list stays beside the page it sent the reader to,
+// and only there is it said how much is likely still known (core/revise.ts).
+// The second tick is given in either.
 //
 // It is a panel over the workspace rather than a leaf of it, because it is one thing that
 // moves: a leaf cannot stand in the middle of the window.
@@ -20,8 +20,8 @@ const titleOf = (path: string) => parseName(path.split('/').pop() || path).title
 const idOf = (path: string, key: string) => `${path}\n${key}`;
 
 export class Revise {
-  /** Where it is: away, in the middle, or down the right side with the book beside it. */
-  at: 'off' | 'middle' | 'side' = 'off';
+  /** Where it is: away, over the whole screen, or down the right side with the book beside it. */
+  at: 'off' | 'full' | 'side' = 'off';
   private span: Span = 'sessions';
   private book = '';
   private groups: Group[] = [];
@@ -29,7 +29,8 @@ export class Revise {
   private shut = new Set<string>();
   /** The topic last gone to. */
   private here = '';
-  private back: HTMLElement | null = null;
+  /** Whether the full screen is one it asked for, and so has to give back. */
+  private screen = false;
   private el!: HTMLElement;
   private headEl!: HTMLElement;
   private listEl!: HTMLElement;
@@ -41,18 +42,35 @@ export class Revise {
   get beside() { return this.at === 'side'; }
 
   async open() {
-    if (this.at === 'middle') return;
-    if (this.at === 'side') { this.move('middle'); return; }
+    if (this.at === 'full') return;
+    if (this.at === 'side') { this.move('full'); this.fill(); return; }
+    // Asked for first: the window gives the whole screen only to a press just made.
+    this.fill();
     await this.plugin.closeChat();
-    const body = this.plugin.app.workspace.containerEl.ownerDocument.body;
+    const body = this.doc.body;
     this.here = '';
-    this.back = body.createDiv({ cls: 'sb-revise-back' });
-    this.back.onclick = () => this.close();
     this.el = body.createDiv({ cls: 'sb-root sb-revise', attr: { role: 'dialog', 'aria-label': 'Revise' } });
     this.headEl = this.el.createDiv({ cls: 'sb-revise-head' });
     this.listEl = this.el.createDiv({ cls: 'sb-revise-list' });
-    this.move('middle');
+    this.move('full');
     await this.refresh();
+  }
+
+  private get doc() { return this.plugin.app.workspace.containerEl.ownerDocument; }
+
+  private fill() {
+    const doc = this.doc;
+    if (doc.fullscreenElement) return;
+    this.screen = true;
+    doc.documentElement.requestFullscreen().catch(() => { this.screen = false; });
+  }
+
+  /** The screen was given back by the system: Escape, or the window's own button. Over the
+   *  whole screen that puts the list away; beside the book it stays. */
+  left() {
+    if (!this.screen || this.doc.fullscreenElement) return;
+    this.screen = false;
+    if (this.at === 'full') this.close();
   }
 
   close() {
@@ -62,30 +80,29 @@ export class Revise {
     this.turn++;
     this.keys(false);
     this.el.ownerDocument.body.removeClass('sb-revising');
-    this.back?.remove();
-    this.back = null;
     this.el.remove();
+    if (this.screen) { this.screen = false; if (this.doc.fullscreenElement) void this.doc.exitFullscreen(); }
     this.plugin.twoBesideAsk = false;
     if (beside) this.plugin.views().forEach(v => v.relayout());
   }
 
-  /** To the middle or the side: laid out there at once, and slid in from where it was, so
+  /** To the whole screen or the side: laid out there at once, and slid in from where it was, so
    *  the list is never set again on the way. */
-  private move(to: 'middle' | 'side') {
+  private move(to: 'full' | 'side') {
     const from = this.at === 'off' ? null : this.el.getBoundingClientRect();
     this.at = to;
     this.el.toggleClass('is-side', to === 'side');
-    this.back?.toggleClass('is-off', to === 'side');
     this.el.ownerDocument.body.toggleClass('sb-revising', to === 'side');
-    this.keys(to === 'middle');
+    this.keys(to === 'full');
     if (from && !stillness(this.el)) {
       const now = this.el.getBoundingClientRect();
       this.el.animate([{ transform: `translateX(${from.left - now.left}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
     }
     this.plugin.views().forEach(v => v.relayout());
+    if (from) this.draw();
   }
 
-  // In the middle the keys are its own: Escape closes it, and none of them turn the page
+  // Over the whole screen the keys are its own: Escape closes it, and none of them turn the page
   // behind it.
   private keys(on: boolean) {
     const map = this.plugin.app.keymap;
@@ -152,7 +169,7 @@ export class Revise {
     h.empty();
     const top = h.createDiv({ cls: 'sb-revise-top' });
     top.createDiv({ cls: 'sb-revise-title', text: 'Revise' });
-    if (this.beside) this.button(top, 'maximize-2', 'Back to the middle', () => this.move('middle'), 'sb-revise-ib');
+    if (this.beside) this.button(top, 'maximize-2', 'Full screen', () => void this.open(), 'sb-revise-ib');
     this.button(top, 'x', 'Close', () => this.close(), 'sb-revise-ib');
 
     const picks = h.createDiv({ cls: 'sb-revise-picks' });
@@ -168,7 +185,7 @@ export class Revise {
     if (topics.length) {
       const sum = h.createDiv({ cls: 'sb-revise-sum' });
       sum.createSpan({ text: `${done} of ${topics.length} revised` });
-      sum.createSpan({ cls: 'sb-revise-avg', text: `${pct(average(topics))}% known` });
+      if (this.beside) sum.createSpan({ cls: 'sb-revise-avg', text: `${pct(average(topics))}% known` });
       h.createDiv({ cls: 'sb-revise-bar' }).createDiv().style.width = `${done / topics.length * 100}%`;
     }
 
@@ -216,7 +233,7 @@ export class Revise {
     const text = row.createSpan({ cls: 'sb-revise-text', text: name });
     if (name !== said) text.createSpan({ cls: 'sb-revise-star', text: '★' });
     const p = pct(t.known);
-    row.createSpan({ cls: `sb-revise-pct ${p < 40 ? 'is-low' : p < 70 ? 'is-mid' : 'is-high'}`, text: `${p}%` });
+    if (this.beside) row.createSpan({ cls: `sb-revise-pct ${p < 40 ? 'is-low' : p < 70 ? 'is-mid' : 'is-high'}`, text: `${p}%` });
     this.button(row, 'arrow-right', `Open ${name}`, () => void this.go(path, t), 'sb-revise-go');
   }
 

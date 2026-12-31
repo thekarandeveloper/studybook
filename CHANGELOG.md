@@ -8,8 +8,8 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Added
 
 - **Revise.** Revise in the library lists what was ticked in the last two sessions, week or
-  month, for every book or one, with how likely each topic is still known. The arrow opens
-  the book at the heading with the list beside it, and lowers that; marking a topic revised
+  month, for every book or one, in full screen. The arrow opens the book at the heading with
+  the list beside it, where each topic says how likely it is still known, and lowers that; marking a topic revised
   raises it and gives it a second tick in the book (also the command *Revise what I ticked*).
 - **Ask, beside the book.** Ask at the foot of the library opens a chat down the right side
   that stays open while pages turn, with the book as one page until it is closed. It knows the notes, what is ticked, the job being

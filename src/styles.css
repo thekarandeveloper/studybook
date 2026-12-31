@@ -7727,41 +7727,29 @@ body.sb-fs .sb-contents .sb-job-head { background: rgba(255, 255, 255, 0.08); }
 body.sb-revising .workspace { margin-right: 384px; }
 body.sb-revising :is(.workspace-split.mod-left-split, .workspace-ribbon.mod-left, .workspace-leaf-resize-handle) { display: none; }
 
-.sb-revise-back { position: fixed; inset: 0; z-index: 40; background: rgb(0 0 0 / 55%); }
-.sb-revise-back.is-off { display: none; }
 .sb-root.sb-revise {
   position: fixed;
-  top: 50%;
-  left: 50%;
+  inset: 0;
   z-index: 41;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  width: min(680px, calc(100vw - 48px));
-  height: min(760px, calc(100vh - 80px));
-  margin: calc(min(760px, 100vh - 80px) / -2) 0 0 calc(min(680px, 100vw - 48px) / -2);
-  border-radius: 16px;
   background: var(--background-primary);
   color: var(--text-normal);
   font-family: var(--sb-face);
-  box-shadow: 0 24px 70px rgb(0 0 0 / 28%);
   overflow: hidden;
 }
 .sb-root.sb-revise.is-side {
-  top: 0;
-  right: 0;
   left: auto;
   width: 384px;
-  height: 100%;
-  margin: 0;
   border-left: 1px solid var(--background-modifier-border);
-  border-radius: 0;
-  box-shadow: none;
 }
-.sb-revise-head { flex: none; padding: 16px 20px 14px; border-bottom: 1px solid var(--background-modifier-border); }
+/* Over the whole screen it is one column, wide enough to read and no wider. */
+.sb-revise { --sb-revise-in: max(24px, calc((100vw - 820px) / 2)); }
+.sb-revise-head { flex: none; padding: 44px var(--sb-revise-in) 16px; border-bottom: 1px solid var(--background-modifier-border); }
 .sb-revise.is-side .sb-revise-head { padding: 14px 14px 12px 16px; }
 .sb-revise-top { display: flex; align-items: center; gap: 4px; }
-.sb-revise-title { flex: 1; font-size: 18px; font-weight: 700; letter-spacing: -0.015em; }
+.sb-revise-title { flex: 1; font-size: 24px; font-weight: 700; letter-spacing: -0.015em; }
 .sb-revise.is-side .sb-revise-title { font-size: 14px; font-weight: 650; letter-spacing: 0; }
 .sb-root.sb-revise button.sb-revise-ib {
   display: grid;
@@ -7796,7 +7784,7 @@ body.sb-revising :is(.workspace-split.mod-left-split, .workspace-ribbon.mod-left
 .sb-revise-bar { height: 4px; margin-top: 7px; border-radius: 2px; background: var(--background-modifier-border); overflow: hidden; }
 .sb-revise-bar > div { height: 100%; border-radius: 2px; background: var(--interactive-accent); }
 
-.sb-revise-list { flex: 1; min-height: 0; padding: 6px 12px 0; overflow-y: auto; scrollbar-width: thin; }
+.sb-revise-list { flex: 1; min-height: 0; padding: 10px calc(var(--sb-revise-in) - 8px) 0; overflow-y: auto; scrollbar-width: thin; }
 .sb-revise.is-side .sb-revise-list { padding: 4px 8px 0; }
 .sb-revise-group { padding-bottom: 8px; content-visibility: auto; contain-intrinsic-size: auto 160px; }
 .sb-root.sb-revise button.sb-revise-note {
@@ -7818,7 +7806,8 @@ body.sb-revising :is(.workspace-split.mod-left-split, .workspace-ribbon.mod-left
 .is-shut > .sb-revise-rows { display: none; }
 .sb-revise-name { flex: 0 1 auto; min-width: 0; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-revise-book { flex: 1 0 auto; max-width: 40%; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sb-revise-row { display: flex; align-items: center; gap: 11px; min-height: 40px; padding: 3px 6px 3px 8px; border-radius: 9px; }
+.sb-revise-row { position: relative; display: flex; align-items: center; gap: 11px; min-height: 46px; padding: 6px 6px 6px 8px; border-radius: 9px; }
+.sb-revise-row + .sb-revise-row::before { content: ''; position: absolute; top: 0; right: 8px; left: 41px; height: 1px; background: var(--background-modifier-border); }
 .sb-revise-row:hover { background: var(--background-modifier-hover); }
 .sb-revise-row.is-here { background: color-mix(in srgb, var(--interactive-accent) 11%, transparent); }
 .sb-root.sb-revise button.sb-revise-tick {

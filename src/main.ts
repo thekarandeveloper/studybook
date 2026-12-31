@@ -352,6 +352,7 @@ export default class StudyBookPlugin extends Plugin {
     this.addCommand({ id: 'new-book', name: 'Make a new book…', callback: () => this.newBook() });
     this.registerEvent(this.app.workspace.on('layout-change', () => { if (!this.revise.beside && !this.app.workspace.getLeavesOfType(CHAT_TYPE).length) this.twoBesideAsk = false; }));
     this.addCommand({ id: 'ask-panel', name: 'Ask beside the book', checkCallback: checking => { if (!AskBar.possible()) return false; if (!checking) void this.toggleChat(); return true; } });
+    this.registerDomEvent(this.app.workspace.containerEl.ownerDocument, 'fullscreenchange', () => this.revise.left());
     this.addCommand({ id: 'revise-list', name: 'Revise what I ticked', callback: () => void this.revise.open() });
     this.addCommand({ id: 'open-library', name: 'Open the library', callback: () => void this.openLibrary() });
     this.addCommand({ id: 'continue-reading', name: 'Continue reading', callback: () => this.continueReading() });
