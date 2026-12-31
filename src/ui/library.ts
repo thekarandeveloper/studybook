@@ -64,7 +64,16 @@ export class LibraryView extends ItemView {
   // all this reading is for, that goal under a target. The pencil, a double-click and the
   // jobs line's Edit all open the one goal modal, where the name and the job are set.
   private heading(head: HTMLElement, vault: string) {
-    const goal = (this.plugin.data.settings.goal || '').trim();
+    const m = this.plugin.market;
+    // The library is named for the job being studied for. One set in Life is changed there,
+    // so there is no pencil beside it here.
+    if (m.aim) {
+      head.createDiv({ cls: 'sb-lib-kicker', text: 'Library' });
+      head.createDiv({ cls: 'sb-lib-vault' }).createSpan({ cls: 'sb-lib-name', text: m.aim.job.title });
+      return;
+    }
+    const st = this.plugin.data.settings;
+    const goal = (st.goal || (m.on && st.goalKind !== 'knowledge' ? m.profile.title : '') || '').trim();
     const kicker = head.createDiv({ cls: 'sb-lib-kicker' });
     if (goal) kicker.createSpan({ cls: 'sb-lib-aim', text: '\u{1F3AF}' });
     kicker.createSpan({ text: goal ? 'Goal' : 'Library' });
@@ -200,18 +209,12 @@ export class LibraryView extends ItemView {
   }
 
   /**
-   * Under the shelf's heading, one line on the jobs: how many are open for the job one is
+   * Under the shelf's heading, when the job is set here, one line on the jobs: how many are open for the job one is
    * studying for, with a refresh, and Edit, which opens the goal modal.
    */
   private jobsLine(head: HTMLElement, vault: string) {
     const m = this.plugin.market;
-    const aim = m.aim;
-    if (aim) {
-      const line = head.createDiv({ cls: 'sb-lib-jobs' });
-      line.createSpan({ cls: 'sb-lib-jobs-t', text: aim.job.title });
-      line.createSpan({ cls: 'sb-lib-jobs-from', text: 'Set in Life' });
-      return;
-    }
+    if (m.aim) return;
     if (this.plugin.data.settings.goalKind === 'knowledge') return;
     const line = head.createDiv({ cls: 'sb-lib-jobs' });
     const text = line.createSpan({ cls: 'sb-lib-jobs-t' });
