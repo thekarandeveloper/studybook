@@ -224,9 +224,10 @@ Life shows the Revise list too, from the times above, worked out with this repo'
 ## 3b. The job in Life
 
 Karan's planner, Life (`~/Documents/Life`), can connect one of its purposes to a job. It then
-owns the job: it reads the job market with this repo's own engine (`src/core/market`, copied
-there by Life's `npm run sync:market`), files the applying and studying as its tasks, and says
-so in two files in `iCloud Drive/Life`. StudyBook reads both and writes neither.
+owns the job: it reads the job market with this repo's own engine (`src/core/market`, which Life
+builds from here), files the applying and studying as its tasks, and says so in two files in
+`iCloud Drive/Life`, or in `~/Library/Application Support/Rachna Labs/Life` when Life is kept on
+this Mac alone (`places.json` beside it says so). StudyBook reads both and writes neither.
 
 `studying.json`, every purpose with a job:
 

@@ -7,15 +7,26 @@ import { aimOf, readAims, readFeed, type Aim, type LifeSettings } from '../core/
 
 const EVERY = 4000;
 
-/** A file in Life's own folder, iCloud Drive/Life. A test keeps one somewhere else. */
+type Fs = { readFileSync(p: string, e: string): string };
+
+/** Life's own folder: in iCloud Drive, or on this Mac alone when Life's settings say so. */
+function lifeFolder(fs: Fs, library: string): string {
+  const here = `${library}/Application Support/Rachna Labs`;
+  try {
+    if ((JSON.parse(fs.readFileSync(`${here}/places.json`, 'utf8')) as Record<string, string>).Life === 'mac') return `${here}/Life`;
+  } catch { /* nothing chosen: iCloud Drive */ }
+  return `${library}/Mobile Documents/com~apple~CloudDocs/Life`;
+}
+
+/** A file in Life's folder. A test keeps one somewhere else. */
 function lifeText(name: string): string | null {
   const req = (window as unknown as { require?: (m: string) => unknown }).require;
   if (typeof req !== 'function') return null;
   try {
-    const fs = req('fs') as { readFileSync(p: string, e: string): string };
+    const fs = req('fs') as Fs;
     const os = req('os') as { homedir(): string };
     const at = (req('process') as { env: Record<string, string | undefined> }).env.STUDYBOOK_LIFE;
-    return fs.readFileSync(`${at || `${os.homedir()}/Library/Mobile Documents/com~apple~CloudDocs/Life`}/${name}`, 'utf8');
+    return fs.readFileSync(`${at || lifeFolder(fs, `${os.homedir()}/Library`)}/${name}`, 'utf8');
   } catch {
     return null;
   }
