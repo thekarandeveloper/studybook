@@ -28,8 +28,12 @@ const SKIP = 'svg, .mermaid, button, .sb-check, .copy-code-button, .sb-note-dot,
 // StudyBook's own marks are not part of it.
 function textNodes(body: HTMLElement): Text[] {
   const out: Text[] = [];
-  const walker = docOf(body).createTreeWalker(body, NodeFilter.SHOW_TEXT, {
-    acceptNode: n => ((n.parentElement?.closest(SKIP)) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+  if (body.closest(SKIP)) return out;
+  // Elements are walked too, so a diagram is stepped over whole: asking every word for its
+  // ancestors instead was most of the work of opening a note with highlights in it.
+  const walker = docOf(body).createTreeWalker(body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+    acceptNode: n => (n.nodeType === Node.TEXT_NODE ? NodeFilter.FILTER_ACCEPT
+      : (n as Element).matches(SKIP) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP),
   });
   for (let n = walker.nextNode(); n; n = walker.nextNode()) out.push(n as Text);
   return out;

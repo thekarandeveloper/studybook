@@ -2133,25 +2133,74 @@ export class ReaderView extends ItemView {
   }
 
   // What a turning page shows: the open spread, and only what can be seen of it. A long note
-  // lies in one flow, every page of it, so a plain copy carries every diagram in the note;
-  // the turn makes some twenty copies (a face per strip), and with a dozen diagrams that
-  // costs more than the turn lasts, so the page only flipped. Drawings off the open pages
-  // are emptied, their boxes kept so nothing moves, and what comes after the open pages is
-  // left out: the columns fill in order, so nothing before it moves either.
+  // lies in one flow, every page of it, and a turn makes a dozen copies (a face per strip),
+  // so a copy of the whole note is laid out a dozen times over and costs more than the turn
+  // lasts. A copy holds the blocks on the open pages and nothing else: what comes after them
+  // is left out, and what comes before is one empty box exactly as tall, so the columns
+  // still break where they did.
   private snapSpread(): HTMLElement {
     const live = this.spreadEl;
-    const box = live.getBoundingClientRect();
-    const away = (r: DOMRect) => (r.width === 0 && r.height === 0)
-      || r.right <= box.left || r.left >= box.right || r.bottom <= box.top || r.top >= box.bottom;
-    const svgs = Array.from(live.querySelectorAll('svg')).map(el => away(el.getBoundingClientRect()));
-    const blocks = Array.from(live.querySelectorAll<HTMLElement>('.sb-viewport .sb-body > *'))
-      .map(el => el.getBoundingClientRect().left >= box.right - 1);
-    const snap = live.cloneNode(true) as HTMLElement;
-    const svgCopies = Array.from(snap.querySelectorAll('svg'));
-    const blockCopies = Array.from(snap.querySelectorAll<HTMLElement>('.sb-viewport .sb-body > *'));
-    if (svgCopies.length === svgs.length) svgCopies.forEach((el, i) => { if (svgs[i]) el.replaceChildren(); });
-    if (blockCopies.length === blocks.length) blockCopies.forEach((el, i) => { if (blocks[i]) el.remove(); });
+    const snap = live.cloneNode(false) as HTMLElement;
+    for (const child of Array.from(live.children) as HTMLElement[]) {
+      const flow = child.hasClass('sb-viewport') ? child.querySelector<HTMLElement>(':scope > .sb-flow') : null;
+      const body = flow?.querySelector<HTMLElement>(':scope > .sb-body');
+      if (!flow || !body) { snap.appendChild(child.cloneNode(true)); continue; }
+      const vp = child.cloneNode(false) as HTMLElement;
+      const flowCopy = vp.appendChild(flow.cloneNode(false)) as HTMLElement;
+      for (const part of Array.from(flow.children)) {
+        flowCopy.appendChild(part === body ? this.snapBody(child, flow, body) : part.cloneNode(true));
+      }
+      snap.appendChild(vp);
+    }
     return snap;
+  }
+
+  /** The blocks of a note that are on the open pages, with an empty box for what is before. */
+  private snapBody(vp: HTMLElement, flow: HTMLElement, body: HTMLElement): HTMLElement {
+    const box = vp.getBoundingClientRect();
+    const away = (r: DOMRect) => (r.width === 0 && r.height === 0)
+      || r.right <= box.left + 1 || r.left >= box.right - 1 || r.bottom <= box.top || r.top >= box.bottom;
+    const kids = Array.from(body.children) as HTMLElement[];
+    const seen = kids.map(el => !away(el.getBoundingClientRect()));
+    const copy = body.cloneNode(false) as HTMLElement;
+    const from = seen.indexOf(true);
+    // A few blocks past the last one: one that will not be parted from what is before it
+    // takes a line or two of that over the page with it, and has to be there to do so.
+    const to = Math.min(kids.length - 1, seen.lastIndexOf(true) + 3);
+    if (from < 0) return copy;
+    const before = from > 0 ? this.heightBefore(flow, body, kids[from]) : 0;
+    const svgs = kids.slice(from, to + 1).map(k => Array.from(k.querySelectorAll('svg')).map(el => away(el.getBoundingClientRect())));
+    if (from > 0) copy.createDiv({ cls: 'sb-snap-before' }).style.height = `${before}px`;
+    for (let i = from; i <= to; i++) {
+      const c = kids[i].cloneNode(true) as HTMLElement;
+      const gone = svgs[i - from];
+      // A drawing off the open pages is emptied, its box kept so nothing moves.
+      if (gone.includes(true)) Array.from(c.querySelectorAll('svg')).forEach((el, n) => { if (gone[n]) el.replaceChildren(); });
+      copy.appendChild(c);
+    }
+    return copy;
+  }
+
+  /** How much column there is between the start of a note's body and one of its blocks. */
+  private heightBefore(flow: HTMLElement, body: HTMLElement, block: HTMLElement): number {
+    const at = flow.getBoundingClientRect();
+    const k = flow.offsetWidth ? at.width / flow.offsetWidth : 1;
+    const stride = this.geo!.pageW * k, colH = flow.clientHeight;
+    const down = (r: DOMRect) => Math.round((r.left - at.left) / stride) * colH + (r.top - at.top) / k;
+    const top = block.getClientRects()[0], start = body.getClientRects()[0];
+    if (!top || !start) return 0;
+    const all = down(top) - down(start);
+    // At the head of a page the space above a block is dropped. A block told to start a
+    // page needs the one before it left just short of full, or it starts one page late.
+    if ((top.top - at.top) / k < 0.5) return /column|page/.test(getComputedStyle(block).breakBefore) ? all - 2 : all;
+    // Elsewhere the copy draws that space again: its own, or its first child's through it.
+    let space = 0;
+    for (let el: Element | null = block; el; el = el.firstElementChild) {
+      const cs = getComputedStyle(el);
+      space = Math.max(space, parseFloat(cs.marginTop) || 0);
+      if (cs.display !== 'block' || parseFloat(cs.paddingTop) || parseFloat(cs.borderTopWidth)) break;
+    }
+    return Math.max(0, all - space);
   }
 
   private turnTo(next: Pos, dir: number, ms?: number): Promise<void> {
@@ -2252,7 +2301,11 @@ export class ReaderView extends ItemView {
       const out = createDiv();
       for (const child of Array.from(snap.children) as HTMLElement[]) {
         if (child.matches('.sb-spiral, .sb-edge, .sb-turn-layer, .sb-tear-layer')) continue;
-        if (child.matches('.sb-viewport') && Math.round((parseFloat(child.style.left) || 0) / g.pageW) !== side) continue;
+        if (child.matches('.sb-viewport')) {
+          // A note open on both pages is one box as wide as the two: it is on either side.
+          const first = Math.round((parseFloat(child.style.left) || 0) / g.pageW);
+          if (side < first || side >= first + (Number(child.dataset.pages) || 1)) continue;
+        }
         out.appendChild(child.cloneNode(true));
       }
       onlySide.set(key, out);
@@ -2388,15 +2441,26 @@ export class ReaderView extends ItemView {
     if (!this.map.total) { this.showNothing(); return; }
     this.nothingEl?.remove();
     this.nothingEl = null;
-    for (const f of this.flows.values()) if (f.el.parentElement !== this.stashEl) this.stashEl.appendChild(f.el);
     const spread = this.spreadEl;
+    // A note already open stays exactly where it is, and only slides to its next page.
+    // Lifting it out and putting it back made the browser lay the whole note out again on
+    // every turn, which for a long one was most of the wait.
+    const kept = new Map<string, HTMLElement>();
+    for (const slot of this.map.spread(this.pos, g.double)) {
+      const e = this.entries[slot.entry];
+      const f = e && this.flows.get(e.id);
+      const vp = f?.el.parentElement;
+      if (f && f.rendered && f.version === this.versionOf(e) && vp?.hasClass('sb-viewport') && vp.parentElement === spread) kept.set(e.id, vp);
+    }
+    for (const [id, f] of this.flows) if (!kept.has(id) && f.el.parentElement !== this.stashEl) this.stashEl.appendChild(f.el);
     // A page part way through turning stays where it is, on top, until it lands: a redraw
     // underneath (a diagram arriving, a page count settling) must not cut it short.
     const turning = this.turnLayer?.isConnected ? this.turnLayer : null;
     turning?.remove();
     const tearing = this.tearLayer?.isConnected ? this.tearLayer : null;
     tearing?.remove();
-    spread.empty();
+    const staying = new Set<Element>(kept.values());
+    for (const c of Array.from(spread.childNodes)) if (!staying.has(c as Element)) c.remove();
     const pages = g.double ? 2 : 1;
     spread.style.left = `${g.left}px`;
     spread.style.top = `${g.top}px`;
@@ -2424,21 +2488,24 @@ export class ReaderView extends ItemView {
     // One sheet under the pages that exist: the cover alone has its shadow on its own.
     const have = [0, 1].slice(0, pages).filter(side => start + side >= 0 && start + side < this.map.total);
     // (a blank page is still paper, so it stays under the sheet)
+    // The paper goes under the text, which may be there already.
+    const under = createDiv();
     if (have.length) {
-      const sheet = spread.createDiv({ cls: 'sb-sheet' });
+      const sheet = under.createDiv({ cls: 'sb-sheet' });
       sheet.style.left = `${have[0] * g.pageW}px`;
       sheet.style.width = `${have.length * g.pageW}px`;
-      this.drawEdges(spread, g, start, have);
+      this.drawEdges(under, g, start, have);
     }
-    for (let side = 0; side < pages; side++) this.drawPage(side, start + side, pages);
+    for (let side = 0; side < pages; side++) this.drawPage(under, side, start + side, pages);
     // Spiral-bound: rings down the spine, through both pages of a spread, or down the
     // left edge of a single page.
     if (this.plugin.lookOf(this.root).binding !== 'normal' && have.length) {
-      const spiral = spread.createDiv({ cls: 'sb-spiral' + (g.double ? ' is-spine' : '') });
+      const spiral = under.createDiv({ cls: 'sb-spiral' + (g.double ? ' is-spine' : '') });
       if (g.double) spiral.style.left = `${g.pageW - 20}px`;
       const rings = Math.max(6, Math.floor((g.pageH - 40) / 21));
       for (let i = 0; i < rings; i++) spiral.createDiv({ cls: 'sb-ring' });
     }
+    spread.prepend(...Array.from(under.children));
 
     const want: string[] = [];
     // The book's colour is put on the whole view as well as on its pages, so the chrome
@@ -2455,7 +2522,8 @@ export class ReaderView extends ItemView {
     for (const slot of this.map.spread(this.pos, g.double)) {
       const e = this.entries[slot.entry];
       if (!e) continue;
-      const vp = spread.createDiv({ cls: 'sb-viewport' });
+      const stays = kept.get(e.id);
+      const vp = stays ?? spread.createDiv({ cls: 'sb-viewport' });
       this.paintAccent(vp, e);
       vp.dataset.path = e.kind === 'file' ? e.node.path : '';
       vp.dataset.part = String(e.kind === 'file' ? e.part?.index ?? 0 : 0);
@@ -2467,7 +2535,7 @@ export class ReaderView extends ItemView {
       vp.style.height = `${g.colH}px`;
       const f = this.flows.get(e.id);
       if (f && f.rendered && f.version === this.versionOf(e)) {
-        vp.appendChild(f.el);
+        if (!stays) vp.appendChild(f.el);
         f.el.style.transform = `translateX(${-slot.local * g.pageW}px)`;
       } else {
         vp.createDiv({ cls: 'sb-loading' });
@@ -2522,9 +2590,9 @@ export class ReaderView extends ItemView {
     edge('right', after);
   }
 
-  private drawPage(side: number, at: number, pages: number) {
+  private drawPage(on: HTMLElement, side: number, at: number, pages: number) {
     const g = this.geo!;
-    const page = this.spreadEl.createDiv({ cls: 'sb-page' });
+    const page = on.createDiv({ cls: 'sb-page' });
     const alone = pages === 2 && (at + (side === 0 ? 1 : -1) < 0 || at + (side === 0 ? 1 : -1) >= this.map.total);
     page.addClass(pages === 1 || alone ? 'is-single' : side === 0 ? 'is-left' : 'is-right');
     page.style.left = `${side * g.pageW}px`;

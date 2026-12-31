@@ -2131,6 +2131,7 @@ body.sb-fs .sb-contents .sb-contents-close { color: rgba(255, 255, 255, 0.6); }
 .sb-turn-layer { position: absolute; inset: 0; z-index: 3; pointer-events: none; perspective: 5200px; perspective-origin: 50% 50%; }
 .sb-half { position: absolute; top: 0; left: 0; overflow: hidden; }
 .sb-snap { position: absolute; top: 0; }
+.sb-flow .sb-body > .sb-snap-before { margin: 0; padding: 0; }
 .sb-shade { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
 .sb-half.spine-left .sb-shade { background: linear-gradient(to right, rgba(0, 0, 0, 0.32), rgba(0, 0, 0, 0.06) 45%, transparent 75%); }
 .sb-half.spine-right .sb-shade { background: linear-gradient(to left, rgba(0, 0, 0, 0.32), rgba(0, 0, 0, 0.06) 45%, transparent 75%); }
