@@ -19,7 +19,8 @@ import { Notice, type App } from 'obsidian';
 import type StudyBookPlugin from '../main.ts';
 import { ReaderView } from './reader.ts';
 import { buildBook, filesUnder, type BookNode } from '../core/book.ts';
-import { addStats, fileStats, isDone, WHOLE, type Stats } from '../core/progress.ts';
+import { addStats, fileStats, isDone, WHOLE, type Mark, type Stats } from '../core/progress.ts';
+import { revise, SPANS, type Span } from '../core/revise.ts';
 
 export const API_VERSION = 1;
 export const STATUS_FILE = '.studybook/status.json';
@@ -43,11 +44,16 @@ export interface NoteInfo { path: string; title: string; done: number; topics: n
 
 /** A heading as the contents file lists it: `key` is its stable id inside the note, the
  *  same one a tick is kept under, so a renamed heading is still recognised. */
-export interface ContentsTopic { heading: string; key: string; level: number; done: boolean }
-/** `done` is true when every topic of the note is ticked (a note with no headings: when it is). */
-export interface ContentsNote { path: string; title: string; done: boolean; topics: ContentsTopic[] }
+export interface ContentsTopic extends Ticked { heading: string; key: string; level: number; done: boolean }
+/** `done` is true when every topic of the note is ticked (a note with no headings: when it is).
+ *  The times are the note's own only when it has no headings; else they are on its topics. */
+export interface ContentsNote extends Ticked { path: string; title: string; done: boolean; topics: ContentsTopic[] }
+/** When it was ticked, and each time it was revised since. Absent while it is not ticked. */
+export interface Ticked { ticked?: number; revised?: number[] }
 export interface ContentsBook { root: string; title: string; archived: boolean; notes: ContentsNote[] }
 export interface Contents { version: number; written: string; books: ContentsBook[] }
+
+const times = (m: Mark | undefined): Ticked => (m ? { ticked: m.t, ...(m.r?.length ? { revised: m.r } : {}) } : {});
 
 export interface Where {
   root: string;
@@ -195,7 +201,8 @@ export class StudyBookApi {
         const st = fileStats(p, f.path, hs);
         notes.push({
           path: f.path, title: f.title || f.name, done: st.total > 0 && st.done === st.total,
-          topics: hs.map(h => ({ heading: h.text, key: h.key, level: h.level, done: isDone(p, f.path, h.key) })),
+          ...(hs.length ? {} : times(p[f.path]?.[WHOLE])),
+          topics: hs.map(h => ({ heading: h.text, key: h.key, level: h.level, done: isDone(p, f.path, h.key), ...times(p[f.path]?.[h.key]) })),
         });
       }
       books.push({ root: b.root, title: b.title, archived: b.archived, notes });
@@ -217,6 +224,19 @@ export class StudyBookApi {
     const headings = await this.headingsNow(path);
     if (heading === undefined) this.plugin.setFiles([{ path, headings }], done);
     else this.plugin.setHeading(path, headings, heading, done);
+  }
+
+  /** The second tick: one ticked heading, or a note with none, gone over again. */
+  async revised(path: string, on: boolean, heading?: number): Promise<void> {
+    const headings = await this.headingsNow(path);
+    const key = heading === undefined ? WHOLE : headings[heading]?.key;
+    if (key === undefined) return;
+    this.plugin.trackProgress([path], () => revise(this.plugin.data.progress, path, headings, key, on));
+  }
+
+  /** The book at a heading, to look it up, with the revise list down the side. */
+  async lookUp(path: string, heading?: number, span?: Span): Promise<void> {
+    await this.plugin.revise.lookUp(path, heading, span);
   }
 
   /** Revise mode in the open book. Returns whether it is on now. */
@@ -291,6 +311,8 @@ export class StudyBookApi {
  *   open    &root=2.%20DSA[&note=…][&heading=3]
  *   mark    &note=…&done=true|false[&heading=3]
  *   revise  [&on=true|false]
+ *   revised &note=…[&heading=3][&on=true|false]
+ *   lookup  &note=…[&heading=3][&span=sessions|week|month|all]
  *   turn    [&by=1]
  *   market  [&refresh=true]
  *   status
@@ -317,6 +339,14 @@ export function handleUri(plugin: StudyBookPlugin, params: Record<string, string
     case 'revise':
       api.revise(params.on === undefined ? undefined : bool(params.on, true));
       after();
+      return;
+    case 'revised':
+      if (!note) return say('revised needs a note');
+      void api.revised(note, bool(params.on, true), num(params.heading)).then(after);
+      return;
+    case 'lookup':
+      if (!note) return say('lookup needs a note');
+      void api.lookUp(note, num(params.heading), SPANS.find(s => s.id === params.span)?.id).then(after);
       return;
     case 'turn':
       api.turn(num(params.by) ?? 1);

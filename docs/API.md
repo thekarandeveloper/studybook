@@ -186,8 +186,12 @@ tick, a note, a heading), so a file watcher can read each new copy as news.
 { "version": 1, "written": "…",
   "books": [ { "root": "12. Projects", "title": "Projects", "archived": false,
     "notes": [ { "path": "12. Projects/001-Proton Clone.md", "title": "Proton Clone", "done": false,
-      "topics": [ { "heading": "S01 Teardown", "key": "s01 teardown", "level": 1, "done": true } ] } ] } ] }
+      "topics": [ { "heading": "S01 Teardown", "key": "s01 teardown", "level": 1, "done": true,
+                    "ticked": 1798600000000, "revised": [1798900000000] } ] } ] } ] }
 ```
+
+`ticked` is when it was ticked and `revised` each time it was gone over again, both in
+milliseconds and absent until they happen. A note with no headings carries them itself.
 
 `key` is the heading's id inside the note, the one its tick is kept under. Match headings by
 `key`, not by text or position; ask for a tick by position (`heading=` in the URL), working the
@@ -210,6 +214,13 @@ its headings, the note's top level only. From then on:
 
 A change to the shape of this file breaks Life. Change both together, and say so in both
 repos' notes.
+
+Life shows the Revise list too, from the times above, worked out with this repo's own
+`src/core/revise.ts` (copied there by Life's `npm run sync:market`). The record stays here:
+
+- marked revised in Life: `do=revised&note=…[&heading=<position>]&on=true|false`;
+- the arrow in Life: `do=lookup&note=…[&heading=<position>][&span=sessions|week|month|all]`, which
+  opens the book there with the list down the side, and counts as having looked it up.
 
 ## 3b. The job in Life
 

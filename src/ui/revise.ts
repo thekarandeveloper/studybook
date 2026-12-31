@@ -13,6 +13,7 @@ import type StudyBookPlugin from '../main.ts';
 import { parseName } from '../core/names.ts';
 import { average, look, revise, SPANS, toRevise, type Group, type Span, type Topic } from '../core/revise.ts';
 import type { KeyedHeading } from '../core/headings.ts';
+import { WHOLE } from '../core/progress.ts';
 import { stillness } from './win.ts';
 
 const pct = (n: number) => Math.round(n * 100);
@@ -47,13 +48,29 @@ export class Revise {
     // Asked for first: the window gives the whole screen only to a press just made.
     this.fill();
     await this.plugin.closeChat();
+    this.make();
+    this.move('full');
+    await this.refresh();
+  }
+
+  /** Straight to a topic, with the list at the side: how another app's list sends the reader here. */
+  async lookUp(path: string, heading?: number, span?: Span) {
+    if (span) this.span = span;
+    const file = this.plugin.app.vault.getFileByPath(path);
+    if (!file) return;
+    const headings = await this.plugin.index.get(file);
+    const key = heading === undefined ? WHOLE : headings[heading]?.key;
+    if (key === undefined) return;
+    if (this.at === 'off') { await this.plugin.closeChat(); this.make(); this.move('side'); }
+    await this.go(path, { key, index: heading ?? -1 });
+  }
+
+  private make() {
     const body = this.doc.body;
     this.here = '';
     this.el = body.createDiv({ cls: 'sb-root sb-revise', attr: { role: 'dialog', 'aria-label': 'Revise' } });
     this.headEl = this.el.createDiv({ cls: 'sb-revise-head' });
     this.listEl = this.el.createDiv({ cls: 'sb-revise-list' });
-    this.move('full');
-    await this.refresh();
   }
 
   private get doc() { return this.plugin.app.workspace.containerEl.ownerDocument; }
@@ -245,7 +262,7 @@ export class Revise {
 
   /** The book, at that heading, with the list beside it. Having to look costs the topic
    *  some of what was thought known. */
-  private async go(path: string, t: Topic) {
+  private async go(path: string, t: Pick<Topic, 'key' | 'index'>) {
     look(this.plugin.data.progress, path, t.key);
     this.here = idOf(path, t.key);
     this.plugin.save();
